@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Darkness theme
+  ~
+  ~ Key colors:
+  ~ Primary #C88F2C
+  ~ Secondary #C88F2C
+  ~ Tertiary #C67C36
+  ~ Neutral #54433B
+-->
+<resources>
+    <color name="darkness_primary">#F2BE48</color>
+    <color name="darkness_onPrimary">#412D00</color>
+    <color name="darkness_primaryContainer">#6B4B00</color>
+    <color name="darkness_onPrimaryContainer">#FFEFD6</color>
+    <color name="darkness_secondary">#F2BE48</color>
+    <color name="darkness_onSecondary">#412D00</color>
+    <color name="darkness_secondaryContainer">#6B4B00</color>
+    <color name="darkness_onSecondaryContainer">#FFEFD6</color>
+    <color name="darkness_tertiary">#FFB68A</color>
+    <color name="darkness_onTertiary">#522300</color>
+    <color name="darkness_tertiaryContainer">#743500</color>
+    <color name="darkness_onTertiaryContainer">#FFDBC7</color>
+    <color name="darkness_error">#FFB4AB</color>
+    <color name="darkness_onError">#690005</color>
+    <color name="darkness_errorContainer">#93000A</color>
+    <color name="darkness_onErrorContainer">#FFDAD6</color>
+    <color name="darkness_background">#1A1816</color>
+    <color name="darkness_onBackground">#EBE1D8</color>
+    <color name="darkness_surface">#1A1816</color>
+    <color name="darkness_onSurface">#EBE1D8</color>
+    <color name="darkness_surfaceVariant">#26231F</color>
+    <color name="darkness_onSurfaceVariant">#D1C5B4</color>
+    <color name="darkness_outline">#9A8F80</color>
+    <color name="darkness_outlineVariant">#4D463C</color>
+    <color name="darkness_scrim">#000000</color>
+    <color name="darkness_inverseSurface">#EBE1D8</color>
+    <color name="darkness_inverseOnSurface">#34302A</color>
+    <color name="darkness_inversePrimary">#805600</color>
+    <color name="darkness_surfaceDim">#1A1816</color>
+    <color name="darkness_surfaceBright">#413D38</color>
+    <color name="darkness_surfaceContainerLowest">#141210</color>
+    <color name="darkness_surfaceContainerLow">#211E1B</color>
+    <color name="darkness_surfaceContainer">#26231F</color>
+    <color name="darkness_surfaceContainerHigh">#312D28</color>
+    <color name="darkness_surfaceContainerHighest">#3D3832</color>
+</resources>

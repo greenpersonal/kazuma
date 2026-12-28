@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Aqua theme
+  ~
+  ~ Key colors:
+  ~ Primary #4E60AC
+  ~ Secondary #D9F8FD
+  ~ Tertiary #76E1CA
+  ~ Neutral #4E60AC
+-->
+<resources>
+    <color name="aqua_primary">#43549F</color>
+    <color name="aqua_onPrimary">#FFFFFF</color>
+    <color name="aqua_primaryContainer">#DDE1FF</color>
+    <color name="aqua_onPrimaryContainer">#00124B</color>
+    <color name="aqua_secondary">#43549F</color>
+    <color name="aqua_onSecondary">#FFFFFF</color>
+    <color name="aqua_secondaryContainer">#C3ECF7</color>
+    <color name="aqua_onSecondaryContainer">#001F27</color>
+    <color name="aqua_tertiary">#006B5B</color>
+    <color name="aqua_onTertiary">#FFFFFF</color>
+    <color name="aqua_tertiaryContainer">#8DF5DD</color>
+    <color name="aqua_onTertiaryContainer">#00201A</color>
+    <color name="aqua_error">#BA1A1A</color>
+    <color name="aqua_onError">#FFFFFF</color>
+    <color name="aqua_errorContainer">#FFDAD6</color>
+    <color name="aqua_onErrorContainer">#410002</color>
+    <color name="aqua_background">#F8FAFE</color>
+    <color name="aqua_onBackground">#191B23</color>
+    <color name="aqua_surface">#F8FAFE</color>
+    <color name="aqua_onSurface">#191B23</color>
+    <color name="aqua_surfaceVariant">#E4E9F3</color>
+    <color name="aqua_onSurfaceVariant">#444751</color>
+    <color name="aqua_outline">#747783</color>
+    <color name="aqua_outlineVariant">#C4C7D3</color>
+    <color name="aqua_scrim">#000000</color>
+    <color name="aqua_inverseSurface">#2D3040</color>
+    <color name="aqua_inverseOnSurface">#EFF0FA</color>
+    <color name="aqua_inversePrimary">#A6DDF3</color>
+    <color name="aqua_surfaceDim">#D8DAE1</color>
+    <color name="aqua_surfaceBright">#F8FAFE</color>
+    <color name="aqua_surfaceContainerLowest">#FFFFFF</color>
+    <color name="aqua_surfaceContainerLow">#F1F5FB</color>
+    <color name="aqua_surfaceContainer">#EBEFF7</color>
+    <color name="aqua_surfaceContainerHigh">#E5E9F2</color>
+    <color name="aqua_surfaceContainerHighest">#DFE3ED</color>
+</resources>

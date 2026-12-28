@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Megumin theme
+  ~
+  ~ Key colors:
+  ~ Primary #D24246
+  ~ Secondary #D24246
+  ~ Tertiary #FCCA5E
+  ~ Neutral #784B57
+-->
+<resources>
+    <color name="megumin_primary">#B02A33</color>
+    <color name="megumin_onPrimary">#FFFFFF</color>
+    <color name="megumin_primaryContainer">#FFDAD8</color>
+    <color name="megumin_onPrimaryContainer">#410007</color>
+    <color name="megumin_secondary">#B02A33</color>
+    <color name="megumin_onSecondary">#FFFFFF</color>
+    <color name="megumin_secondaryContainer">#FFDAD8</color>
+    <color name="megumin_onSecondaryContainer">#410007</color>
+    <color name="megumin_tertiary">#775A0B</color>
+    <color name="megumin_onTertiary">#FFFFFF</color>
+    <color name="megumin_tertiaryContainer">#FFDF9A</color>
+    <color name="megumin_onTertiaryContainer">#251A00</color>
+    <color name="megumin_error">#BA1A1A</color>
+    <color name="megumin_onError">#FFFFFF</color>
+    <color name="megumin_errorContainer">#FFDAD6</color>
+    <color name="megumin_onErrorContainer">#410002</color>
+    <color name="megumin_background">#FFF8F7</color>
+    <color name="megumin_onBackground">#231919</color>
+    <color name="megumin_surface">#FFF8F7</color>
+    <color name="megumin_onSurface">#231919</color>
+    <color name="megumin_surfaceVariant">#F3E6E6</color>
+    <color name="megumin_onSurfaceVariant">#534344</color>
+    <color name="megumin_outline">#857374</color>
+    <color name="megumin_outlineVariant">#D8C2C2</color>
+    <color name="megumin_scrim">#000000</color>
+    <color name="megumin_inverseSurface">#3A2C30</color>
+    <color name="megumin_inverseOnSurface">#FFEDEC</color>
+    <color name="megumin_inversePrimary">#FFB3B0</color>
+    <color name="megumin_surfaceDim">#E8D6D6</color>
+    <color name="megumin_surfaceBright">#FFF8F7</color>
+    <color name="megumin_surfaceContainerLowest">#FFFFFF</color>
+    <color name="megumin_surfaceContainerLow">#FDF0F0</color>
+    <color name="megumin_surfaceContainer">#F7EAEA</color>
+    <color name="megumin_surfaceContainerHigh">#F1E4E4</color>
+    <color name="megumin_surfaceContainerHighest">#EBDEDF</color>
+</resources>

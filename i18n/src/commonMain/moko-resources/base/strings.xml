@@ -228,6 +228,9 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_kazuma" translatable="false">Kazuma</string>
+    <string name="theme_megumin" translatable="false">Megumin</string>
+    <string name="theme_aqua" translatable="false">Aqua</string>
+    <string name="theme_darkness" translatable="false">Darkness</string>
     <string name="theme_mihon" translatable="false">Mihon</string>
     <string name="theme_monet">Dynamic</string>
     <string name="theme_catppuccin">Catppuccin</string>
