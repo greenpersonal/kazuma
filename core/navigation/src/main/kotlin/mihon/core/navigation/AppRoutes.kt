@@ -30,7 +30,16 @@ data class MangaRoute(
 data class DiscoverRowRoute(val type: String, val subject: String?) : NavKey
 
 @Serializable
-data class DiscoverMangaRoute(val seriesId: Long) : NavKey
+data class DiscoverChartRoute(
+    val tracker: String,
+    val type: String,
+    val seriesType: String?,
+    val randomSeed: Float,
+) : NavKey
+
+/** A series by its ID on [tracker]. */
+@Serializable
+data class DiscoverMangaRoute(val remoteId: Long, val tracker: String = "MangaBaka") : NavKey
 
 @Serializable
 data class TrackInfoDialogRoute(

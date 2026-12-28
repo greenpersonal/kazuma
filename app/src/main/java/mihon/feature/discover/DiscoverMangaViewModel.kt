@@ -33,10 +33,12 @@ import mihon.domain.discover.model.DiscoverFeedback
 import mihon.domain.discover.model.DiscoverPick
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.manga.model.MangaTracker
 
 @AssistedInject
 class DiscoverMangaViewModel(
-    @Assisted private val seriesId: Long,
+    @Assisted private val tracker: MangaTracker,
+    @Assisted private val remoteId: Long,
     private val getDiscoverFeed: GetDiscoverFeed,
     private val getCatalogueSeries: GetCatalogueSeries,
     private val getLinkedSeries: GetLinkedSeries,
@@ -50,7 +52,7 @@ class DiscoverMangaViewModel(
     @ManualViewModelAssistedFactoryKey
     @ContributesIntoMap(AppScope::class)
     interface Factory : ManualViewModelAssistedFactory {
-        fun create(seriesId: Long): DiscoverMangaViewModel
+        fun create(tracker: MangaTracker, remoteId: Long): DiscoverMangaViewModel
     }
 
     private val mutableState = MutableStateFlow(State())
@@ -60,16 +62,18 @@ class DiscoverMangaViewModel(
 
     init {
         viewModelScope.launch {
-            val linkedMangaId = getLinkedSeries.awaitMangaId(seriesId)
-            val pick = getDiscoverFeed.awaitPick(seriesId)
+            val knownId = remoteId.takeIf { tracker == MangaTracker.MangaBaka }
             val series = try {
-                pick?.series ?: getCatalogueSeries.await(seriesId)
+                knownId?.let { getDiscoverFeed.awaitPick(it) }?.series ?: getCatalogueSeries.await(tracker, remoteId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e) { "Failed to get the details of series $seriesId" }
+                logcat(LogPriority.ERROR, e) { "Failed to get the details of $remoteId on $tracker" }
                 null
             }
+            val seriesId = series?.id ?: knownId
+            val pick = seriesId?.let { getDiscoverFeed.awaitPick(it) }
+            val linkedMangaId = seriesId?.let { getLinkedSeries.awaitMangaId(it) }
             mutableState.update { it.copy(pick = pick, series = series, mangaId = linkedMangaId, isLoading = false) }
             if (linkedMangaId != null) {
                 showChoicesWhenUnlinked(linkedMangaId)
@@ -128,6 +132,7 @@ class DiscoverMangaViewModel(
     }
 
     fun setFeedback(feedback: DiscoverFeedback) {
+        val seriesId = state.value.series?.id ?: return
         viewModelScope.launch { setDiscoverFeedback.await(seriesId, feedback) }
     }
 

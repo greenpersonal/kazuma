@@ -83,7 +83,7 @@ data class NetworkSeries(
         )
     }
 
-    private fun toCatalogueSeries(): CatalogueSeries {
+    fun toCatalogueSeries(): CatalogueSeries {
         val englishTitle = titles.orEmpty()
             .filter { it.language == "en" && ("official" in it.traits || it.isPrimary) }
             .minByOrNull { if (it.isPrimary) 0 else 1 }

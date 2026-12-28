@@ -43,13 +43,18 @@ import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.stats.StatsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
+import mihon.domain.discover.model.Chart
+import mihon.domain.discover.model.ChartType
 import mihon.domain.discover.model.DiscoverRow
+import mihon.domain.discover.model.SeriesType
+import mihon.feature.discover.DiscoverChartScreen
 import mihon.feature.discover.DiscoverMangaScreen
 import mihon.feature.discover.DiscoverRowScreen
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.feature.migration.list.MigrationListScreen
 import mihon.feature.support.SupportUsScreen
 import mihon.feature.upcoming.UpcomingScreen
+import tachiyomi.domain.manga.model.MangaTracker
 
 fun EntryProviderScope<NavKey>.appEntries() {
     entry<HomeRoute> {
@@ -77,7 +82,17 @@ fun EntryProviderScope<NavKey>.appEntries() {
         DiscoverRowScreen(DiscoverRow.Type.valueOf(route.type), route.subject)
     }
     entry<DiscoverMangaRoute> { route ->
-        DiscoverMangaScreen(route.seriesId)
+        DiscoverMangaScreen(MangaTracker.valueOf(route.tracker), route.remoteId)
+    }
+    entry<DiscoverChartRoute> { route ->
+        DiscoverChartScreen(
+            Chart(
+                tracker = MangaTracker.valueOf(route.tracker),
+                type = ChartType.valueOf(route.type),
+                seriesType = route.seriesType?.let(SeriesType::valueOf),
+                randomSeed = route.randomSeed,
+            ),
+        )
     }
     entry<TrackInfoDialogRoute>(metadata = OverlaySheetScene.overlaySheet()) { route ->
         val navigator = LocalNavigator.current

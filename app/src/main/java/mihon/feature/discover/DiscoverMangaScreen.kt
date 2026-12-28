@@ -53,6 +53,7 @@ import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
@@ -68,10 +69,10 @@ import tachiyomi.presentation.core.util.secondaryItemAlpha
  * The page of a series in the catalogue, which turns into the usual manga page once it's found on a source.
  */
 @Composable
-fun DiscoverMangaScreen(seriesId: Long) {
+fun DiscoverMangaScreen(tracker: MangaTracker, remoteId: Long) {
     val navigator = LocalNavigator.current
     val viewModel = assistedMetroViewModel<DiscoverMangaViewModel, DiscoverMangaViewModel.Factory> {
-        create(seriesId)
+        create(tracker, remoteId)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
 

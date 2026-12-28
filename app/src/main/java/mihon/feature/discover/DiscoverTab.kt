@@ -1,5 +1,6 @@
 package mihon.feature.discover
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -12,29 +13,68 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.TabContent
+import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import mihon.core.navigation.DiscoverMangaRoute
 import mihon.core.navigation.DiscoverRowRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.discover.model.DiscoverPick
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun DiscoverTab() {
     val context = LocalContext.current
-    val navigator = LocalNavigator.current
-    val snackbarHostState = remember { SnackbarHostState() }
+    TabbedScreen(
+        titleRes = MR.strings.label_discover,
+        tabs = listOf(discoverForYouTab(), discoverBrowseTab()),
+    )
 
+    LaunchedEffect(Unit) {
+        (context as? MainActivity)?.ready = true
+    }
+}
+
+@Composable
+private fun discoverForYouTab(): TabContent {
     val viewModel = metroViewModel<DiscoverViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    return TabContent(
+        titleRes = MR.strings.discover_for_you,
+        actions = listOf(
+            AppBar.Action(
+                title = stringResource(MR.strings.action_webview_refresh),
+                icon = MaterialSymbols.Rounded.Refresh,
+                onClick = viewModel::refresh,
+            ),
+        ),
+        content = { contentPadding, snackbarHostState ->
+            ForYouContent(viewModel, state, contentPadding, snackbarHostState)
+        },
+    )
+}
+
+@Composable
+private fun ForYouContent(
+    viewModel: DiscoverViewModel,
+    state: DiscoverViewModel.State,
+    contentPadding: PaddingValues,
+    snackbarHostState: SnackbarHostState,
+) {
+    val context = LocalContext.current
+    val navigator = LocalNavigator.current
     val feedbackHandler = rememberDiscoverFeedbackHandler(viewModel, snackbarHostState)
     var pickInSheet by remember { mutableStateOf<DiscoverPick?>(null) }
 
     DiscoverScreen(
         state = state,
-        snackbarHostState = snackbarHostState,
+        contentPadding = contentPadding,
         onRefresh = viewModel::refresh,
         onClickPick = { navigator.push(DiscoverMangaRoute(it.series.id)) },
         onLongClickPick = { pickInSheet = it },
@@ -53,7 +93,6 @@ fun DiscoverTab() {
     }
 
     LaunchedEffect(Unit) {
-        (context as? MainActivity)?.ready = true
         viewModel.refreshIfOld()
     }
 

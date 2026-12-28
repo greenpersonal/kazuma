@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,8 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
-import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.library.components.MangaComfortableGridItem
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.DiscoverPick
@@ -38,7 +34,6 @@ import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.PullRefresh
-import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -48,7 +43,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 @Composable
 fun DiscoverScreen(
     state: DiscoverViewModel.State,
-    snackbarHostState: SnackbarHostState,
+    contentPadding: PaddingValues,
     onRefresh: () -> Unit,
     onClickPick: (DiscoverPick) -> Unit,
     onLongClickPick: (DiscoverPick) -> Unit,
@@ -56,36 +51,7 @@ fun DiscoverScreen(
 ) {
     val refresh = state.refresh
     val rows = state.rows.orEmpty()
-    Scaffold(
-        topBar = { scrollBehavior ->
-            Box {
-                AppBar(
-                    title = stringResource(MR.strings.label_discover),
-                    actions = {
-                        AppBarActions(
-                            listOf(
-                                AppBar.Action(
-                                    title = stringResource(MR.strings.action_webview_refresh),
-                                    icon = MaterialSymbols.Rounded.Refresh,
-                                    onClick = onRefresh,
-                                ),
-                            ),
-                        )
-                    },
-                    scrollBehavior = scrollBehavior,
-                )
-                if (refresh is DiscoverViewModel.Refresh.Running && rows.isNotEmpty()) {
-                    RefreshProgress(
-                        progress = refresh.progress,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth(),
-                    )
-                }
-            }
-        },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-    ) { contentPadding ->
+    Box {
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
             rows.isNotEmpty() -> PullRefresh(
@@ -114,6 +80,9 @@ fun DiscoverScreen(
                 stringRes = MR.strings.discover_empty,
                 modifier = Modifier.padding(contentPadding),
             )
+        }
+        if (refresh is DiscoverViewModel.Refresh.Running && rows.isNotEmpty()) {
+            RefreshProgress(progress = refresh.progress, modifier = Modifier.fillMaxWidth())
         }
     }
 }
