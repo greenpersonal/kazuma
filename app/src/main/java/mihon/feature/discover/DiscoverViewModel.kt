@@ -22,6 +22,7 @@ import mihon.domain.discover.interactor.GetCatalogueSeries
 import mihon.domain.discover.interactor.GetDiscoverFeed
 import mihon.domain.discover.interactor.GetDiscoverFeedback
 import mihon.domain.discover.interactor.RefreshDiscoverFeed
+import mihon.domain.discover.interactor.RefreshTrackerLists
 import mihon.domain.discover.interactor.SetDiscoverFeedback
 import mihon.domain.discover.interactor.SetPicksSeen
 import mihon.domain.discover.model.CatalogueSeries
@@ -44,6 +45,7 @@ class DiscoverViewModel(
     private val setDiscoverFeedback: SetDiscoverFeedback,
     getDiscoverFeedback: GetDiscoverFeedback,
     private val refreshDiscoverFeed: RefreshDiscoverFeed,
+    private val refreshTrackerLists: RefreshTrackerLists,
     private val setPicksSeen: SetPicksSeen,
     private val discoverPreferences: DiscoverPreferences,
 ) : ViewModel() {
@@ -76,13 +78,14 @@ class DiscoverViewModel(
     }
         .stateIn(viewModelScope, SharingStarted.Eagerly, State())
 
-    /** Makes new picks once a day, or when others are allowed, once the reader comes to look at them. */
+    /** Makes new picks once a day, or when what they're made from or limited to changes, once the reader looks at them. */
     fun refreshIfOld() {
         viewModelScope.launch {
             val feed = getDiscoverFeed.await()
             val isOld = feed == null ||
                 feed.rows.isEmpty() ||
                 feed.contentRatings != discoverPreferences.contentRatings.get() ||
+                feed.trackers != refreshTrackerLists.getTrackers().keys ||
                 Clock.System.now() - feed.createdAt > MAX_FEED_AGE
             if (isOld) refresh()
         }

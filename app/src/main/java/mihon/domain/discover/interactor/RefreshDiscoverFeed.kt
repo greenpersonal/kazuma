@@ -14,6 +14,7 @@ import mihon.domain.discover.service.DiscoverRanker
 import mihon.domain.discover.service.Suggestions
 import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 
 /**
  * Makes new picks from what the reader likes. Without anything they have read or scored, the feed has no rows.
@@ -21,6 +22,7 @@ import kotlin.time.Clock
 @Inject
 class RefreshDiscoverFeed(
     private val getTaste: GetTaste,
+    private val refreshTrackerLists: RefreshTrackerLists,
     private val catalogueRepository: CatalogueRepository,
     private val discoverRepository: DiscoverRepository,
     private val discoverPreferences: DiscoverPreferences,
@@ -28,6 +30,8 @@ class RefreshDiscoverFeed(
 
     suspend fun await(onProgress: (done: Int, total: Int) -> Unit) = withContext(Dispatchers.Default) {
         val lookups = CatalogueLookups(onProgress)
+        val trackers = refreshTrackerLists.getTrackers().keys
+        refreshTrackerLists.await(maxAge = 1.hours)
         val taste = getTaste.await(lookups)
         val contentRatings = discoverPreferences.contentRatings.get()
         val seeds = taste.entries
@@ -66,6 +70,7 @@ class RefreshDiscoverFeed(
             libraryTitles = taste.libraryTitles,
             timesShown = timesShown,
             rejectedIds = discoverRepository.getFeedbackAsFlow().first().keys,
+            listedIds = taste.listedIds,
         )
             .rank()
         discoverRepository.setFeed(
@@ -74,6 +79,7 @@ class RefreshDiscoverFeed(
                 createdAt = Clock.System.now(),
                 timesShown = timesShown,
                 contentRatings = contentRatings,
+                trackers = trackers,
             ),
         )
     }

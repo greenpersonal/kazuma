@@ -35,6 +35,7 @@ import eu.kanade.presentation.library.components.MangaComfortableGridItem
 import mihon.core.navigation.DiscoverMangaRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.discover.model.CatalogueQuery
+import mihon.domain.discover.model.ReadingStatus
 import mihon.domain.discover.model.SavedSearch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Bookmark
@@ -320,6 +321,15 @@ private fun CatalogueQuery.activeFilters(): List<ActiveFilter> = buildList {
     }
     if (hideLibrary) {
         add(ActiveFilter(stringResource(MR.strings.discover_filter_hidden_library), copy(hideLibrary = false)))
+    }
+    hideStatuses.sorted().forEach { status ->
+        val title = when (status) {
+            ReadingStatus.Completed -> MR.strings.discover_filter_not_completed
+            ReadingStatus.Dropped -> MR.strings.discover_filter_not_dropped
+            ReadingStatus.Planned -> MR.strings.discover_filter_not_planned
+            else -> return@forEach
+        }
+        add(ActiveFilter(stringResource(title), copy(hideStatuses = hideStatuses - status)))
     }
 }
 

@@ -45,6 +45,7 @@ import eu.kanade.presentation.components.AdaptiveSheet
 import mihon.domain.discover.model.BrowsableTag
 import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.CatalogueQuery.Sort
+import mihon.domain.discover.model.ReadingStatus
 import mihon.domain.discover.model.SeriesContentRating
 import mihon.domain.discover.model.SeriesType
 import mihon.feature.discover.DiscoverCatalogueViewModel.Sheet
@@ -445,6 +446,23 @@ private fun FilterSheet(
                 CheckboxItem(stringResource(MR.strings.discover_filter_hide_library), query.hideLibrary) {
                     onChange(query.copy(hideLibrary = !query.hideLibrary))
                 }
+                HIDEABLE_STATUSES.forEach { (status, title) ->
+                    CheckboxItem(stringResource(title), status in query.hideStatuses) {
+                        val statuses = query.hideStatuses
+                        onChange(
+                            query.copy(
+                                hideStatuses = if (status in statuses) statuses - status else statuses + status,
+                            ),
+                        )
+                    }
+                }
+                SheetInfo(
+                    if (state.listTrackers.isEmpty()) {
+                        stringResource(MR.strings.discover_filter_hide_no_lists)
+                    } else {
+                        stringResource(MR.strings.discover_filter_hide_lists, state.listTrackers.joinToString())
+                    },
+                )
                 CheckboxItem(stringResource(MR.strings.discover_filter_hide_marked), query.hideMarked) {
                     onChange(query.copy(hideMarked = !query.hideMarked))
                 }
@@ -702,5 +720,10 @@ private val STATUSES = listOf(
     MangaStatus.Completed,
     MangaStatus.OnHiatus,
     MangaStatus.Cancelled,
+)
+private val HIDEABLE_STATUSES = listOf(
+    ReadingStatus.Completed to MR.strings.discover_filter_hide_completed,
+    ReadingStatus.Dropped to MR.strings.discover_filter_hide_dropped,
+    ReadingStatus.Planned to MR.strings.discover_filter_hide_planned,
 )
 private val RATING_TRACKERS = listOf("AniList", "MyAnimeList", "MangaUpdates", "Kitsu")

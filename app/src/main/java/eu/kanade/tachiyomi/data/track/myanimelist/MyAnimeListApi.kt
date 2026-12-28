@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALManga
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALSearchResult
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALUser
+import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALUserList
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
@@ -24,6 +25,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.YearMonth
 import kotlinx.serialization.json.Json
+import mihon.domain.discover.model.ReadingStatus
+import mihon.domain.discover.model.TrackerListEntry
 import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.OkHttpClient
@@ -193,6 +196,44 @@ class MyAnimeListApi(
         }
     }
 
+    suspend fun getList(): List<TrackerListEntry> = withContext(Dispatchers.IO) {
+        val items = mutableListOf<MALUserList.Item>()
+        do {
+            val url = "$BASE_API_URL/users/@me/mangalist".toUri().buildUpon()
+                .appendQueryParameter("fields", "media_type,list_status{num_times_reread}")
+                .appendQueryParameter("limit", "$FULL_LIST_PAGE_SIZE")
+                .appendQueryParameter("offset", "${items.size}")
+                // It leaves adult ones out otherwise
+                .appendQueryParameter("nsfw", "true")
+                .build()
+            val page = with(json) {
+                authClient.newCall(GET(url.toString()))
+                    .awaitSuccess()
+                    .parseAs<MALUserList>()
+            }
+            items += page.data
+        } while (page.paging.next != null && page.data.isNotEmpty())
+        items.mapNotNull { it.toListEntry() }
+    }
+
+    private fun MALUserList.Item.toListEntry(): TrackerListEntry? {
+        if (node.mediaType == "novel" || node.mediaType == "light_novel") return null
+        return TrackerListEntry(
+            remoteId = node.id,
+            status = when (listStatus.status) {
+                "reading" -> ReadingStatus.Reading
+                "completed" -> ReadingStatus.Completed
+                "on_hold" -> ReadingStatus.Paused
+                "dropped" -> ReadingStatus.Dropped
+                "plan_to_read" -> ReadingStatus.Planned
+                else -> return null
+            },
+            score = listStatus.score.takeIf { it > 0 }?.toDouble(),
+            isReread = listStatus.isRereading || listStatus.timesReread > 0,
+            chaptersRead = listStatus.chaptersRead,
+        )
+    }
+
     private suspend fun getListPage(offset: Int): MALSearchResult {
         return withContext(Dispatchers.IO) {
             val urlBuilder = "$BASE_API_URL/users/@me/mangalist".toUri().buildUpon()
@@ -271,6 +312,7 @@ class MyAnimeListApi(
             "id,title,synopsis,num_chapters,mean,main_picture,status,media_type,start_date,authors{first_name,last_name}"
 
         private const val LIST_PAGINATION_AMOUNT = 250
+        private const val FULL_LIST_PAGE_SIZE = 1000
 
         private var codeVerifier: String = ""
 

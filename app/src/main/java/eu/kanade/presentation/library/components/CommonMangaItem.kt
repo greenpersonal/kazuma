@@ -237,7 +237,7 @@ fun MangaComfortableGridItem(
                         .secondaryItemAlpha(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
                 )
             }
         }

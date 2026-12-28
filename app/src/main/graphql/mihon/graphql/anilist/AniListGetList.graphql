@@ -1,0 +1,25 @@
+query AniListGetList(
+  $user_id: Int!,
+  $chunk: Int!,
+) {
+  MediaListCollection(
+    userId: $user_id,
+    type: MANGA,
+    chunk: $chunk,
+    perChunk: 500,
+  ) {
+    hasNextChunk
+    lists {
+      entries {
+        mediaId
+        status
+        scoreRaw: score(format: POINT_100)
+        progress
+        repeat
+        media {
+          format
+        }
+      }
+    }
+  }
+}

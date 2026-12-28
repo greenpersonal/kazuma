@@ -27,6 +27,8 @@ data class CatalogueQuery(
     /** Only narrows what [mihon.domain.discover.service.DiscoverPreferences.contentRatings] allows. */
     val contentRatings: Set<SeriesContentRating> = emptySet(),
     val hideLibrary: Boolean = false,
+    /** By what the reader's trackers say. */
+    val hideStatuses: Set<ReadingStatus> = emptySet(),
     /** Those marked as not for the reader or already read. */
     val hideMarked: Boolean = true,
     /** Null for the best match when there's a [text], and otherwise the most popular. */

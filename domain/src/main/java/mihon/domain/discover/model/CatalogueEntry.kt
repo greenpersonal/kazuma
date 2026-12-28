@@ -13,11 +13,16 @@ data class CatalogueEntry(
     val relatedIds: Set<Long>,
     val isFollowUp: Boolean,
     val isRecommendable: Boolean,
-    /** The IDs it has on the trackers that say what their readers recommend. */
+    /** The IDs it has on the trackers that the catalogue links to. */
     val trackerIds: Map<MangaTracker, Long>,
 ) {
     val id: Long
         get() = series.id
+
+    /** The [trackerIds] along with the one it has in the catalogue, which is a tracker itself. */
+    fun allTrackerIds(): List<Pair<MangaTracker, Long>> {
+        return trackerIds.map { it.toPair() } + (MangaTracker.MangaBaka to id)
+    }
 }
 
 data class CatalogueTag(

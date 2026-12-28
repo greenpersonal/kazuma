@@ -17,14 +17,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.json.Json
+import mihon.domain.discover.model.ReadingStatus
+import mihon.domain.discover.model.TrackerListEntry
 import mihon.graphql.kitsu.KitsuAddLibMangaMutation
 import mihon.graphql.kitsu.KitsuDeleteLibEntryMutation
 import mihon.graphql.kitsu.KitsuFindLibMangaQuery
 import mihon.graphql.kitsu.KitsuGetCurrentAccountQuery
+import mihon.graphql.kitsu.KitsuGetListQuery
 import mihon.graphql.kitsu.KitsuGetMangaDetailsByIdQuery
 import mihon.graphql.kitsu.KitsuGetMangaDetailsBySlugQuery
 import mihon.graphql.kitsu.KitsuSearchMangaByTitleQuery
 import mihon.graphql.kitsu.KitsuUpdateLibMangaMutation
+import mihon.graphql.kitsu.type.LibraryEntryStatusEnum
 import mihon.graphql.kitsu.type.MangaSubtypeEnum
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -177,6 +181,44 @@ class KitsuApi(
             ) {
                 it.findMangaById?.toTrackSearch(trackerId)
             }
+    }
+
+    suspend fun getList(): List<TrackerListEntry> {
+        val entries = mutableListOf<TrackerListEntry>()
+        var cursor: String? = null
+        do {
+            val page = graphQlClient
+                .query(KitsuGetListQuery(after = Optional.presentIfNotNull(cursor)))
+                .execute()
+                .dataOrElse(
+                    errorLog = "Kitsu: Failed to get library",
+                    default = { null },
+                ) {
+                    it.currentProfile?.library?.all
+                }
+                ?: throw Exception("Failed to get the Kitsu library")
+            page.nodes.orEmpty().filterNotNull().mapNotNullTo(entries) { it.toListEntry() }
+            cursor = page.pageInfo.endCursor.takeIf { page.pageInfo.hasNextPage }
+        } while (cursor != null)
+        return entries
+    }
+
+    private fun KitsuGetListQuery.Node.toListEntry(): TrackerListEntry? {
+        return TrackerListEntry(
+            remoteId = media.id.toLong(),
+            status = when (status) {
+                LibraryEntryStatusEnum.CURRENT -> ReadingStatus.Reading
+                LibraryEntryStatusEnum.COMPLETED -> ReadingStatus.Completed
+                LibraryEntryStatusEnum.ON_HOLD -> ReadingStatus.Paused
+                LibraryEntryStatusEnum.DROPPED -> ReadingStatus.Dropped
+                LibraryEntryStatusEnum.PLANNED -> ReadingStatus.Planned
+                else -> return null
+            },
+            // It goes from 2 to 20
+            score = rating?.takeIf { it > 0 }?.div(2.0),
+            isReread = reconsuming || reconsumeCount > 0,
+            chaptersRead = progress.toLong(),
+        )
     }
 
     suspend fun login(username: String, password: String): KitsuOAuth {

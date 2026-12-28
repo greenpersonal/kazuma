@@ -1156,6 +1156,14 @@
     <string name="discover_filter_content_info">Turn on others in Settings → Sources</string>
     <string name="discover_filter_hide">Hide</string>
     <string name="discover_filter_hide_library">What\'s in my library</string>
+    <string name="discover_filter_hide_completed">What I\'ve completed</string>
+    <string name="discover_filter_hide_dropped">What I\'ve dropped</string>
+    <string name="discover_filter_hide_planned">What I plan to read</string>
+    <string name="discover_filter_hide_lists">From your lists on %s</string>
+    <string name="discover_filter_hide_no_lists">Log in to a tracker to hide manga by your lists there</string>
+    <string name="discover_filter_not_completed">Not completed</string>
+    <string name="discover_filter_not_dropped">Not dropped</string>
+    <string name="discover_filter_not_planned">Not planned</string>
     <string name="discover_filter_hide_marked">What I marked as not for me or already read</string>
     <string name="discover_filter_show">Show %s</string>
     <string name="discover_filter_year_range">%1$s to %2$s</string>

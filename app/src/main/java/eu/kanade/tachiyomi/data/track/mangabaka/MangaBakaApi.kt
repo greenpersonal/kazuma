@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaItem
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaItemResult
+import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaLibrary
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaListResult
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaOAuth
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaSearchResult
@@ -27,6 +28,8 @@ import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import mihon.domain.discover.model.ReadingStatus
+import mihon.domain.discover.model.TrackerListEntry
 import okhttp3.FormBody
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.OkHttpClient
@@ -102,6 +105,44 @@ class MangaBakaApi(
                 .newCall(DELETE(url))
                 .awaitSuccess().close()
         }
+    }
+
+    suspend fun getList(): List<TrackerListEntry> = withContext(Dispatchers.IO) {
+        val entries = mutableListOf<TrackerListEntry>()
+        var pageNumber = 1
+        do {
+            val url = "$API_BASE_URL/v2/my/library".toUri().buildUpon()
+                .appendQueryParameter("page", "${pageNumber++}")
+                .appendQueryParameter("limit", "100")
+                .appendQueryParameter("sort_by", "created_at_asc")
+                .appendQueryParameter("type_not", "novel")
+                .apply { CONTENT_RATINGS.forEach { appendQueryParameter("content_rating", it) } }
+                .build()
+            val page = with(json) {
+                authClient.newCall(GET(url.toString()))
+                    .awaitSuccess()
+                    .parseAs<MangaBakaLibrary>()
+            }
+            page.data.mapNotNullTo(entries) { it.entry.toListEntry() }
+        } while (page.pagination.next != null)
+        entries
+    }
+
+    private fun MangaBakaLibrary.Entry.toListEntry(): TrackerListEntry? {
+        return TrackerListEntry(
+            remoteId = seriesId,
+            status = when (state) {
+                "reading", "rereading" -> ReadingStatus.Reading
+                "completed" -> ReadingStatus.Completed
+                "paused" -> ReadingStatus.Paused
+                "dropped" -> ReadingStatus.Dropped
+                "plan_to_read", "considering" -> ReadingStatus.Planned
+                else -> return null
+            },
+            score = rating?.takeIf { it > 0 }?.div(10),
+            isReread = state == "rereading" || (numberOfRereads ?: 0) > 0,
+            chaptersRead = progressChapter?.toLong() ?: 0,
+        )
     }
 
     suspend fun findLibManga(track: Track): Track? {
@@ -273,6 +314,7 @@ class MangaBakaApi(
         private const val CLIENT_ID = "zEZYMHXLWsLsafgbvJHXqzGvqQNOdkpo"
 
         private const val BASE_URL = "https://mangabaka.org"
+        private val CONTENT_RATINGS = listOf("safe", "suggestive", "erotica", "pornographic")
         private const val API_BASE_URL = "https://api.mangabaka.org"
         private const val LIBRARY_API_URL = "$API_BASE_URL/v1/my/library"
         private const val OAUTH_URL = "$BASE_URL/auth/oauth2"

@@ -13,14 +13,19 @@ import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.number
+import mihon.domain.discover.model.ReadingStatus
+import mihon.domain.discover.model.TrackerListEntry
 import mihon.graphql.anilist.AniListAddMangaMutation
 import mihon.graphql.anilist.AniListDeleteMangaMutation
 import mihon.graphql.anilist.AniListGetCurrentUserQuery
 import mihon.graphql.anilist.AniListGetLibMangaQuery
+import mihon.graphql.anilist.AniListGetListQuery
 import mihon.graphql.anilist.AniListGetMangaDetailsQuery
 import mihon.graphql.anilist.AniListSearchMangaQuery
 import mihon.graphql.anilist.AniListUpdateMangaMutation
 import mihon.graphql.anilist.type.FuzzyDateInput
+import mihon.graphql.anilist.type.MediaFormat
+import mihon.graphql.anilist.type.MediaListStatus
 import okhttp3.OkHttpClient
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.track.model.TrackDate
@@ -156,6 +161,48 @@ class AnilistApi(
                     ?.firstOrNull()
                     ?.toTrack(trackerId)
             }
+    }
+
+    suspend fun getList(userId: Int): List<TrackerListEntry> {
+        val entries = HashMap<Long, TrackerListEntry>()
+        var chunk = 1
+        do {
+            val collection = graphQlClient
+                .query(AniListGetListQuery(user_id = userId, chunk = chunk))
+                .execute()
+                .dataOrElse(
+                    errorLog = "AniList: Failed to get list",
+                    default = { null },
+                ) {
+                    it.MediaListCollection
+                }
+                ?: throw Exception("Failed to get the AniList list")
+            // Those on custom lists come up more than once
+            collection.lists.orEmpty()
+                .flatMap { it?.entries.orEmpty() }
+                .filterNotNull()
+                .filter { it.media?.format != MediaFormat.NOVEL }
+                .forEach { entry -> entry.toListEntry()?.let { entries[it.remoteId] = it } }
+            chunk++
+        } while (collection.hasNextChunk == true)
+        return entries.values.toList()
+    }
+
+    private fun AniListGetListQuery.Entry.toListEntry(): TrackerListEntry? {
+        return TrackerListEntry(
+            remoteId = mediaId.toLong(),
+            status = when (status) {
+                MediaListStatus.CURRENT, MediaListStatus.REPEATING -> ReadingStatus.Reading
+                MediaListStatus.COMPLETED -> ReadingStatus.Completed
+                MediaListStatus.PAUSED -> ReadingStatus.Paused
+                MediaListStatus.DROPPED -> ReadingStatus.Dropped
+                MediaListStatus.PLANNING -> ReadingStatus.Planned
+                else -> return null
+            },
+            score = scoreRaw?.takeIf { it > 0 }?.div(10),
+            isReread = status == MediaListStatus.REPEATING || (repeat ?: 0) > 0,
+            chaptersRead = progress?.toLong() ?: 0,
+        )
     }
 
     suspend fun getCurrentUser(): ALUser {

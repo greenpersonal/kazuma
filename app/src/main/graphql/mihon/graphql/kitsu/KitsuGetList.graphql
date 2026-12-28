@@ -1,0 +1,28 @@
+query KitsuGetList(
+  $after: String,
+) {
+  currentProfile {
+    library {
+      all(
+        first: 100,
+        after: $after,
+        mediaType: MANGA,
+      ) {
+        nodes {
+          status
+          rating
+          progress
+          reconsumeCount
+          reconsuming
+          media {
+            id
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}

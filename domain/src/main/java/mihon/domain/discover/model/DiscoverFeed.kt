@@ -1,6 +1,7 @@
 package mihon.domain.discover.model
 
 import kotlinx.serialization.Serializable
+import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.time.Instant
 
 @Serializable
@@ -13,6 +14,8 @@ data class DiscoverFeed(
     val seen: Set<Long> = emptySet(),
     /** What was allowed when the picks were made. */
     val contentRatings: Set<SeriesContentRating> = SeriesContentRating.DEFAULT,
+    /** Whose lists the reader was logged in to. */
+    val trackers: Set<MangaTracker> = emptySet(),
 ) {
     /** The [timesShown] for the feed after this one. */
     fun countShown(): Map<Long, Int> {

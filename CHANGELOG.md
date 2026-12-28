@@ -45,6 +45,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Add a Discover tab that picks manga from your library, history and tracker scores, says why each was picked, and finds a source for the one you open
   - Use what readers recommend on AniList, MyAnimeList and MangaUpdates
   - Add a Catalogue page to browse all of MangaBaka by genre, tag, author, year, status, length and rating, in the order you like, and to save searches
+  - Read your full lists on AniList, MyAnimeList, MangaUpdates, Kitsu and MangaBaka, so that picks follow all your scores and skip what's on there, and the Catalogue can hide it
   - Choose which content ratings show up in Discover in Settings → Sources
   - Add a Charts page with trending, popular, top rated, new and random manga from MangaBaka, AniList, MyAnimeList and MangaUpdates
   - Add rows for tags you like, and a way to go through the picks one at a time

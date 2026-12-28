@@ -8,10 +8,12 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.ListTracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import kotlinx.serialization.json.Json
+import mihon.domain.discover.model.TrackerListEntry
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -21,7 +23,8 @@ class MyAnimeList(
     private val dependencies: TrackerDependencies,
     private val json: Json,
 ) : BaseTracker(1L, "MyAnimeList", dependencies),
-    DeletableTracker {
+    DeletableTracker,
+    ListTracker {
 
     companion object {
         const val READING = 1L
@@ -90,6 +93,8 @@ class MyAnimeList(
 
         return api.updateItem(track)
     }
+
+    override suspend fun getList(): List<TrackerListEntry> = api.getList()
 
     override suspend fun delete(track: DomainTrack) {
         api.deleteItem(track)

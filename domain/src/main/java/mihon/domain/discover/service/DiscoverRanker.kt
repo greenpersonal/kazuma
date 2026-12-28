@@ -5,6 +5,7 @@ import mihon.domain.discover.model.CatalogueTag
 import mihon.domain.discover.model.DiscoverPick
 import mihon.domain.discover.model.DiscoverRow
 import mihon.domain.discover.model.TasteEntry
+import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.math.ln
 import kotlin.math.ln1p
 import kotlin.math.log10
@@ -31,6 +32,7 @@ class DiscoverRanker(
     libraryTitles: List<String> = emptyList(),
     private val timesShown: Map<Long, Int> = emptyMap(),
     private val rejectedIds: Set<Long> = emptySet(),
+    private val listedIds: Set<Pair<MangaTracker, Long>> = emptySet(),
 ) {
     private val known = taste.associateBy { it.entry.id }
     private val liked = taste.filter { (it.weight ?: 0.0) > 0 }
@@ -155,6 +157,7 @@ class DiscoverRanker(
         return entry.isRecommendable &&
             entry.id !in known &&
             entry.id !in rejectedIds &&
+            entry.allTrackerIds().none { it in listedIds } &&
             entry.id !in relatedToKnown &&
             entry.relatedIds.none { it in known } &&
             !entry.isFollowUp &&

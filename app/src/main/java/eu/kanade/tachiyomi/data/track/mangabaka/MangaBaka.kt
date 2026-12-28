@@ -8,12 +8,14 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.ListTracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.serialization.json.Json
+import mihon.domain.discover.model.TrackerListEntry
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -23,7 +25,8 @@ class MangaBaka(
     private val dependencies: TrackerDependencies,
     private val json: Json,
 ) : BaseTracker(11L, "MangaBaka", dependencies),
-    DeletableTracker {
+    DeletableTracker,
+    ListTracker {
 
     private val interceptor by lazy { MangaBakaInterceptor(this, json) }
     private val api by lazy {
@@ -185,6 +188,8 @@ class MangaBaka(
         trackPreferences.trackToken(this).delete()
         interceptor.setAuth(null)
     }
+
+    override suspend fun getList(): List<TrackerListEntry> = api.getList()
 
     override suspend fun delete(track: DomainTrack) {
         api.deleteLibManga(track)

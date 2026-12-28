@@ -8,11 +8,13 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.ListTracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
+import mihon.domain.discover.model.TrackerListEntry
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import java.text.DecimalFormat
@@ -24,7 +26,8 @@ class Kitsu(
     private val dependencies: TrackerDependencies,
     private val json: Json,
 ) : BaseTracker(3L, "Kitsu", dependencies),
-    DeletableTracker {
+    DeletableTracker,
+    ListTracker {
 
     private data class RatingSystem(
         val name: String,
@@ -146,6 +149,8 @@ class Kitsu(
 
         return api.updateLibManga(track)
     }
+
+    override suspend fun getList(): List<TrackerListEntry> = api.getList()
 
     override suspend fun delete(track: DomainTrack) {
         api.removeLibManga(track)

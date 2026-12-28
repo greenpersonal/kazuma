@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
 import tachiyomi.domain.manga.model.MangaStatus
+import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.time.Instant
 
 @Execution(ExecutionMode.CONCURRENT)
@@ -51,6 +52,23 @@ class DiscoverRankerTest {
             entry(11, sports),
         )
         rows.ids(DiscoverRow.Type.ForYou).first() shouldBe 11L
+    }
+
+    @Test
+    fun `Leaves out what's on a tracker list`() {
+        val picks = DiscoverRanker(
+            taste = listOf(likedSports),
+            suggestions = emptyMap(),
+            candidates = listOf(
+                entry(10, sports),
+                entry(11, sports).copy(trackerIds = mapOf(MangaTracker.AniList to 7)),
+                entry(12, sports).copy(trackerIds = mapOf(MangaTracker.AniList to 8)),
+            ),
+            listedIds = setOf(MangaTracker.MangaBaka to 10L, MangaTracker.AniList to 7L, MangaTracker.Kitsu to 8L),
+        )
+            .rank()
+            .flatMap { it.picks }
+        picks.map { it.series.id }.distinct() shouldBe listOf(12L)
     }
 
     @Test

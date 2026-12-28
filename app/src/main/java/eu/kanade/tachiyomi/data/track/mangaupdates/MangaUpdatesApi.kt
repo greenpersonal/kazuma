@@ -10,6 +10,8 @@ import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MULoginResponse
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURating
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURecord
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUSearchResult
+import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUUserList
+import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUUserListPage
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
@@ -18,6 +20,7 @@ import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.parseAs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
@@ -26,9 +29,12 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import mihon.domain.discover.model.ReadingStatus
+import mihon.domain.discover.model.TrackerListEntry
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlin.time.Duration.Companion.seconds
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class MangaUpdatesApi(
@@ -55,6 +61,58 @@ class MangaUpdatesApi(
         val rating = getSeriesRating(track)
 
         return listItem to rating
+    }
+
+    suspend fun getList(): List<TrackerListEntry> = withContext(Dispatchers.IO) {
+        val lists = with(json) {
+            authClient.newCall(GET("$BASE_URL/v1/lists"))
+                .awaitSuccess()
+                .parseAs<List<MUUserList>>()
+        }
+        lists.flatMap { list ->
+            val status = when (list.type) {
+                "read" -> ReadingStatus.Reading
+                "wish" -> ReadingStatus.Planned
+                "complete" -> ReadingStatus.Completed
+                // Those the user stopped reading, as the ones they may go on with are on hold
+                "unfinished" -> ReadingStatus.Dropped
+                "hold" -> ReadingStatus.Paused
+                else -> return@flatMap emptyList()
+            }
+            getListItems(list.id).mapNotNull { (item, metadata) ->
+                TrackerListEntry(
+                    remoteId = item.series?.id ?: return@mapNotNull null,
+                    status = status,
+                    score = metadata?.userRating?.takeIf { it > 0 },
+                    chaptersRead = item.status?.chapter?.toLong() ?: 0,
+                )
+            }
+        }
+    }
+
+    private suspend fun getListItems(listId: Long): List<MUUserListPage.Result> {
+        val items = mutableListOf<MUUserListPage.Result>()
+        var pageNumber = 1
+        do {
+            val body = buildJsonObject {
+                put("page", pageNumber++)
+                put("perpage", LIST_PAGE_SIZE)
+            }
+            val page = with(json) {
+                authClient.newCall(
+                    POST(
+                        url = "$BASE_URL/v1/lists/$listId/search",
+                        body = body.toString().toRequestBody(CONTENT_TYPE),
+                    ),
+                )
+                    .awaitSuccess()
+                    .parseAs<MUUserListPage>()
+            }
+            items += page.results
+            // It asks apps to space out their requests
+            delay(1.seconds)
+        } while (items.size < page.totalHits && page.results.isNotEmpty())
+        return items
     }
 
     suspend fun addSeriesToList(track: Track, hasReadChapters: Boolean) {
@@ -230,6 +288,7 @@ class MangaUpdatesApi(
 
     companion object {
         private const val BASE_URL = "https://api.mangaupdates.com"
+        private const val LIST_PAGE_SIZE = 500
 
         private val CONTENT_TYPE = "application/json".toMediaType()
     }

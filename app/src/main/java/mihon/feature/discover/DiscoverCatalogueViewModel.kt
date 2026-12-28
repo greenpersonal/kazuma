@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -34,16 +35,22 @@ import mihon.domain.discover.interactor.FindCreators
 import mihon.domain.discover.interactor.GetCatalogueTags
 import mihon.domain.discover.interactor.GetDiscoverFeedback
 import mihon.domain.discover.interactor.GetLibraryMatcher
+import mihon.domain.discover.interactor.GetReadingStatuses
+import mihon.domain.discover.interactor.RefreshTrackerLists
 import mihon.domain.discover.interactor.SearchCatalogue
 import mihon.domain.discover.model.BrowsableTag
 import mihon.domain.discover.model.CatalogueListing
 import mihon.domain.discover.model.CatalogueQuery
+import mihon.domain.discover.model.ReadingStatus
 import mihon.domain.discover.model.SavedSearch
 import mihon.domain.discover.model.SeriesContentRating
+import mihon.domain.discover.repository.TrackerListRepository
 import mihon.domain.discover.service.DiscoverPreferences
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.random.Random
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 
 @Inject
@@ -54,6 +61,9 @@ class DiscoverCatalogueViewModel(
     private val getCatalogueTags: GetCatalogueTags,
     private val findCreators: FindCreators,
     getLibraryMatcher: GetLibraryMatcher,
+    getReadingStatuses: GetReadingStatuses,
+    refreshTrackerLists: RefreshTrackerLists,
+    trackerListRepository: TrackerListRepository,
     getDiscoverFeedback: GetDiscoverFeedback,
     private val discoverPreferences: DiscoverPreferences,
 ) : ViewModel() {
@@ -73,7 +83,11 @@ class DiscoverCatalogueViewModel(
         val requests = state
             .map {
                 // These are left out here instead of by the catalogue
-                Request(it.query.copy(hideLibrary = false, hideMarked = false), it.allowedRatings, it.randomSeed)
+                Request(
+                    it.query.copy(hideLibrary = false, hideStatuses = emptySet(), hideMarked = false),
+                    it.allowedRatings,
+                    it.randomSeed,
+                )
             }
             .distinctUntilChanged()
             // The catalogue only allows a few searches a minute, so it waits until they're done choosing or typing
@@ -92,22 +106,35 @@ class DiscoverCatalogueViewModel(
             .cachedIn(viewModelScope)
         val hiding = state.map { it.query }
             // Someone who searches for a title wants to find it, whatever they said about it
-            .map { it.hideLibrary to (it.hideMarked && it.text.isEmpty()) }
+            .map { Hiding(it.hideLibrary, it.hideStatuses, marked = it.hideMarked && it.text.isEmpty()) }
             .distinctUntilChanged()
         entries = combine(
             requests,
             getLibraryMatcher.subscribe(),
+            getReadingStatuses.subscribe(),
             getDiscoverFeedback.subscribe(),
             hiding,
-        ) { page, library, feedback, (hideLibrary, hideMarked) ->
+        ) { page, library, statuses, feedback, hiding ->
             page.map { Entry(it, isInLibrary = library.has(it)) }
-                .filter { !(hideLibrary && it.isInLibrary) && !(hideMarked && it.listing.series.id in feedback) }
+                .filter { (listing, isInLibrary) ->
+                    !(hiding.library && isInLibrary) &&
+                        !(hiding.marked && listing.series.id in feedback) &&
+                        (hiding.statuses.isEmpty() || statuses.of(listing).none { it in hiding.statuses })
+                }
         }
             .cachedIn(viewModelScope)
 
         discoverPreferences.contentRatings.changes()
             .onEach { ratings -> mutableState.update { it.copy(allowedRatings = ratings) } }
             .launchIn(viewModelScope)
+        trackerListRepository.getAsFlow()
+            .onEach { lists -> mutableState.update { it.copy(listTrackers = lists.map { list -> list.tracker }) } }
+            .launchIn(viewModelScope)
+        viewModelScope.launch {
+            // They're only needed for these, and take a request for each tracker
+            state.first { it.query.hideStatuses.isNotEmpty() || it.sheet == Sheet.Filters }
+            refreshTrackerLists.await(maxAge = 1.days)
+        }
         discoverPreferences.savedSearches.changes()
             .onEach { searches -> mutableState.update { it.copy(savedSearches = searches) } }
             .launchIn(viewModelScope)
@@ -199,6 +226,12 @@ class DiscoverCatalogueViewModel(
         val randomSeed: Float,
     )
 
+    private data class Hiding(
+        val library: Boolean,
+        val statuses: Set<ReadingStatus>,
+        val marked: Boolean,
+    )
+
     data class Entry(
         val listing: CatalogueListing,
         val isInLibrary: Boolean,
@@ -209,6 +242,8 @@ class DiscoverCatalogueViewModel(
         val query: CatalogueQuery,
         val allowedRatings: Set<SeriesContentRating>,
         val savedSearches: List<SavedSearch>,
+        /** Whose lists are known. */
+        val listTrackers: List<MangaTracker> = emptyList(),
         /** Null while the search bar is closed. */
         val searchText: String? = null,
         val randomSeed: Float = Random.nextFloat(),

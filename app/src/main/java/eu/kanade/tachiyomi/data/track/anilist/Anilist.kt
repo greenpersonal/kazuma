@@ -9,10 +9,12 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.ListTracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.serialization.json.Json
+import mihon.domain.discover.model.TrackerListEntry
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -22,7 +24,8 @@ class Anilist(
     private val dependencies: TrackerDependencies,
     private val json: Json,
 ) : BaseTracker(2L, "AniList", dependencies),
-    DeletableTracker {
+    DeletableTracker,
+    ListTracker {
 
     companion object {
         const val READING = 1L
@@ -170,6 +173,8 @@ class Anilist(
 
         return api.updateLibManga(track)
     }
+
+    override suspend fun getList(): List<TrackerListEntry> = api.getList(getUsername().toInt())
 
     override suspend fun delete(track: DomainTrack) {
         if (track.libraryId == null || track.libraryId == 0L) {
