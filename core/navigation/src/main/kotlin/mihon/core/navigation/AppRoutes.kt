@@ -25,9 +25,9 @@ data class MangaRoute(
     val fromSource: Boolean = false,
 ) : NavKey
 
-/** All of one row of picks, where [seedTitle] tells apart those of the same [type]. */
+/** All of one row of picks, where [subject] tells apart those of the same [type]. */
 @Serializable
-data class DiscoverRowRoute(val type: String, val seedTitle: String?) : NavKey
+data class DiscoverRowRoute(val type: String, val subject: String?) : NavKey
 
 @Serializable
 data class DiscoverMangaRoute(val seriesId: Long) : NavKey

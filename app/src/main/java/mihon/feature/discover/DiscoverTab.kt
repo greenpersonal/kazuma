@@ -38,7 +38,7 @@ fun DiscoverTab() {
         onRefresh = viewModel::refresh,
         onClickPick = { navigator.push(DiscoverMangaRoute(it.series.id)) },
         onLongClickPick = { pickInSheet = it },
-        onClickRow = { navigator.push(DiscoverRowRoute(it.type.name, it.seedTitle)) },
+        onClickRow = { navigator.push(DiscoverRowRoute(it.type.name, it.subject)) },
     )
 
     pickInSheet?.let { pick ->

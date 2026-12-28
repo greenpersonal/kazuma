@@ -1,6 +1,7 @@
 package mihon.domain.discover.service
 
 import mihon.domain.discover.model.CatalogueEntry
+import mihon.domain.discover.model.CatalogueTag
 import mihon.domain.discover.model.DiscoverPick
 import mihon.domain.discover.model.DiscoverRow
 import mihon.domain.discover.model.TasteEntry
@@ -84,17 +85,31 @@ class DiscoverRanker(
             DiscoverRow(
                 type = DiscoverRow.Type.BecauseOf,
                 picks = row(10, 0.6, seedLimit = 10) { it.rank >= 200 && closestLiked(it).firstOrNull() == seed },
-                seedTitle = seed.title,
+                subject = seed.title,
             )
         }
-            .filter { it.picks.size >= MIN_SEED_ROW_SIZE }
+            .filter { it.picks.size >= MIN_ROW_SIZE }
+        val tagRows = likedTags(taste).asSequence()
+            .map { tag ->
+                DiscoverRow(
+                    type = DiscoverRow.Type.TopIn,
+                    picks = row(12, 0.4, seedLimit = 4) { it.rank >= 200 && it.isAbout(tag) },
+                    subject = tag.name,
+                )
+            }
+            .filter { it.picks.size >= MIN_ROW_SIZE }
+            .take(TAG_ROW_COUNT)
+            .toList()
 
-        return interleave(rows.filter { it.picks.isNotEmpty() }, seedRows)
+        return interleave(rows.filter { it.picks.isNotEmpty() }, seedRows, tagRows)
     }
 
-    private fun interleave(rows: List<DiscoverRow>, seedRows: List<DiscoverRow>): List<DiscoverRow> {
-        return List(maxOf(rows.size, seedRows.size)) { listOfNotNull(rows.getOrNull(it), seedRows.getOrNull(it)) }
-            .flatten()
+    private fun CatalogueEntry.isAbout(tag: CatalogueTag): Boolean {
+        return tags.any { it.tag.id == tag.id && it.weight >= DEFINING_WEIGHT && !it.isSpoiler }
+    }
+
+    private fun interleave(vararg groups: List<DiscoverRow>): List<DiscoverRow> {
+        return List(groups.maxOf { it.size }) { index -> groups.mapNotNull { it.getOrNull(index) } }.flatten()
     }
 
     private fun recentFavourites(): List<TasteEntry> {
@@ -253,7 +268,10 @@ class DiscoverRanker(
         private const val SEED_LIMIT = 2
         private const val SEED_ROW_COUNT = 3
         private const val RECENT_COUNT = 10
-        private const val MIN_SEED_ROW_SIZE = 4
+        private const val MIN_ROW_SIZE = 4
+        private const val TAG_ROW_COUNT = 3
+        private const val DEFINING_WEIGHT = 0.7
+        private const val MIN_TAG_SERIES = 150
 
         // They describe how a series was published rather than what it's about
         private val ignoredTags = Regex(
@@ -272,6 +290,21 @@ class DiscoverRanker(
             }
             val length = sqrt(weights.values.sumOf { it * it }).takeIf { it > 0 } ?: 1.0
             return weights.mapValues { (_, value) -> value / length }
+        }
+
+        /** The tags that set apart what the reader likes, the most telling ones first. */
+        fun likedTags(taste: List<TasteEntry>): List<CatalogueTag> {
+            val scores = HashMap<Long, Double>()
+            taste.forEach { entry ->
+                val weight = entry.weight ?: return@forEach
+                tagVector(entry.entry).forEach { (tag, value) -> scores.merge(tag, weight * value, Double::plus) }
+            }
+            return taste.flatMap { it.entry.tags }
+                .filter { !it.isSpoiler && it.tag.seriesCount > MIN_TAG_SERIES }
+                .map { it.tag }
+                .distinctBy { it.id }
+                .filter { (scores[it.id] ?: 0.0) > 0 }
+                .sortedByDescending { scores.getValue(it.id) }
         }
 
         private fun saturate(value: Double?, half: Double): Double = if (value == null) 0.0 else value / (value + half)

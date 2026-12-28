@@ -35,8 +35,8 @@ class RefreshDiscoverFeed(
         val similar = lookups.map(seeds) { catalogueRepository.getSimilar(it.entry.id) }
         val coRead = lookups.map(seeds) { catalogueRepository.getReadersAlsoLike(it.entry.id) }
         val bestRated = lookups.map(
-            likedTags(taste.entries).flatMap {
-                listOf(it to true, it to false)
+            DiscoverRanker.likedTags(taste.entries).take(MAX_TAGS).flatMap {
+                listOf(it.id to true, it.id to false)
             },
         ) { (tagId, publishedBefore2000) ->
             catalogueRepository.getBestRated(tagId, publishedBefore2000)
@@ -77,25 +77,6 @@ class RefreshDiscoverFeed(
         // One that was left out for a while may come back
         val faded = previous.mapValues { (_, times) -> times - 1 }.filterValues { it > 0 }
         return faded + shown.associateWith { ((previous[it] ?: 0) + 2).coerceAtMost(MAX_TIMES_SHOWN) }
-    }
-
-    /** The tags that set apart what the reader likes, to find series nobody has connected to it yet. */
-    private fun likedTags(taste: List<TasteEntry>): List<Long> {
-        val scores = HashMap<Long, Double>()
-        taste.forEach { entry ->
-            val weight = entry.weight ?: return@forEach
-            DiscoverRanker.tagVector(entry.entry).forEach { (tag, value) ->
-                scores.merge(tag, weight * value, Double::plus)
-            }
-        }
-        val commonTags = taste.flatMap { it.entry.tags }
-            .filter { it.tag.seriesCount > MIN_TAG_SERIES }
-            .mapTo(HashSet()) { it.tag.id }
-        return scores.entries
-            .filter { it.key in commonTags && it.value > 0 }
-            .sortedByDescending { it.value }
-            .take(MAX_TAGS)
-            .map { it.key }
     }
 
     private suspend fun getVotes(
@@ -152,7 +133,6 @@ class RefreshDiscoverFeed(
     companion object {
         private const val MAX_SEEDS = 30
         private const val MAX_TAGS = 8
-        private const val MIN_TAG_SERIES = 150
         private const val MAX_VOTED_LOOKUPS = 90
         private const val MAX_TIMES_SHOWN = 6
     }

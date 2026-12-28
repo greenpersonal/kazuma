@@ -3,6 +3,7 @@ package mihon.domain.discover.service
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldStartWith
 import mihon.domain.discover.model.CatalogueEntry
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.CatalogueTag
@@ -118,9 +119,20 @@ class DiscoverRankerTest {
             *(10L..<20L).map { entry(it, sports) }.toTypedArray(),
         )
         val row = rows.single { it.type == DiscoverRow.Type.BecauseOf }
-        row.seedTitle shouldBe "Series 1"
+        row.subject shouldBe "Series 1"
         row.picks.map { it.series.id }.forEach { rows.ids(DiscoverRow.Type.ForYou) shouldNotContain it }
         rows.map { it.type } shouldContain DiscoverRow.Type.ForYou
+    }
+
+    @Test
+    fun `Makes rows for liked tags, with every series in one row only`() {
+        val rows = rank(
+            listOf(likedSports),
+            *(10L..<50L).map { entry(it, sports) }.toTypedArray(),
+        )
+        rows.first { it.type == DiscoverRow.Type.TopIn }.subject!! shouldStartWith "Tag "
+        val picked = rows.flatMap { row -> row.picks.map { it.series.id } }
+        picked.distinct() shouldBe picked
     }
 
     private fun rank(

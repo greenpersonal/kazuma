@@ -157,10 +157,10 @@ private fun DiscoverRows(
     LazyColumn(contentPadding = contentPadding) {
         items(
             items = rows,
-            key = { "${it.type}-${it.seedTitle}" },
+            key = { "${it.type}-${it.subject}" },
         ) { row ->
             GlobalSearchResultItem(
-                title = rowTitle(row.type, row.seedTitle),
+                title = rowTitle(row.type, row.subject),
                 subtitle = rowSubtitle(row.type),
                 onClick = { onClickRow(row) },
             ) {
@@ -220,10 +220,11 @@ internal fun DiscoverPick.reason(): String {
 }
 
 @Composable
-internal fun rowTitle(type: DiscoverRow.Type, seedTitle: String?): String {
+internal fun rowTitle(type: DiscoverRow.Type, subject: String?): String {
     return when (type) {
         DiscoverRow.Type.ForYou -> stringResource(MR.strings.discover_row_for_you)
-        DiscoverRow.Type.BecauseOf -> stringResource(MR.strings.discover_row_because_of, seedTitle.orEmpty())
+        DiscoverRow.Type.BecauseOf -> stringResource(MR.strings.discover_row_because_of, subject.orEmpty())
+        DiscoverRow.Type.TopIn -> stringResource(MR.strings.discover_row_top_in, subject.orEmpty())
         DiscoverRow.Type.HiddenGems -> stringResource(MR.strings.discover_row_hidden_gems)
         DiscoverRow.Type.Older -> stringResource(MR.strings.discover_row_older)
         DiscoverRow.Type.DeepCuts -> stringResource(MR.strings.discover_row_deep_cuts)
@@ -236,6 +237,7 @@ private fun rowSubtitle(type: DiscoverRow.Type): String {
         when (type) {
             DiscoverRow.Type.ForYou -> MR.strings.discover_row_for_you_summary
             DiscoverRow.Type.BecauseOf -> MR.strings.discover_row_because_of_summary
+            DiscoverRow.Type.TopIn -> MR.strings.discover_row_top_in_summary
             DiscoverRow.Type.HiddenGems -> MR.strings.discover_row_hidden_gems_summary
             DiscoverRow.Type.Older -> MR.strings.discover_row_older_summary
             DiscoverRow.Type.DeepCuts -> MR.strings.discover_row_deep_cuts_summary

@@ -35,7 +35,7 @@ import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 /** One row of picks as a list, with room to say what each is about and why it was picked. */
 @Composable
-fun DiscoverRowScreen(type: DiscoverRow.Type, seedTitle: String?) {
+fun DiscoverRowScreen(type: DiscoverRow.Type, subject: String?) {
     val navigator = LocalNavigator.current
     val snackbarHostState = remember { SnackbarHostState() }
     val viewModel = metroViewModel<DiscoverViewModel>()
@@ -46,7 +46,7 @@ fun DiscoverRowScreen(type: DiscoverRow.Type, seedTitle: String?) {
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
-                title = rowTitle(type, seedTitle),
+                title = rowTitle(type, subject),
                 navigateUp = navigator::pop,
                 scrollBehavior = scrollBehavior,
             )
@@ -55,7 +55,7 @@ fun DiscoverRowScreen(type: DiscoverRow.Type, seedTitle: String?) {
     ) { contentPadding ->
         FastScrollLazyColumn(contentPadding = contentPadding) {
             items(
-                items = state.rows.orEmpty().find { it.type == type && it.seedTitle == seedTitle }?.picks.orEmpty(),
+                items = state.rows.orEmpty().find { it.type == type && it.subject == subject }?.picks.orEmpty(),
                 key = { it.series.id },
             ) { pick ->
                 PickListItem(

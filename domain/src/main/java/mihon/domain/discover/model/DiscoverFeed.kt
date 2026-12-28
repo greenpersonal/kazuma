@@ -15,12 +15,13 @@ data class DiscoverFeed(
 data class DiscoverRow(
     val type: Type,
     val picks: List<DiscoverPick>,
-    /** The title that led to every pick of a [Type.BecauseOf] row. */
-    val seedTitle: String? = null,
+    /** The title a [Type.BecauseOf] row comes from, or the tag of a [Type.TopIn] row. */
+    val subject: String? = null,
 ) {
     enum class Type {
         ForYou,
         BecauseOf,
+        TopIn,
         HiddenGems,
         Older,
         DeepCuts,

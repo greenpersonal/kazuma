@@ -74,7 +74,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
         }
     }
     entry<DiscoverRowRoute> { route ->
-        DiscoverRowScreen(DiscoverRow.Type.valueOf(route.type), route.seedTitle)
+        DiscoverRowScreen(DiscoverRow.Type.valueOf(route.type), route.subject)
     }
     entry<DiscoverMangaRoute> { route ->
         DiscoverMangaScreen(route.seriesId)
