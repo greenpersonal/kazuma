@@ -11,7 +11,7 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
- * What the catalogue and AniList suggest for a series the reader likes, as series IDs with a score or votes.
+ * What the catalogue and the readers on trackers suggest for a series the reader likes, as series IDs with a score or votes.
  */
 data class Suggestions(
     val coRead: List<Pair<Long, Double>>,

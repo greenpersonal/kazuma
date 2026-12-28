@@ -7,6 +7,7 @@ import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.CatalogueTag
 import mihon.domain.discover.model.WeightedTag
 import tachiyomi.domain.manga.model.MangaStatus
+import tachiyomi.domain.manga.model.MangaTracker
 
 @Serializable
 data class NetworkResponse<T>(
@@ -74,7 +75,11 @@ data class NetworkSeries(
             isFollowUp = relationships.orEmpty().keys.any { it in FOLLOW_UP_RELATIONS } ||
                 FOLLOW_UP_TITLE.containsMatchIn(title),
             isRecommendable = isReadable && contentRating in RECOMMENDED_RATINGS && status != "upcoming",
-            aniListId = source?.get("anilist")?.id?.toLongOrNull(),
+            trackerIds = buildMap {
+                source?.get("anilist")?.id?.toLongOrNull()?.let { put(MangaTracker.AniList, it) }
+                source?.get("my_anime_list")?.id?.toLongOrNull()?.let { put(MangaTracker.MyAnimeList, it) }
+                source?.get("manga_updates")?.id?.toLongOrNull(36)?.let { put(MangaTracker.MangaUpdates, it) }
+            },
         )
     }
 

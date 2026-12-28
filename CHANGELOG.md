@@ -42,6 +42,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Show a thumbnail next to each chapter when the source provides one, which can be turned on per entry in the chapter settings' Display tab ([@AntsyLich](https://github.com/AntsyLich), [@Secozzi](https://github.com/Secozzi)) ([#4260](https://github.com/mihonapp/mihon/pull/4260))
 - Allow picking the time of start and finish dates on supported trackers ([@AntsyLich](https://github.com/AntsyLich))
 - Add a Discover tab that picks manga from your library, history and tracker scores, says why each was picked, and finds a source for the one you open
+  - Use what readers recommend on AniList, MyAnimeList and MangaUpdates
   - Mark picks as not for you or already read, which changes later picks
   - Show the catalogue's cover, title, author, description and tags for manga opened from Discover, no matter the source
 

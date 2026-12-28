@@ -23,7 +23,12 @@ class CatalogueLookups(
     private val total = AtomicInteger()
     private val failed = AtomicInteger()
 
-    suspend fun <T, R> map(items: List<T>, lookup: suspend (T) -> R): List<R?> = coroutineScope {
+    /** @param isOptional whether the picks can do without all of them, such as when one tracker is down */
+    suspend fun <T, R> map(
+        items: List<T>,
+        isOptional: Boolean = false,
+        lookup: suspend (T) -> R,
+    ): List<R?> = coroutineScope {
         onProgress(done.get(), total.addAndGet(items.size))
         items.map { item ->
             async {
@@ -31,10 +36,10 @@ class CatalogueLookups(
                     val result = try {
                         lookup(item)
                     } catch (e: IOException) {
-                        recordFailure(e)
+                        recordFailure(e, isOptional)
                         null
                     } catch (e: HttpException) {
-                        recordFailure(e)
+                        recordFailure(e, isOptional)
                         null
                     }
                     onProgress(done.incrementAndGet(), total.get())
@@ -45,9 +50,9 @@ class CatalogueLookups(
             .awaitAll()
     }
 
-    private fun recordFailure(e: Exception) {
+    private fun recordFailure(e: Exception, isOptional: Boolean) {
         logcat(LogPriority.WARN, e) { "A catalogue lookup failed" }
-        if (failed.incrementAndGet() > MAX_FAILED) throw e
+        if (!isOptional && failed.incrementAndGet() > MAX_FAILED) throw e
     }
 
     companion object {

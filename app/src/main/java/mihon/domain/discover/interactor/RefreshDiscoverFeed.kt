@@ -104,43 +104,56 @@ class RefreshDiscoverFeed(
         taste: List<TasteEntry>,
         candidates: MutableMap<Long, CatalogueEntry>,
     ): Map<Long, List<Pair<Long, Int>>> {
-        val seedByAniListId = seeds.filter { it.entry.aniListId != null }.associateBy { it.entry.aniListId!! }
-        val votes = lookups.map(seedByAniListId.keys.chunked(25)) { catalogueRepository.getVotedRecommendations(it) }
+        val requests = CatalogueRepository.VOTING_TRACKERS.flatMap { tracker ->
+            val remoteIds = seeds.mapNotNull { it.entry.trackerIds[tracker] }
+            // AniList answers for many at once
+            remoteIds.chunked(if (tracker == MangaTracker.AniList) 25 else 1).map { tracker to it }
+        }
+        val votes = lookups.map(requests, isOptional = true) { (tracker, remoteIds) ->
+            catalogueRepository.getVotedRecommendations(tracker, remoteIds)
+                .map { (seedId, recommended) -> TrackerId(tracker, seedId) to recommended }
+        }
             .filterNotNull()
-            .fold(emptyMap<Long, List<Pair<Long, Int>>>()) { all, some -> all + some }
+            .flatten()
+            .toMap()
 
-        val seriesIds = (candidates.values + taste.map { it.entry })
-            .filter { it.aniListId != null }
-            .associateTo(HashMap()) { it.aniListId!! to it.id }
-        val unknownIds = votes.values.flatten()
-            .filter { (aniListId, _) -> aniListId !in seriesIds }
+        val seriesIds = HashMap<TrackerId, Long>()
+        (candidates.values + taste.map { it.entry }).forEach { entry ->
+            entry.trackerIds.forEach { (tracker, id) -> seriesIds[TrackerId(tracker, id)] = entry.id }
+        }
+        val unknownIds = votes.flatMap { (seed, recommended) ->
+            recommended.map { (id, voteCount) -> TrackerId(seed.tracker, id) to voteCount }
+        }
+            .filter { (id, _) -> id !in seriesIds }
             .groupBy({ it.first }, { it.second })
             .entries
             .sortedByDescending { it.value.sum() }
             .take(MAX_VOTED_LOOKUPS)
             .map { it.key }
-        lookups.map(unknownIds) { aniListId ->
-            aniListId to catalogueRepository.getByTracker(MangaTracker.AniList, aniListId)
-        }
+        lookups.map(unknownIds) { it to catalogueRepository.getByTracker(it.tracker, it.id) }
             .forEach { found ->
-                val (aniListId, entry) = found ?: return@forEach
+                val (id, entry) = found ?: return@forEach
                 if (entry == null) return@forEach
-                seriesIds[aniListId] = entry.id
+                seriesIds[id] = entry.id
                 candidates.putIfAbsent(entry.id, entry)
             }
 
-        return votes.entries.associate { (aniListId, recommended) ->
-            seedByAniListId.getValue(aniListId).entry.id to recommended.mapNotNull { (id, voteCount) ->
-                seriesIds[id]?.let { it to voteCount }
+        return seeds.associate { seed ->
+            seed.entry.id to seed.entry.trackerIds.flatMap { (tracker, seedId) ->
+                votes[TrackerId(tracker, seedId)].orEmpty().mapNotNull { (id, voteCount) ->
+                    seriesIds[TrackerId(tracker, id)]?.let { it to voteCount }
+                }
             }
         }
     }
+
+    private data class TrackerId(val tracker: MangaTracker, val id: Long)
 
     companion object {
         private const val MAX_SEEDS = 30
         private const val MAX_TAGS = 8
         private const val MIN_TAG_SERIES = 150
-        private const val MAX_VOTED_LOOKUPS = 60
+        private const val MAX_VOTED_LOOKUPS = 90
         private const val MAX_TIMES_SHOWN = 6
     }
 }

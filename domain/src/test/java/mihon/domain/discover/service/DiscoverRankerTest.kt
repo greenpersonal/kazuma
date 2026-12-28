@@ -165,6 +165,6 @@ class DiscoverRankerTest {
         relatedIds = emptySet(),
         isFollowUp = false,
         isRecommendable = true,
-        aniListId = null,
+        trackerIds = emptyMap(),
     )
 }

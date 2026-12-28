@@ -1,5 +1,7 @@
 package mihon.domain.discover.model
 
+import tachiyomi.domain.manga.model.MangaTracker
+
 /**
  * A [series] with everything the ranking needs to know about it.
  */
@@ -11,7 +13,8 @@ data class CatalogueEntry(
     val relatedIds: Set<Long>,
     val isFollowUp: Boolean,
     val isRecommendable: Boolean,
-    val aniListId: Long?,
+    /** The IDs it has on the trackers that say what their readers recommend. */
+    val trackerIds: Map<MangaTracker, Long>,
 ) {
     val id: Long
         get() = series.id

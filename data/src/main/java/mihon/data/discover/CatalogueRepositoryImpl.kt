@@ -22,6 +22,8 @@ import kotlinx.serialization.json.okio.decodeFromBufferedSource
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import mihon.data.discover.model.AniListRecommendations
+import mihon.data.discover.model.MangaUpdatesRecommendations
+import mihon.data.discover.model.MyAnimeListRecommendations
 import mihon.data.discover.model.NetworkRelatedSeries
 import mihon.data.discover.model.NetworkResponse
 import mihon.data.discover.model.NetworkSeries
@@ -32,6 +34,7 @@ import mihon.domain.discover.model.RelatedEntry
 import mihon.domain.discover.repository.CatalogueRepository
 import okhttp3.Cache
 import okhttp3.CacheControl
+import okhttp3.Headers
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -47,7 +50,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The MangaBaka catalogue, with the recommendations readers voted for on AniList.
+ * The MangaBaka catalogue, with the recommendations readers voted for on trackers.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -146,7 +149,37 @@ class CatalogueRepositoryImpl(
             .map { RelatedEntry(it.series.toEntry(), it.score) }
     }
 
-    override suspend fun getVotedRecommendations(aniListIds: List<Long>): Map<Long, List<Pair<Long, Int>>> {
+    override suspend fun getVotedRecommendations(
+        tracker: MangaTracker,
+        remoteIds: List<Long>,
+    ): Map<Long, List<Pair<Long, Int>>> {
+        return when (tracker) {
+            MangaTracker.AniList -> getAniListRecommendations(remoteIds)
+            MangaTracker.MyAnimeList -> remoteIds.associateWith { getMyAnimeListRecommendations(it) }
+            MangaTracker.MangaUpdates -> remoteIds.associateWith { getMangaUpdatesRecommendations(it) }
+            else -> throw IllegalArgumentException("$tracker doesn't tell what its readers recommend")
+        }
+    }
+
+    private suspend fun getMyAnimeListRecommendations(id: Long): List<Pair<Long, Int>> {
+        val url = "$MY_ANIME_LIST_URL/manga/$id".toHttpUrl().newBuilder()
+            .addQueryParameter("fields", "recommendations")
+            .build()
+        return getOrNull<MyAnimeListRecommendations>(url, headersOf("X-MAL-CLIENT-ID", MY_ANIME_LIST_CLIENT_ID))
+            ?.recommendations
+            .orEmpty()
+            .map { it.node.id to it.votes }
+    }
+
+    private suspend fun getMangaUpdatesRecommendations(id: Long): List<Pair<Long, Int>> {
+        return getOrNull<MangaUpdatesRecommendations>("$MANGA_UPDATES_URL/series/$id".toHttpUrl())
+            ?.recommendations
+            .orEmpty()
+            .filter { it.weight > 0 }
+            .map { it.seriesId to it.weight }
+    }
+
+    private suspend fun getAniListRecommendations(aniListIds: List<Long>): Map<Long, List<Pair<Long, Int>>> {
         if (aniListIds.isEmpty()) return emptyMap()
         val body = buildJsonObject {
             put("query", RECOMMENDATIONS_QUERY)
@@ -177,20 +210,24 @@ class CatalogueRepositoryImpl(
 
     private fun seriesUrl(path: String): HttpUrl = "$BASE_URL/series/$path".toHttpUrl()
 
-    private suspend inline fun <reified T> getOrNull(url: HttpUrl): T? {
+    private suspend inline fun <reified T> getOrNull(url: HttpUrl, headers: Headers = userAgent): T? {
         return try {
-            get<T>(url)
+            get<T>(url, headers = headers)
         } catch (e: HttpException) {
             if (e.code == 404) null else throw e
         }
     }
 
-    private suspend inline fun <reified T> get(url: HttpUrl, client: OkHttpClient = this.client): T {
+    private suspend inline fun <reified T> get(
+        url: HttpUrl,
+        client: OkHttpClient = this.client,
+        headers: Headers = userAgent,
+    ): T {
         return execute(
             client,
             GET(
                 url = url,
-                headers = headersOf("User-Agent", "Kazuma (Android)"),
+                headers = headers,
                 // The default asks for a response that's at most ten minutes old
                 cache = CacheControl.Builder().build(),
             ),
@@ -214,7 +251,13 @@ class CatalogueRepositoryImpl(
 
     companion object {
         private const val BASE_URL = "https://api.mangabaka.org/v1"
+        private const val MANGA_UPDATES_URL = "https://api.mangaupdates.com/v1"
+        private const val MY_ANIME_LIST_URL = "https://api.myanimelist.net/v2"
+
+        // The one the tracker signs in with
+        private const val MY_ANIME_LIST_CLIENT_ID = "c46c9e24640a64dad5be5ca7a1a53a0f"
         private const val ANILIST_URL = "https://graphql.anilist.co"
+        private val userAgent = headersOf("User-Agent", "Kazuma (Android)")
         private val CACHE_AGE = 7.days
         private val RETRY_DELAY = 10.seconds
 

@@ -1128,7 +1128,7 @@
     <string name="discover_making_picks">Looking through your library to find manga you might like. The first time takes a few minutes, and you can use the app meanwhile.</string>
     <string name="discover_refresh_failed">Couldn\'t make new picks. Check your connection and try again.</string>
     <string name="discover_empty">Read a few chapters or score some manga on a tracker, and picks will show up here</string>
-    <string name="discover_credit">Details and suggestions from MangaBaka and AniList</string>
+    <string name="discover_credit">Details from MangaBaka. Suggestions from MangaBaka, AniList, MyAnimeList and MangaUpdates.</string>
     <string name="discover_finding_source">Finding a source…</string>
     <string name="discover_choose_source">Which one is it?</string>
     <string name="discover_choose_source_summary">Kazuma remembers your choice</string>

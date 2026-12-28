@@ -22,7 +22,15 @@ interface CatalogueRepository {
     suspend fun getReadersAlsoLike(id: Long): List<RelatedEntry>
 
     /**
-     * @return for each of [aniListIds], the AniList IDs readers recommend with their votes
+     * @param remoteIds at most 25 IDs on [tracker], which has to be one of [VOTING_TRACKERS]
+     * @return for each of them, the IDs of what readers recommend on that tracker with their votes
      */
-    suspend fun getVotedRecommendations(aniListIds: List<Long>): Map<Long, List<Pair<Long, Int>>>
+    suspend fun getVotedRecommendations(
+        tracker: MangaTracker,
+        remoteIds: List<Long>,
+    ): Map<Long, List<Pair<Long, Int>>>
+
+    companion object {
+        val VOTING_TRACKERS = listOf(MangaTracker.AniList, MangaTracker.MyAnimeList, MangaTracker.MangaUpdates)
+    }
 }
