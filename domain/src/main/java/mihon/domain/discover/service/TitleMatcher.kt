@@ -45,7 +45,14 @@ object TitleMatcher {
         return known.any { words.containsAll(it) || it.containsAll(words) }
     }
 
-    private fun nameWords(name: String): Set<String> {
+    /** Whether every word in [text] starts one of the words in [name]. */
+    fun nameHas(name: String, text: String): Boolean {
+        val words = nameWords(name)
+        val wanted = nameWords(text)
+        return wanted.isNotEmpty() && wanted.all { start -> words.any { it.startsWith(start) } }
+    }
+
+    fun nameWords(name: String): Set<String> {
         return name.split(notLetterOrDigit)
             .map { it.lowercase().replace("ou", "o").replace("uu", "u") }
             .filterTo(HashSet()) { it.isNotEmpty() }

@@ -47,6 +47,13 @@ class TitleMatcherTest {
         TitleMatcher.hasAuthor(series(), "Taiyou Matsumoto") shouldBe null
     }
 
+    @Test
+    fun `Finds names by the start of their words in any order`() {
+        TitleMatcher.nameHas("Naoki Urasawa", "urasawa na") shouldBe true
+        TitleMatcher.nameHas("Naoki Urasawa", "urasawa monster") shouldBe false
+        TitleMatcher.nameHas("Naoki Urasawa", "!") shouldBe false
+    }
+
     private fun series(
         title: String = "Title",
         altTitles: List<String> = emptyList(),

@@ -65,6 +65,13 @@ removeFeedback:
 DELETE FROM discover_feedback
 WHERE series_id = :seriesId;
 
+getLibraryTitles:
+SELECT M.id, M.remote_title, M.remote_author, MC.series_id
+FROM manga M
+LEFT JOIN manga_catalogue MC
+ON MC.manga_id = M.id
+WHERE M.user_favorite_at IS NOT NULL;
+
 getReadingSummaries:
 SELECT
     M.id,

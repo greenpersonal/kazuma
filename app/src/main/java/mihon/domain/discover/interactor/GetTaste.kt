@@ -81,7 +81,7 @@ class GetTaste(
         summary.seriesId?.let { return catalogueRepository.getById(it) }
 
         tracks.forEach { track ->
-            val tracker = catalogueTracker(track.trackerId) ?: return@forEach
+            val tracker = trackerManager.catalogueTracker(track.trackerId) ?: return@forEach
             catalogueRepository.getByTracker(tracker, track.remoteId)?.let { return it }
         }
 
@@ -90,16 +90,6 @@ class GetTaste(
         return catalogueRepository.search(summary.title)
             .filter { TitleMatcher.hasTitle(it.series, summary.title) }
             .firstOrNull { TitleMatcher.hasAuthor(it.series, summary.author) != false }
-    }
-
-    private fun catalogueTracker(trackerId: Long): MangaTracker? = when (trackerId) {
-        trackerManager.mangaBaka.id -> MangaTracker.MangaBaka
-        trackerManager.aniList.id -> MangaTracker.AniList
-        trackerManager.myAnimeList.id -> MangaTracker.MyAnimeList
-        trackerManager.shikimori.id -> MangaTracker.Shikimori
-        trackerManager.kitsu.id -> MangaTracker.Kitsu
-        trackerManager.mangaUpdates.id -> MangaTracker.MangaUpdates
-        else -> null
     }
 
     private fun List<Reading>.score(): Double? = flatMap { it.scores }.takeIf { it.isNotEmpty() }?.average()

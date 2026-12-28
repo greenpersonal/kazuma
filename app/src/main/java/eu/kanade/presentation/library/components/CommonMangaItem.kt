@@ -43,6 +43,7 @@ import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.BadgeGroup
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.secondaryItemAlpha
 import tachiyomi.presentation.core.util.selectedBackground
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
 
@@ -185,6 +186,7 @@ fun MangaComfortableGridItem(
     onLongClick: () -> Unit,
     isSelected: Boolean = false,
     titleMaxLines: Int = 2,
+    subtitle: String? = null,
     coverAlpha: Float = 1f,
     coverBadgeStart: (@Composable RowScope.() -> Unit)? = null,
     coverBadgeEnd: (@Composable RowScope.() -> Unit)? = null,
@@ -224,9 +226,20 @@ fun MangaComfortableGridItem(
                 modifier = Modifier.padding(4.dp),
                 title = title,
                 style = MaterialTheme.typography.titleSmall,
-                minLines = 2,
+                minLines = if (subtitle == null) 2 else 1,
                 maxLines = titleMaxLines,
             )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    modifier = Modifier
+                        .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
+                        .secondaryItemAlpha(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
     }
 }

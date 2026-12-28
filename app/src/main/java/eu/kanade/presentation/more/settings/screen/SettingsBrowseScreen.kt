@@ -13,7 +13,9 @@ import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.core.navigation.ExtensionStoresRoute
 import mihon.core.navigation.LocalNavigator
+import mihon.domain.discover.model.SeriesContentRating
 import mihon.domain.extension.model.ContentWarning
+import mihon.feature.discover.titleRes
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.i18n.MR
@@ -33,6 +35,7 @@ data object SettingsBrowseScreen : SearchableSettings {
         val navigator = LocalNavigator.current
 
         val sourcePreferences = remember { context.appGraph.sourcePreferences }
+        val discoverPreferences = remember { context.appGraph.discoverPreferences }
         val getExtensionStoreCountAsFlow = remember { context.appGraph.getExtensionStoreCountAsFlow }
 
         val reposCount by getExtensionStoreCountAsFlow().collectAsState(0)
@@ -51,6 +54,33 @@ data object SettingsBrowseScreen : SearchableSettings {
                         onClick = {
                             navigator.push(ExtensionStoresRoute)
                         },
+                    ),
+                ),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.label_discover),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.MultiSelectListPreference(
+                        preference = discoverPreferences.contentRatings,
+                        entries = SeriesContentRating.entries.associateWith { stringResource(it.titleRes) },
+                        title = stringResource(MR.strings.pref_discover_content_ratings),
+                        subtitleProvider = { value, entries ->
+                            entries.filterKeys { it in value }.values.joinToString()
+                                .ifEmpty { stringResource(MR.strings.none) }
+                        },
+                        onValueChanged = { newValue ->
+                            val added = newValue - discoverPreferences.contentRatings.get()
+                            if (added.any { it.isAdult }) {
+                                (context as FragmentActivity).authenticate(
+                                    title = context.stringResource(MR.strings.pref_discover_content_ratings),
+                                )
+                            } else {
+                                true
+                            }
+                        },
+                    ),
+                    Preference.PreferenceItem.InfoPreference(
+                        stringResource(MR.strings.pref_discover_content_ratings_info),
                     ),
                 ),
             ),

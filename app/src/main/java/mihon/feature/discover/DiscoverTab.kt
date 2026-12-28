@@ -34,11 +34,11 @@ fun DiscoverTab() {
     val context = LocalContext.current
     // Hoisted for the catalogue's search bar
     val catalogueViewModel = metroViewModel<DiscoverCatalogueViewModel>()
-    val searchText by catalogueViewModel.searchText.collectAsStateWithLifecycle()
+    val catalogueState by catalogueViewModel.state.collectAsStateWithLifecycle()
     TabbedScreen(
         titleRes = MR.strings.label_discover,
         tabs = listOf(discoverForYouTab(), discoverCatalogueTab(catalogueViewModel), discoverChartsTab()),
-        searchQuery = searchText,
+        searchQuery = catalogueState.searchText,
         onChangeSearchQuery = catalogueViewModel::search,
     )
 

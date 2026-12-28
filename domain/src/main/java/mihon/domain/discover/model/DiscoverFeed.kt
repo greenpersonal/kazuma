@@ -11,6 +11,8 @@ data class DiscoverFeed(
     val timesShown: Map<Long, Int>,
     /** The series in this feed that the reader has seen, as most rows go on past the edge of the screen. */
     val seen: Set<Long> = emptySet(),
+    /** What was allowed when the picks were made. */
+    val contentRatings: Set<SeriesContentRating> = SeriesContentRating.DEFAULT,
 ) {
     /** The [timesShown] for the feed after this one. */
     fun countShown(): Map<Long, Int> {

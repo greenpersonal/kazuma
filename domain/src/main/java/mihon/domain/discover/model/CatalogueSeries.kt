@@ -19,6 +19,8 @@ data class CatalogueSeries(
     val status: MangaStatus,
     val coverUrl: String?,
     val year: Int?,
+    /** Null when it isn't known, such as for picks from before it was kept. */
+    val contentRating: SeriesContentRating? = null,
 )
 
 /**

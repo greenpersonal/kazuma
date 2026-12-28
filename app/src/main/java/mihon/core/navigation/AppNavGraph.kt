@@ -1,5 +1,6 @@
 package mihon.core.navigation
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import eu.kanade.presentation.more.settings.screen.SettingsAdvancedScreen
@@ -43,6 +44,7 @@ import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.stats.StatsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
+import mihon.app.di.appGraph
 import mihon.domain.discover.model.Chart
 import mihon.domain.discover.model.ChartType
 import mihon.domain.discover.model.DiscoverRow
@@ -95,6 +97,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
                 type = ChartType.valueOf(route.type),
                 seriesType = route.seriesType?.let(SeriesType::valueOf),
                 randomSeed = route.randomSeed,
+                contentRatings = LocalContext.current.appGraph.discoverPreferences.contentRatings.get(),
             ),
         )
     }

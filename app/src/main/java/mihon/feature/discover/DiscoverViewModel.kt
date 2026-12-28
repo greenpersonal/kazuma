@@ -18,14 +18,19 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.domain.discover.interactor.GetCatalogueSeries
 import mihon.domain.discover.interactor.GetDiscoverFeed
 import mihon.domain.discover.interactor.GetDiscoverFeedback
 import mihon.domain.discover.interactor.RefreshDiscoverFeed
 import mihon.domain.discover.interactor.SetDiscoverFeedback
 import mihon.domain.discover.interactor.SetPicksSeen
+import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.DiscoverFeedback
 import mihon.domain.discover.model.DiscoverRow
+import mihon.domain.discover.model.SeriesContentRating
+import mihon.domain.discover.service.DiscoverPreferences
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -35,10 +40,12 @@ import kotlin.time.Duration.Companion.seconds
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class DiscoverViewModel(
     private val getDiscoverFeed: GetDiscoverFeed,
+    private val getCatalogueSeries: GetCatalogueSeries,
     private val setDiscoverFeedback: SetDiscoverFeedback,
     getDiscoverFeedback: GetDiscoverFeedback,
     private val refreshDiscoverFeed: RefreshDiscoverFeed,
     private val setPicksSeen: SetPicksSeen,
+    private val discoverPreferences: DiscoverPreferences,
 ) : ViewModel() {
 
     private val refresh = MutableStateFlow<Refresh>(Refresh.Idle)
@@ -49,22 +56,34 @@ class DiscoverViewModel(
     val state: StateFlow<State> = combine(
         getDiscoverFeed.subscribe(),
         getDiscoverFeedback.subscribe(),
+        discoverPreferences.contentRatings.changes(),
         refresh,
-    ) { feed, feedback, refresh ->
+    ) { feed, feedback, contentRatings, refresh ->
         State(
             isLoading = false,
-            rows = feed?.rows?.map { row -> row.copy(picks = row.picks.filter { it.series.id !in feedback }) }
+            rows = feed?.rows
+                ?.map { row ->
+                    row.copy(
+                        picks = row.picks.filter {
+                            it.series.id !in feedback &&
+                                (it.series.contentRating ?: SeriesContentRating.Suggestive) in contentRatings
+                        },
+                    )
+                }
                 ?.filter { it.picks.isNotEmpty() },
             refresh = refresh,
         )
     }
         .stateIn(viewModelScope, SharingStarted.Eagerly, State())
 
-    /** Makes new picks once a day, when the reader comes to look at them. */
+    /** Makes new picks once a day, or when others are allowed, once the reader comes to look at them. */
     fun refreshIfOld() {
         viewModelScope.launch {
             val feed = getDiscoverFeed.await()
-            val isOld = feed == null || feed.rows.isEmpty() || Clock.System.now() - feed.createdAt > MAX_FEED_AGE
+            val isOld = feed == null ||
+                feed.rows.isEmpty() ||
+                feed.contentRatings != discoverPreferences.contentRatings.get() ||
+                Clock.System.now() - feed.createdAt > MAX_FEED_AGE
             if (isOld) refresh()
         }
     }
@@ -84,6 +103,18 @@ class DiscoverViewModel(
                 logcat(LogPriority.ERROR, e) { "Failed to make new picks" }
                 Refresh.Failed(e)
             }
+        }
+    }
+
+    /** @return the series, which is null when the catalogue doesn't have it */
+    suspend fun getSeries(tracker: MangaTracker, remoteId: Long): Result<CatalogueSeries?> {
+        return try {
+            Result.success(getCatalogueSeries.await(tracker, remoteId))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Failed to get the details of $remoteId on $tracker" }
+            Result.failure(e)
         }
     }
 

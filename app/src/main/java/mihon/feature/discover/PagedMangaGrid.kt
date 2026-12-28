@@ -1,23 +1,24 @@
 package mihon.feature.discover
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import eu.kanade.presentation.browse.components.BrowseSourceLoadingItem
 import eu.kanade.presentation.library.components.CommonMangaItemDefaults
-import eu.kanade.presentation.library.components.MangaComfortableGridItem
-import mihon.domain.discover.model.ChartEntry
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
@@ -27,46 +28,57 @@ import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.plus
 
-/** Entries of any number of pages, laid out like browsing a source. */
+/**
+ * Series of any number of pages, laid out like browsing a source.
+ *
+ * @param listKey goes back to the top when it changes
+ */
 @Composable
-internal fun ChartEntryGrid(
-    entries: LazyPagingItems<ChartEntry>,
+internal fun <T : Any> PagedMangaGrid(
+    entries: LazyPagingItems<T>,
     contentPadding: PaddingValues,
-    onClickEntry: (ChartEntry) -> Unit,
+    listKey: Any? = null,
+    header: (@Composable () -> Unit)? = null,
+    itemContent: @Composable (T) -> Unit,
 ) {
+    val gridState = rememberSaveable(listKey, saver = LazyGridState.Saver) { LazyGridState() }
     val refresh = entries.loadState.refresh
+    // Those that don't pass the filters are left out, so there can be more after an empty page
+    val isLoading = refresh is LoadState.Loading ||
+        (refresh is LoadState.NotLoading && !entries.loadState.append.endOfPaginationReached)
     if (entries.itemCount == 0) {
-        when (refresh) {
-            is LoadState.Loading -> LoadingScreen(Modifier.padding(contentPadding))
-            is LoadState.Error -> EmptyScreen(
-                message = refresh.error.message ?: stringResource(MR.strings.unknown_error),
-                modifier = Modifier.padding(contentPadding),
-                actions = listOf(
-                    EmptyScreenAction(MR.strings.action_retry, MaterialSymbols.Rounded.Refresh, entries::retry),
-                ),
-            )
-            is LoadState.NotLoading -> EmptyScreen(
-                stringRes = MR.strings.no_results_found,
-                modifier = Modifier.padding(contentPadding),
-            )
+        Column {
+            header?.invoke()
+            when {
+                refresh is LoadState.Error -> EmptyScreen(
+                    message = refresh.error.message ?: stringResource(MR.strings.unknown_error),
+                    modifier = Modifier.padding(contentPadding),
+                    actions = listOf(
+                        EmptyScreenAction(MR.strings.action_retry, MaterialSymbols.Rounded.Refresh, entries::retry),
+                    ),
+                )
+                isLoading -> LoadingScreen(Modifier.padding(contentPadding))
+                else -> EmptyScreen(
+                    stringRes = MR.strings.no_results_found,
+                    modifier = Modifier.padding(contentPadding),
+                )
+            }
         }
         return
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(128.dp),
+        columns = GridCells.Adaptive(COLUMN_WIDTH),
+        state = gridState,
         contentPadding = contentPadding + PaddingValues(8.dp),
         verticalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridVerticalSpacer),
         horizontalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridHorizontalSpacer),
     ) {
+        if (header != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) { header() }
+        }
         items(count = entries.itemCount) { index ->
-            val entry = entries[index] ?: return@items
-            MangaComfortableGridItem(
-                title = entry.title,
-                coverData = entry.toMangaCover(),
-                onClick = { onClickEntry(entry) },
-                onLongClick = { onClickEntry(entry) },
-            )
+            entries[index]?.let { itemContent(it) }
         }
         when (entries.loadState.append) {
             is LoadState.Loading -> item(span = { GridItemSpan(maxLineSpan) }) { BrowseSourceLoadingItem() }
@@ -79,3 +91,5 @@ internal fun ChartEntryGrid(
         }
     }
 }
+
+private val COLUMN_WIDTH = 112.dp

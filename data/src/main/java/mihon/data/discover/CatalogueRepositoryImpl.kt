@@ -14,18 +14,29 @@ import mihon.data.discover.CatalogueClient.Companion.ANILIST_URL
 import mihon.data.discover.CatalogueClient.Companion.MANGABAKA_URL
 import mihon.data.discover.CatalogueClient.Companion.MANGA_UPDATES_URL
 import mihon.data.discover.CatalogueClient.Companion.MY_ANIME_LIST_URL
+import mihon.data.discover.CatalogueClient.Companion.addContentRatings
 import mihon.data.discover.CatalogueClient.Companion.myAnimeListHeaders
 import mihon.data.discover.model.AniListRecommendations
 import mihon.data.discover.model.MangaUpdatesRecommendations
 import mihon.data.discover.model.MyAnimeListRecommendations
+import mihon.data.discover.model.NetworkBrowsableTag
+import mihon.data.discover.model.NetworkListing
+import mihon.data.discover.model.NetworkPage
 import mihon.data.discover.model.NetworkRelatedSeries
 import mihon.data.discover.model.NetworkResponse
 import mihon.data.discover.model.NetworkSeries
 import mihon.data.discover.model.NetworkTrackerLookup
+import mihon.domain.discover.model.BrowsableTag
 import mihon.domain.discover.model.CatalogueEntry
+import mihon.domain.discover.model.CatalogueListing
+import mihon.domain.discover.model.CataloguePage
+import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.CatalogueTag
 import mihon.domain.discover.model.RelatedEntry
+import mihon.domain.discover.model.SeriesContentRating
+import mihon.domain.discover.model.SeriesType
 import mihon.domain.discover.repository.CatalogueRepository
+import mihon.domain.discover.service.DiscoverPreferences
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -41,10 +52,14 @@ import java.util.concurrent.ConcurrentHashMap
 @ContributesBinding(AppScope::class)
 class CatalogueRepositoryImpl(
     private val catalogueClient: CatalogueClient,
+    private val discoverPreferences: DiscoverPreferences,
 ) : CatalogueRepository {
 
     // Thousands of series share a few thousand tags
     private val knownTags = ConcurrentHashMap<Long, CatalogueTag>()
+
+    @Volatile
+    private var browsableTags: List<BrowsableTag>? = null
 
     override suspend fun getById(id: Long): CatalogueEntry? {
         val url = seriesUrl("$id").newBuilder().addQueryParameter("schema", "full").build()
@@ -77,14 +92,101 @@ class CatalogueRepositoryImpl(
         ).data.toEntries()
     }
 
+    override suspend fun search(query: CatalogueQuery, page: Int, randomSeed: Float): CataloguePage {
+        val sort = query.sort ?: CatalogueQuery.Sort(CatalogueQuery.Sort.By.Popularity).takeIf { query.text.isEmpty() }
+        // Only the older search sorts by title
+        val isOlder = sort?.by == CatalogueQuery.Sort.By.Title
+        val url = CatalogueClient.searchUrl(page, query.contentRatings, isOlder).newBuilder()
+            .addFilters(query)
+            .addSort(sort, randomSeed)
+            .build()
+        return if (isOlder) {
+            getPage<NetworkSeries>(url, page) { series -> series.toListing().takeIf { series.isReadable } }
+        } else {
+            getPage<NetworkListing>(url, page) { listing -> listing.toListing().takeIf { listing.state == "active" } }
+        }
+    }
+
+    private suspend inline fun <reified T> getPage(
+        url: HttpUrl,
+        page: Int,
+        transform: (T) -> CatalogueListing?,
+    ): CataloguePage {
+        val result = catalogueClient.get<NetworkPage<T>>(
+            url = url,
+            client = catalogueClient.searchClient,
+            maxAge = CatalogueClient.SEARCH_AGE,
+        )
+        return CataloguePage(
+            entries = result.data.mapNotNull(transform),
+            total = result.pagination.count,
+            // It doesn't give any after that
+            hasNext = result.pagination.next != null &&
+                (page + 1) * CatalogueClient.SEARCH_PAGE_SIZE <= MAX_SEARCH_RESULTS,
+        )
+    }
+
+    private fun HttpUrl.Builder.addFilters(query: CatalogueQuery) = apply {
+        if (query.text.isNotEmpty()) addQueryParameter("q", query.text)
+        query.creator?.let { addQueryParameter("staff", it) }
+        query.seriesTypes.ifEmpty { SeriesType.entries }.forEach { addQueryParameter("type", it.name.lowercase()) }
+        query.includedTags.forEach { addQueryParameter("tag", "${it.id}") }
+        query.excludedTags.forEach { addQueryParameter("tag_not", "${it.id}") }
+        if (query.matchAnyTag) addQueryParameter("tag_mode", "or")
+        query.yearFrom?.let { addQueryParameter("published_start_date_lower", "$it-01-01") }
+        query.yearTo?.let { addQueryParameter("published_start_date_upper", "$it-12-31") }
+        NetworkSeries.STATUSES.filterValues { it in query.statuses }.keys.forEach { addQueryParameter("status", it) }
+        query.chaptersFrom?.let { addQueryParameter("chapters_lower", "$it") }
+        query.chaptersTo?.let { addQueryParameter("chapters_upper", "$it") }
+        query.minRating?.let { addQueryParameter("rating_lower", "${it * 10}") }
+    }
+
+    private fun HttpUrl.Builder.addSort(sort: CatalogueQuery.Sort?, randomSeed: Float) = apply {
+        if (sort == null) return@apply
+        val direction = if (sort.isDescending) "desc" else "asc"
+        val value = when (sort.by) {
+            // It sorts by rank, where the most popular is the lowest
+            CatalogueQuery.Sort.By.Popularity -> if (sort.isDescending) "popularity_asc" else "popularity_desc"
+            CatalogueQuery.Sort.By.Rating -> "score_$direction"
+            CatalogueQuery.Sort.By.StartDate -> "published_start_date_$direction"
+            CatalogueQuery.Sort.By.EndDate -> "published_end_date_$direction"
+            CatalogueQuery.Sort.By.Chapters -> "chapters_$direction"
+            CatalogueQuery.Sort.By.Volumes -> "volumes_$direction"
+            CatalogueQuery.Sort.By.Title -> "name_$direction"
+            CatalogueQuery.Sort.By.Random -> "random"
+        }
+        addQueryParameter("sort_by", value)
+        if (sort.by == CatalogueQuery.Sort.By.Random) addQueryParameter("random_seed", "$randomSeed")
+    }
+
+    override suspend fun getTags(): List<BrowsableTag> {
+        browsableTags?.let { return it }
+        return catalogueClient.get<NetworkResponse<List<NetworkBrowsableTag>>>("$MANGABAKA_URL/tags".toHttpUrl()).data
+            .filter { it.seriesCount > 0 }
+            .sortedByDescending { it.seriesCount }
+            .map { it.toBrowsableTag() }
+            .also { browsableTags = it }
+    }
+
+    override suspend fun getCreators(name: String): List<String> {
+        val url = CatalogueClient.searchUrl(page = 1, SeriesContentRating.DEFAULT).newBuilder()
+            .addQueryParameter("staff", name)
+            .addQueryParameter("type_not", "novel")
+            .build()
+        return catalogueClient.get<NetworkPage<NetworkListing>>(url, catalogueClient.searchClient).data
+            .flatMap { it.authors.orEmpty() + it.artists.orEmpty() }
+            .distinct()
+    }
+
     override suspend fun getBestRated(tagId: Long, publishedBefore2000: Boolean): List<CatalogueEntry> {
+        val contentRatings = discoverPreferences.contentRatings.get()
+        if (contentRatings.isEmpty()) return emptyList()
         val url = seriesUrl("search").newBuilder()
             .addQueryParameter("tag", "$tagId")
             .addQueryParameter("sort_by", "score_desc")
             .addQueryParameter("limit", "50")
             .addQueryParameter("rating_lower", "74")
-            .addQueryParameter("content_rating", "safe")
-            .addQueryParameter("content_rating", "suggestive")
+            .addContentRatings(contentRatings)
             .addQueryParameter("type", "manga")
             .addQueryParameter("type", "manhwa")
             .addQueryParameter("type", "manhua")
@@ -174,12 +276,14 @@ class CatalogueRepositoryImpl(
     }
 
     private fun NetworkSeries.toEntry(): CatalogueEntry {
-        return toCatalogueEntry { tag -> knownTags.getOrPut(tag.id) { tag } }
+        return toCatalogueEntry(discoverPreferences.contentRatings.get()) { tag -> knownTags.getOrPut(tag.id) { tag } }
     }
 
     private fun seriesUrl(path: String): HttpUrl = "$MANGABAKA_URL/series/$path".toHttpUrl()
 
     companion object {
+        private const val MAX_SEARCH_RESULTS = 12_000
+
         private val RECOMMENDATIONS_QUERY = $$"""
             query($ids: [Int]) {
                 Page(perPage: 25) {

@@ -1,29 +1,49 @@
 package mihon.feature.discover
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import androidx.paging.filter
+import androidx.paging.map
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import logcat.LogPriority
+import mihon.domain.discover.interactor.FindCreators
+import mihon.domain.discover.interactor.GetCatalogueTags
+import mihon.domain.discover.interactor.GetDiscoverFeedback
+import mihon.domain.discover.interactor.GetLibraryMatcher
 import mihon.domain.discover.interactor.SearchCatalogue
+import mihon.domain.discover.model.BrowsableTag
+import mihon.domain.discover.model.CatalogueListing
 import mihon.domain.discover.model.CatalogueQuery
-import mihon.domain.discover.model.ChartEntry
-import mihon.domain.discover.model.SeriesType
+import mihon.domain.discover.model.SavedSearch
+import mihon.domain.discover.model.SeriesContentRating
+import mihon.domain.discover.service.DiscoverPreferences
+import tachiyomi.core.common.preference.getAndSet
+import tachiyomi.core.common.util.system.logcat
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
 @Inject
@@ -31,37 +51,199 @@ import kotlin.time.Duration.Companion.milliseconds
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class DiscoverCatalogueViewModel(
     private val searchCatalogue: SearchCatalogue,
+    private val getCatalogueTags: GetCatalogueTags,
+    private val findCreators: FindCreators,
+    getLibraryMatcher: GetLibraryMatcher,
+    getDiscoverFeedback: GetDiscoverFeedback,
+    private val discoverPreferences: DiscoverPreferences,
 ) : ViewModel() {
 
-    private val mutableSearchText = MutableStateFlow<String?>(null)
-
-    /** Null while the search bar is closed. */
-    val searchText: StateFlow<String?> = mutableSearchText.asStateFlow()
-
-    private val mutableSeriesType = MutableStateFlow<SeriesType?>(null)
-    val seriesType: StateFlow<SeriesType?> = mutableSeriesType.asStateFlow()
-
-    val entries: Flow<PagingData<ChartEntry>> = combine(
-        // The catalogue only allows a few searches a minute, so it waits until they stop typing
-        searchText.map { it.orEmpty().trim() }
-            .distinctUntilChanged()
-            .debounce { if (it.isEmpty()) 0.milliseconds else 600.milliseconds },
-        seriesType,
-        ::CatalogueQuery,
+    private val mutableState = MutableStateFlow(
+        State(
+            query = CatalogueQuery(sort = discoverPreferences.catalogueSort.get()),
+            allowedRatings = discoverPreferences.contentRatings.get(),
+            savedSearches = discoverPreferences.savedSearches.get(),
+        ),
     )
-        .distinctUntilChanged()
-        .flatMapLatest { query ->
-            Pager(PagingConfig(pageSize = 50, prefetchDistance = 10)) {
-                ChartPagingSource { page -> searchCatalogue.await(query, page) }
-            }.flow
-        }
-        .cachedIn(viewModelScope)
+    val state: StateFlow<State> = mutableState.asStateFlow()
 
-    fun search(text: String?) {
-        mutableSearchText.value = text
+    val entries: Flow<PagingData<Entry>>
+
+    init {
+        val requests = state
+            .map {
+                // These are left out here instead of by the catalogue
+                Request(it.query.copy(hideLibrary = false, hideMarked = false), it.allowedRatings, it.randomSeed)
+            }
+            .distinctUntilChanged()
+            // The catalogue only allows a few searches a minute, so it waits until they're done choosing or typing
+            .debounce { if (it.query.isFiltered || it.query.text.isNotEmpty()) 600.milliseconds else 0.milliseconds }
+            .distinctUntilChanged()
+            .flatMapLatest { request ->
+                mutableState.update { it.copy(total = null) }
+                Pager(PagingConfig(pageSize = 50, prefetchDistance = 10)) {
+                    NumberedPagingSource { page ->
+                        val result = searchCatalogue.await(request.query, page, request.randomSeed)
+                        if (page == 1) mutableState.update { it.copy(total = result.total) }
+                        NumberedPagingSource.Page(result.entries, result.hasNext)
+                    }
+                }.flow
+            }
+            .cachedIn(viewModelScope)
+        val hiding = state.map { it.query }
+            // Someone who searches for a title wants to find it, whatever they said about it
+            .map { it.hideLibrary to (it.hideMarked && it.text.isEmpty()) }
+            .distinctUntilChanged()
+        entries = combine(
+            requests,
+            getLibraryMatcher.subscribe(),
+            getDiscoverFeedback.subscribe(),
+            hiding,
+        ) { page, library, feedback, (hideLibrary, hideMarked) ->
+            page.map { Entry(it, isInLibrary = library.has(it)) }
+                .filter { !(hideLibrary && it.isInLibrary) && !(hideMarked && it.listing.series.id in feedback) }
+        }
+            .cachedIn(viewModelScope)
+
+        discoverPreferences.contentRatings.changes()
+            .onEach { ratings -> mutableState.update { it.copy(allowedRatings = ratings) } }
+            .launchIn(viewModelScope)
+        discoverPreferences.savedSearches.changes()
+            .onEach { searches -> mutableState.update { it.copy(savedSearches = searches) } }
+            .launchIn(viewModelScope)
+        viewModelScope.launch {
+            state.map { it.query.text }
+                .distinctUntilChanged()
+                .debounce(600.milliseconds)
+                .collectLatest(::suggest)
+        }
     }
 
-    fun setSeriesType(seriesType: SeriesType?) {
-        mutableSeriesType.value = seriesType
+    private suspend fun suggest(text: String) {
+        mutableState.update { it.copy(suggestedCreators = emptyList()) }
+        if (text.length < MIN_SUGGESTION_LENGTH) return
+        loadTags()
+        val creators = try {
+            findCreators.await(text).take(MAX_SUGGESTIONS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The titles still show up without them
+            logcat(LogPriority.WARN, e) { "Failed to look for authors" }
+            return
+        }
+        mutableState.update { it.copy(suggestedCreators = creators) }
+    }
+
+    fun loadTags() {
+        if (state.value.tags is Tags.Loaded) return
+        mutableState.update { it.copy(tags = Tags.Loading) }
+        viewModelScope.launch {
+            val tags = try {
+                Tags.Loaded(getCatalogueTags.await())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to get the tags" }
+                Tags.Failed
+            }
+            mutableState.update { it.copy(tags = tags) }
+        }
+    }
+
+    /** @param text null closes the search bar, which leaves the filters as they are */
+    fun search(text: String?) {
+        mutableState.update { it.copy(searchText = text, query = it.query.copy(text = text.orEmpty().trim())) }
+    }
+
+    fun setQuery(query: CatalogueQuery) {
+        if (query.sort != state.value.query.sort) discoverPreferences.catalogueSort.set(query.sort)
+        mutableState.update {
+            it.copy(
+                query = query,
+                searchText = query.text.ifEmpty { null }?.let { text -> it.searchText ?: text },
+            )
+        }
+    }
+
+    /** Gives others in a random order. */
+    fun shuffle() = mutableState.update { it.copy(randomSeed = Random.nextFloat()) }
+
+    fun saveSearch(name: String) {
+        val saved = SavedSearch(name, state.value.query)
+        discoverPreferences.savedSearches.getAndSet { searches -> searches.filter { it.name != name } + saved }
+    }
+
+    fun openSearch(search: SavedSearch) {
+        mutableState.update { it.copy(query = search.query, searchText = search.query.text.ifEmpty { null }) }
+    }
+
+    fun renameSearch(search: SavedSearch, name: String) {
+        discoverPreferences.savedSearches.getAndSet { searches ->
+            searches.filter { it.name != name || it == search }.map { if (it == search) it.copy(name = name) else it }
+        }
+    }
+
+    fun deleteSearch(search: SavedSearch) {
+        discoverPreferences.savedSearches.getAndSet { it - search }
+    }
+
+    fun showSheet(sheet: Sheet?) {
+        if (sheet == Sheet.Tags) loadTags()
+        mutableState.update { it.copy(sheet = sheet) }
+    }
+
+    private data class Request(
+        val query: CatalogueQuery,
+        val allowedRatings: Set<SeriesContentRating>,
+        val randomSeed: Float,
+    )
+
+    data class Entry(
+        val listing: CatalogueListing,
+        val isInLibrary: Boolean,
+    )
+
+    @Immutable
+    data class State(
+        val query: CatalogueQuery,
+        val allowedRatings: Set<SeriesContentRating>,
+        val savedSearches: List<SavedSearch>,
+        /** Null while the search bar is closed. */
+        val searchText: String? = null,
+        val randomSeed: Float = Random.nextFloat(),
+        /** Null until it's known. */
+        val total: Int? = null,
+        val tags: Tags = Tags.Loading,
+        val suggestedCreators: List<String> = emptyList(),
+        val sheet: Sheet? = null,
+    ) {
+        /** Those that start with what's searched for come first, and then the most used. */
+        val suggestedTags: List<BrowsableTag> by lazy {
+            if (query.text.length < MIN_SUGGESTION_LENGTH) return@lazy emptyList()
+            findTags(query.text).take(MAX_SUGGESTIONS)
+        }
+
+        val allowedTags: List<BrowsableTag> by lazy {
+            (tags as? Tags.Loaded)?.tags.orEmpty().filter { it.contentRating in allowedRatings }
+        }
+
+        fun findTags(text: String): List<BrowsableTag> {
+            return allowedTags.filter { it.name.contains(text, ignoreCase = true) }
+                .sortedByDescending { it.name.startsWith(text, ignoreCase = true) }
+        }
+    }
+
+    sealed interface Tags {
+        data object Loading : Tags
+        data object Failed : Tags
+        data class Loaded(val tags: List<BrowsableTag>) : Tags
+    }
+
+    enum class Sheet { Sort, Tags, Filters }
+
+    companion object {
+        private const val MIN_SUGGESTION_LENGTH = 3
+        private const val MAX_SUGGESTIONS = 10
     }
 }

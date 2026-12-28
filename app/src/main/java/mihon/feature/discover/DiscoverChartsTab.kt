@@ -19,6 +19,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -64,7 +67,10 @@ internal fun discoverChartsTab(): TabContent {
                 onClick = viewModel::refresh,
             ),
         ),
-        content = { contentPadding, _ ->
+        content = { contentPadding, snackbarHostState ->
+            val discoverViewModel = metroViewModel<DiscoverViewModel>()
+            val feedbackHandler = rememberDiscoverFeedbackHandler(discoverViewModel, snackbarHostState)
+            var preview by remember { mutableStateOf<SeriesPreview?>(null) }
             DiscoverChartsContent(
                 state = state,
                 contentPadding = contentPadding,
@@ -77,7 +83,11 @@ internal fun discoverChartsTab(): TabContent {
                     )
                 },
                 onClickEntry = { navigator.push(DiscoverMangaRoute(it.remoteId, state.tracker.name)) },
+                onLongClickEntry = { preview = SeriesPreview(state.tracker, it.remoteId) },
             )
+            preview?.let {
+                SeriesPreviewSheet(it, discoverViewModel, feedbackHandler, onDismissRequest = { preview = null })
+            }
         },
     )
 }
@@ -91,6 +101,7 @@ private fun DiscoverChartsContent(
     onShowChart: (Chart) -> Unit,
     onClickChart: (Chart) -> Unit,
     onClickEntry: (ChartEntry) -> Unit,
+    onLongClickEntry: (ChartEntry) -> Unit,
 ) {
     LazyColumn(contentPadding = contentPadding) {
         item(key = "filters") {
@@ -122,7 +133,11 @@ private fun DiscoverChartsContent(
                 when (val result = state.results[chart]) {
                     null -> GlobalSearchLoadingResultItem()
                     is DiscoverChartsViewModel.Result.Failed -> GlobalSearchErrorResultItem(result.error.message)
-                    is DiscoverChartsViewModel.Result.Success -> EntryRow(result.entries, onClickEntry)
+                    is DiscoverChartsViewModel.Result.Success -> EntryRow(
+                        entries = result.entries,
+                        onClickEntry = onClickEntry,
+                        onLongClickEntry = onLongClickEntry,
+                    )
                 }
             }
         }
@@ -168,6 +183,7 @@ internal fun <T> ChipRow(
 private fun EntryRow(
     entries: List<ChartEntry>,
     onClickEntry: (ChartEntry) -> Unit,
+    onLongClickEntry: (ChartEntry) -> Unit,
 ) {
     LazyRow(
         contentPadding = PaddingValues(MaterialTheme.padding.small),
@@ -180,7 +196,7 @@ private fun EntryRow(
                     titleMaxLines = 3,
                     coverData = entry.toMangaCover(),
                     onClick = { onClickEntry(entry) },
-                    onLongClick = { onClickEntry(entry) },
+                    onLongClick = { onLongClickEntry(entry) },
                 )
             }
         }

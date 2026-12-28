@@ -12,6 +12,7 @@ data class Chart(
     val seriesType: SeriesType?,
     /** Between 0 and 1. The same one gives the same order on every page of [ChartType.Random]. */
     val randomSeed: Float,
+    val contentRatings: Set<SeriesContentRating>,
 )
 
 enum class ChartType {

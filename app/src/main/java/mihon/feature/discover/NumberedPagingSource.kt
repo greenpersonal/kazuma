@@ -3,14 +3,15 @@ package mihon.feature.discover
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import kotlinx.coroutines.CancellationException
-import mihon.domain.discover.model.ChartEntry
-import mihon.domain.discover.model.ChartPage
 
-internal class ChartPagingSource(
-    private val getPage: suspend (page: Int) -> ChartPage,
-) : PagingSource<Int, ChartEntry>() {
+/** Pages that are asked for by their number, starting at 1. */
+internal class NumberedPagingSource<T : Any>(
+    private val getPage: suspend (page: Int) -> Page<T>,
+) : PagingSource<Int, T>() {
 
-    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, ChartEntry> {
+    data class Page<T>(val entries: List<T>, val hasNext: Boolean)
+
+    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, T> {
         val page = params.key ?: 1
         return try {
             val result = getPage(page)
@@ -26,5 +27,5 @@ internal class ChartPagingSource(
         }
     }
 
-    override fun getRefreshKey(state: PagingState<Int, ChartEntry>): Int? = null
+    override fun getRefreshKey(state: PagingState<Int, T>): Int? = null
 }

@@ -9,6 +9,7 @@ import mihon.domain.discover.model.DiscoverFeed
 import mihon.domain.discover.model.TasteEntry
 import mihon.domain.discover.repository.CatalogueRepository
 import mihon.domain.discover.repository.DiscoverRepository
+import mihon.domain.discover.service.DiscoverPreferences
 import mihon.domain.discover.service.DiscoverRanker
 import mihon.domain.discover.service.Suggestions
 import tachiyomi.domain.manga.model.MangaTracker
@@ -22,11 +23,13 @@ class RefreshDiscoverFeed(
     private val getTaste: GetTaste,
     private val catalogueRepository: CatalogueRepository,
     private val discoverRepository: DiscoverRepository,
+    private val discoverPreferences: DiscoverPreferences,
 ) {
 
     suspend fun await(onProgress: (done: Int, total: Int) -> Unit) = withContext(Dispatchers.Default) {
         val lookups = CatalogueLookups(onProgress)
         val taste = getTaste.await(lookups)
+        val contentRatings = discoverPreferences.contentRatings.get()
         val seeds = taste.entries
             .filter { it.weight != null && it.weight!! > DiscoverRanker.MIN_SEED_WEIGHT }
             .sortedWith(compareByDescending<TasteEntry> { it.weight }.thenByDescending { it.lastRead })
@@ -70,6 +73,7 @@ class RefreshDiscoverFeed(
                 rows = rows,
                 createdAt = Clock.System.now(),
                 timesShown = timesShown,
+                contentRatings = contentRatings,
             ),
         )
     }

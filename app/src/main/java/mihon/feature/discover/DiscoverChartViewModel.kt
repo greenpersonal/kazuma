@@ -32,7 +32,9 @@ class DiscoverChartViewModel(
     }
 
     val entries: Flow<PagingData<ChartEntry>> = Pager(PagingConfig(pageSize = 50, prefetchDistance = 10)) {
-        ChartPagingSource { page -> getChart.await(chart, page) }
+        NumberedPagingSource { page ->
+            getChart.await(chart, page).let { NumberedPagingSource.Page(it.entries, it.hasNext) }
+        }
     }
         .flow
         .cachedIn(viewModelScope)

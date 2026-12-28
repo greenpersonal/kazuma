@@ -60,6 +60,8 @@ data class MyAnimeListChart(
         val cover: Cover? = null,
         @SerialName("media_type")
         val mediaType: String? = null,
+        /** White, gray or black, from nothing explicit to explicit. */
+        val nsfw: String? = null,
         @SerialName("alternative_titles")
         val alternativeTitles: AlternativeTitles? = null,
     )

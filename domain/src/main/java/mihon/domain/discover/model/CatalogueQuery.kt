@@ -1,8 +1,107 @@
 package mihon.domain.discover.model
 
-/** What to look for in the catalogue. Without any [text] it's everything, the most popular first. */
+import kotlinx.serialization.Serializable
+import tachiyomi.domain.manga.model.MangaStatus
+import tachiyomi.domain.manga.model.MangaTracker
+
+/**
+ * What to look for in the catalogue. Everything that isn't set lets all series through.
+ */
+@Serializable
 data class CatalogueQuery(
     val text: String = "",
-    /** Null for all of them. */
-    val seriesType: SeriesType? = null,
+    /** An author or artist. */
+    val creator: String? = null,
+    val seriesTypes: Set<SeriesType> = emptySet(),
+    val includedTags: List<Tag> = emptyList(),
+    val excludedTags: List<Tag> = emptyList(),
+    /** Whether one of the [includedTags] is enough, instead of all of them. */
+    val matchAnyTag: Boolean = false,
+    val yearFrom: Int? = null,
+    val yearTo: Int? = null,
+    val statuses: Set<MangaStatus> = emptySet(),
+    val chaptersFrom: Int? = null,
+    val chaptersTo: Int? = null,
+    /** Out of 10. */
+    val minRating: Int? = null,
+    /** Only narrows what [mihon.domain.discover.service.DiscoverPreferences.contentRatings] allows. */
+    val contentRatings: Set<SeriesContentRating> = emptySet(),
+    val hideLibrary: Boolean = false,
+    /** Those marked as not for the reader or already read. */
+    val hideMarked: Boolean = true,
+    /** Null for the best match when there's a [text], and otherwise the most popular. */
+    val sort: Sort? = null,
+) {
+
+    @Serializable
+    data class Tag(
+        val id: Long,
+        val name: String,
+    )
+
+    @Serializable
+    data class Sort(
+        val by: By,
+        val isDescending: Boolean = by != By.Title,
+    ) {
+        enum class By {
+            Popularity,
+            Rating,
+            StartDate,
+            EndDate,
+            Chapters,
+            Volumes,
+            Title,
+            Random,
+        }
+    }
+
+    /** Whether anything but the [text] and the [sort] narrows it down. */
+    val isFiltered: Boolean
+        get() = withoutFilters() != this
+
+    fun withoutFilters(): CatalogueQuery = CatalogueQuery(text = text, sort = sort)
+
+    /** Goes from included to excluded to neither. */
+    fun toggleTag(tag: Tag): CatalogueQuery = when (tag.id) {
+        in includedTags.map { it.id } -> withoutTag(tag).copy(excludedTags = excludedTags + tag)
+        in excludedTags.map { it.id } -> withoutTag(tag)
+        else -> copy(includedTags = includedTags + tag)
+    }
+
+    fun withoutTag(tag: Tag): CatalogueQuery = copy(
+        includedTags = includedTags.filter { it.id != tag.id },
+        excludedTags = excludedTags.filter { it.id != tag.id },
+    )
+}
+
+@Serializable
+data class SavedSearch(
+    val name: String,
+    val query: CatalogueQuery,
+)
+
+data class CataloguePage(
+    val entries: List<CatalogueListing>,
+    val total: Int,
+    val hasNext: Boolean,
+)
+
+/** A series as search results show it, without its tags. */
+data class CatalogueListing(
+    val series: CatalogueSeries,
+    /** Out of 100. */
+    val rating: Double?,
+    val trackerIds: Map<MangaTracker, Long>,
+)
+
+/** A tag to browse by. */
+data class BrowsableTag(
+    val id: Long,
+    val name: String,
+    /** The broadest tag it belongs to. */
+    val group: String,
+    val isGenre: Boolean,
+    val seriesCount: Int,
+    val contentRating: SeriesContentRating,
 )

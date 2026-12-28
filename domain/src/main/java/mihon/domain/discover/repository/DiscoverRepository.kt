@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.DiscoverFeed
 import mihon.domain.discover.model.DiscoverFeedback
+import mihon.domain.discover.model.LibraryTitle
 import mihon.domain.discover.model.ReadingSummary
 
 interface DiscoverRepository {
@@ -15,6 +16,8 @@ interface DiscoverRepository {
     suspend fun addSeen(seriesIds: Set<Long>)
 
     suspend fun getReadingSummaries(): List<ReadingSummary>
+
+    fun getLibraryTitlesAsFlow(): Flow<List<LibraryTitle>>
 
     fun getFeedbackAsFlow(): Flow<Map<Long, DiscoverFeedback>>
 

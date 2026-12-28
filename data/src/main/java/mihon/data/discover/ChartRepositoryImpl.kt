@@ -13,7 +13,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import mihon.data.discover.CatalogueClient.Companion.ANILIST_URL
-import mihon.data.discover.CatalogueClient.Companion.MANGABAKA_URL
 import mihon.data.discover.CatalogueClient.Companion.MANGA_UPDATES_URL
 import mihon.data.discover.CatalogueClient.Companion.MY_ANIME_LIST_URL
 import mihon.data.discover.CatalogueClient.Companion.myAnimeListHeaders
@@ -21,23 +20,20 @@ import mihon.data.discover.CatalogueClient.Companion.userAgent
 import mihon.data.discover.model.AniListChart
 import mihon.data.discover.model.MangaUpdatesChart
 import mihon.data.discover.model.MyAnimeListChart
-import mihon.data.discover.model.NetworkResponse
-import mihon.data.discover.model.NetworkSeries
-import mihon.domain.discover.model.CatalogueQuery
+import mihon.data.discover.model.NetworkListing
+import mihon.data.discover.model.NetworkPage
 import mihon.domain.discover.model.Chart
 import mihon.domain.discover.model.ChartEntry
 import mihon.domain.discover.model.ChartPage
 import mihon.domain.discover.model.ChartType
 import mihon.domain.discover.model.SeriesType
 import mihon.domain.discover.repository.ChartRepository
-import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.domain.manga.model.MangaTracker
 import java.time.LocalDate
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -64,8 +60,10 @@ class ChartRepositoryImpl(
     )
 
     override suspend fun getPage(chart: Chart, page: Int): ChartPage {
+        // Asking for none of them would give all of them
+        if (chart.contentRatings.isEmpty()) return ChartPage(emptyList(), hasNext = false)
         val key = chart to page
-        pages[key]?.let { (loadedAt, saved) -> if (loadedAt.elapsedNow() < MAX_AGE) return saved }
+        pages[key]?.let { (loadedAt, saved) -> if (loadedAt.elapsedNow() < CatalogueClient.SEARCH_AGE) return saved }
         return when (chart.tracker) {
             MangaTracker.MangaBaka -> getFromMangaBaka(chart, page)
             MangaTracker.AniList -> getFromAniList(chart, page)
@@ -76,60 +74,37 @@ class ChartRepositoryImpl(
             .also { pages.put(key, TimeSource.Monotonic.markNow() to it) }
     }
 
-    override suspend fun search(query: CatalogueQuery, page: Int): ChartPage {
-        // The responses are kept on disk, so asking again for the same ones is quick
-        return searchMangaBaka(query.seriesType, page) {
-            if (query.text.isBlank()) {
-                addQueryParameter("sort_by", "popularity_asc")
-            } else {
-                addQueryParameter("q", query.text.trim())
-            }
-        }
-    }
-
     private suspend fun getFromMangaBaka(chart: Chart, page: Int): ChartPage {
-        return searchMangaBaka(chart.seriesType, page) {
-            when (chart.type) {
-                ChartType.Trending -> addQueryParameter("sort_by", "trending_7d")
-                ChartType.Popular -> addQueryParameter("sort_by", "popularity_asc")
-                ChartType.TopRated -> addQueryParameter("sort_by", "score_desc")
-                ChartType.New -> {
-                    addQueryParameter("sort_by", "published_start_date_desc")
-                    addQueryParameter("published_start_date_upper", LocalDate.now().toString())
-                }
-                ChartType.Random -> {
-                    addQueryParameter("sort_by", "random")
-                    addQueryParameter("random_seed", "${chart.randomSeed}")
-                    // Most of the catalogue has hardly any readers, and often not even a description
-                    addQueryParameter("rating_lower", "60")
+        val url = CatalogueClient.searchUrl(page, chart.contentRatings).newBuilder()
+            .apply { chart.seriesType.orAll().forEach { addQueryParameter("type", it.name.lowercase()) } }
+            .apply {
+                when (chart.type) {
+                    ChartType.Trending -> addQueryParameter("sort_by", "trending_7d")
+                    ChartType.Popular -> addQueryParameter("sort_by", "popularity_asc")
+                    ChartType.TopRated -> addQueryParameter("sort_by", "score_desc")
+                    ChartType.New -> {
+                        addQueryParameter("sort_by", "published_start_date_desc")
+                        addQueryParameter("published_start_date_upper", LocalDate.now().toString())
+                    }
+                    ChartType.Random -> {
+                        addQueryParameter("sort_by", "random")
+                        addQueryParameter("random_seed", "${chart.randomSeed}")
+                        // Most of the catalogue has hardly any readers, and often not even a description
+                        addQueryParameter("rating_lower", "60")
+                    }
                 }
             }
-        }
-    }
-
-    private suspend fun searchMangaBaka(
-        seriesType: SeriesType?,
-        page: Int,
-        addParameters: HttpUrl.Builder.() -> Unit,
-    ): ChartPage {
-        val url = "$MANGABAKA_URL/series/search".toHttpUrl().newBuilder()
-            .addQueryParameter("page", "$page")
-            .addQueryParameter("limit", "$PAGE_SIZE")
-            .addQueryParameter("content_rating", "safe")
-            .addQueryParameter("content_rating", "suggestive")
-            .apply { seriesType.orAll().forEach { addQueryParameter("type", it.name.lowercase()) } }
-            .apply(addParameters)
             .build()
-        val series = catalogueClient.get<NetworkResponse<List<NetworkSeries>>>(
+        val result = catalogueClient.get<NetworkPage<NetworkListing>>(
             url = url,
             client = catalogueClient.searchClient,
-            maxAge = MAX_AGE,
-        ).data
+            maxAge = CatalogueClient.SEARCH_AGE,
+        )
         return ChartPage(
-            entries = series.filter { it.isReadable }
-                .map { it.toCatalogueSeries() }
+            entries = result.data.filter { it.state == "active" }
+                .map { it.toListing().series }
                 .map { ChartEntry(it.id, it.title, it.coverUrl) },
-            hasNext = series.size == PAGE_SIZE,
+            hasNext = result.pagination.next != null,
         )
     }
 
@@ -155,6 +130,7 @@ class ChartRepositoryImpl(
                 put("perPage", PAGE_SIZE)
                 put("sort", JsonArray(listOf(JsonPrimitive(sort))))
                 if (country != null) put("country", country)
+                if (!chart.allowsAll) put("isAdult", chart.allowsAdult)
                 if (chart.type == ChartType.New) {
                     // Those without a date would come first
                     put("startedAfter", 19000101)
@@ -182,7 +158,8 @@ class ChartRepositoryImpl(
         }
         val url = "$MY_ANIME_LIST_URL/manga/ranking".toHttpUrl().newBuilder()
             .addQueryParameter("ranking_type", ranking)
-            .addQueryParameter("fields", "media_type,alternative_titles")
+            .addQueryParameter("fields", "media_type,alternative_titles,nsfw")
+            .addQueryParameter("nsfw", "${chart.allowsAdult}")
             .addQueryParameter("limit", "$PAGE_SIZE")
             .addQueryParameter("offset", "${(page - 1) * PAGE_SIZE}")
             .build()
@@ -190,11 +167,12 @@ class ChartRepositoryImpl(
             url = url,
             client = catalogueClient.searchClient,
             headers = myAnimeListHeaders,
-            maxAge = MAX_AGE,
+            maxAge = CatalogueClient.SEARCH_AGE,
         )
         return ChartPage(
             entries = result.data.map { it.node }
                 .filter { it.mediaType !in NOVEL_TYPES }
+                .filter { if (it.nsfw == "black") chart.allowsAdult else chart.allowsOthers }
                 .map {
                     ChartEntry(
                         remoteId = it.id,
@@ -219,7 +197,8 @@ class ChartRepositoryImpl(
             put("page", page)
             put("perpage", PAGE_SIZE)
             put("type", JsonArray(chart.seriesType.orAll().map { JsonPrimitive(it.name) }))
-            put("exclude_genre", JsonArray(ADULT_GENRES.map(::JsonPrimitive)))
+            if (!chart.allowsAdult) put("exclude_genre", JsonArray(ADULT_GENRES.map(::JsonPrimitive)))
+            if (!chart.allowsOthers) put("genre", JsonArray(ADULT_GENRES.take(1).map(::JsonPrimitive)))
         }
         val result = catalogueClient.execute<MangaUpdatesChart>(
             catalogueClient.searchClient,
@@ -231,6 +210,15 @@ class ChartRepositoryImpl(
         )
     }
 
+    private val Chart.allowsAdult: Boolean
+        get() = contentRatings.any { it.isAdult }
+
+    private val Chart.allowsOthers: Boolean
+        get() = contentRatings.any { !it.isAdult }
+
+    private val Chart.allowsAll: Boolean
+        get() = allowsAdult && allowsOthers
+
     private fun SeriesType?.orAll(): List<SeriesType> = this?.let(::listOf) ?: SeriesType.entries
 
     private fun JsonObject.toRequestBody(): RequestBody {
@@ -239,7 +227,6 @@ class ChartRepositoryImpl(
 
     companion object {
         private const val PAGE_SIZE = 50
-        private val MAX_AGE = 6.hours
 
         private val NOVEL_TYPES = setOf("novel", "light_novel")
         private val ADULT_GENRES = listOf("Adult", "Hentai", "Smut")
@@ -247,12 +234,12 @@ class ChartRepositoryImpl(
         private val ANILIST_QUERY = $$"""
             query(
                 $page: Int, $perPage: Int, $sort: [MediaSort], $country: CountryCode,
-                $startedAfter: FuzzyDateInt, $startedBefore: FuzzyDateInt
+                $startedAfter: FuzzyDateInt, $startedBefore: FuzzyDateInt, $isAdult: Boolean
             ) {
                 Page(page: $page, perPage: $perPage) {
                     pageInfo { hasNextPage }
                     media(
-                        type: MANGA, format_not: NOVEL, isAdult: false, status_not: NOT_YET_RELEASED, sort: $sort,
+                        type: MANGA, format_not: NOVEL, isAdult: $isAdult, status_not: NOT_YET_RELEASED, sort: $sort,
                         countryOfOrigin: $country, startDate_greater: $startedAfter, startDate_lesser: $startedBefore
                     ) {
                         id

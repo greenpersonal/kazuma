@@ -14,16 +14,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.okio.decodeFromBufferedSource
+import mihon.domain.discover.model.SeriesContentRating
 import okhttp3.Cache
 import okhttp3.CacheControl
 import okhttp3.Headers
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -101,6 +104,25 @@ class CatalogueClient(
 
     companion object {
         const val MANGABAKA_URL = "https://api.mangabaka.org/v1"
+        private const val MANGABAKA_LISTING_URL = "https://api.mangabaka.org/v2"
+
+        /** Leaves out the tags. The one at [MANGABAKA_URL] has them, but takes eight times the data. */
+        fun searchUrl(
+            page: Int,
+            contentRatings: Set<SeriesContentRating>,
+            isOlder: Boolean = false,
+        ): HttpUrl {
+            return "${if (isOlder) MANGABAKA_URL else MANGABAKA_LISTING_URL}/series/search".toHttpUrl().newBuilder()
+                .addQueryParameter("page", "$page")
+                .addQueryParameter("limit", "$SEARCH_PAGE_SIZE")
+                .addContentRatings(contentRatings)
+                .build()
+        }
+
+        fun HttpUrl.Builder.addContentRatings(contentRatings: Set<SeriesContentRating>) = apply {
+            contentRatings.sorted().forEach { addQueryParameter("content_rating", it.name.lowercase()) }
+        }
+
         const val MANGA_UPDATES_URL = "https://api.mangaupdates.com/v1"
         const val MY_ANIME_LIST_URL = "https://api.myanimelist.net/v2"
         const val ANILIST_URL = "https://graphql.anilist.co"
@@ -112,7 +134,10 @@ class CatalogueClient(
             .add("X-MAL-CLIENT-ID", "c46c9e24640a64dad5be5ca7a1a53a0f")
             .build()
 
+        const val SEARCH_PAGE_SIZE = 50
+
         val CACHE_AGE = 7.days
+        val SEARCH_AGE = 6.hours
         val RETRY_DELAY = 10.seconds
     }
 }

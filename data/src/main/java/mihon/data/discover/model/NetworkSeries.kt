@@ -3,8 +3,10 @@ package mihon.data.discover.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import mihon.domain.discover.model.CatalogueEntry
+import mihon.domain.discover.model.CatalogueListing
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.CatalogueTag
+import mihon.domain.discover.model.SeriesContentRating
 import mihon.domain.discover.model.WeightedTag
 import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.manga.model.MangaTracker
@@ -58,10 +60,14 @@ data class NetworkSeries(
     val isReadable: Boolean
         get() = state == "active" && type != "novel"
 
-    fun toCatalogueEntry(shareTag: (CatalogueTag) -> CatalogueTag): CatalogueEntry {
+    fun toCatalogueEntry(
+        contentRatings: Set<SeriesContentRating>,
+        shareTag: (CatalogueTag) -> CatalogueTag,
+    ): CatalogueEntry {
         val relatedIds = detailedRelationships.orEmpty().map { it.seriesId } + relationships.orEmpty().values.flatten()
+        val series = toCatalogueSeries()
         return CatalogueEntry(
-            series = toCatalogueSeries(),
+            series = series,
             tags = tags.orEmpty().map {
                 WeightedTag(
                     tag = shareTag(CatalogueTag(it.id, it.name, it.seriesCount)),
@@ -74,21 +80,17 @@ data class NetworkSeries(
             relatedIds = relatedIds.toSet(),
             isFollowUp = relationships.orEmpty().keys.any { it in FOLLOW_UP_RELATIONS } ||
                 FOLLOW_UP_TITLE.containsMatchIn(title),
-            isRecommendable = isReadable && contentRating in RECOMMENDED_RATINGS && status != "upcoming",
-            trackerIds = buildMap {
-                source?.get("anilist")?.id?.toLongOrNull()?.let { put(MangaTracker.AniList, it) }
-                source?.get("my_anime_list")?.id?.toLongOrNull()?.let { put(MangaTracker.MyAnimeList, it) }
-                source?.get("manga_updates")?.id?.toLongOrNull(36)?.let { put(MangaTracker.MangaUpdates, it) }
-            },
+            isRecommendable = isReadable && series.contentRating in contentRatings && status != "upcoming",
+            trackerIds = source.orEmpty().toTrackerIds(),
         )
     }
 
+    fun toListing(): CatalogueListing {
+        return CatalogueListing(toCatalogueSeries(), rating, source.orEmpty().toTrackerIds())
+    }
+
     fun toCatalogueSeries(): CatalogueSeries {
-        val englishTitle = titles.orEmpty()
-            .filter { it.language == "en" && ("official" in it.traits || it.isPrimary) }
-            .minByOrNull { if (it.isPrimary) 0 else 1 }
-            ?.title
-        val displayTitle = englishTitle ?: title
+        val displayTitle = titles.orEmpty().english() ?: title
         val definingTags = tags.orEmpty()
             .filter { !it.isSpoiler && it.weight in GENRE_WEIGHTS }
             .sortedByDescending { TAG_WEIGHTS[it.weight] }
@@ -110,6 +112,7 @@ data class NetworkSeries(
             status = STATUSES[status] ?: MangaStatus.Unknown,
             coverUrl = cover?.x350?.x1 ?: cover?.raw?.url,
             year = year,
+            contentRating = CONTENT_RATINGS[contentRating],
         )
     }
 
@@ -183,7 +186,7 @@ data class NetworkSeries(
         private val GENRE_WEIGHTS = setOf("core", "defining")
         private const val MAX_GENRES = 15
 
-        private val STATUSES = mapOf(
+        val STATUSES = mapOf(
             "releasing" to MangaStatus.Ongoing,
             "completed" to MangaStatus.Completed,
             "hiatus" to MangaStatus.OnHiatus,
@@ -191,8 +194,22 @@ data class NetworkSeries(
             "upcoming" to MangaStatus.Upcoming,
         )
 
-        private val RECOMMENDED_RATINGS = setOf("safe", "suggestive")
+        val CONTENT_RATINGS = SeriesContentRating.entries.associateBy { it.name.lowercase() }
         private val FOLLOW_UP_RELATIONS = setOf("prequel", "parent", "main_story", "adaptation_of")
         private val FOLLOW_UP_TITLE = Regex("""\b(act|part|season|episode)\s*(\d|i+\b)""", RegexOption.IGNORE_CASE)
     }
+}
+
+/** The title the series goes by in English. */
+internal fun List<NetworkSeries.Title>.english(): String? {
+    return filter { it.language == "en" && ("official" in it.traits || it.isPrimary) }
+        .minByOrNull { if (it.isPrimary) 0 else 1 }
+        ?.title
+}
+
+internal fun Map<String, NetworkSeries.SourceEntry>.toTrackerIds(): Map<MangaTracker, Long> = buildMap {
+    val sites = this@toTrackerIds
+    sites["anilist"]?.id?.toLongOrNull()?.let { put(MangaTracker.AniList, it) }
+    sites["my_anime_list"]?.id?.toLongOrNull()?.let { put(MangaTracker.MyAnimeList, it) }
+    sites["manga_updates"]?.id?.toLongOrNull(36)?.let { put(MangaTracker.MangaUpdates, it) }
 }

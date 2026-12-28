@@ -1,6 +1,9 @@
 package mihon.domain.discover.repository
 
+import mihon.domain.discover.model.BrowsableTag
 import mihon.domain.discover.model.CatalogueEntry
+import mihon.domain.discover.model.CataloguePage
+import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.RelatedEntry
 import tachiyomi.domain.manga.model.MangaTracker
 
@@ -14,6 +17,17 @@ interface CatalogueRepository {
     suspend fun getByTracker(tracker: MangaTracker, remoteId: Long): CatalogueEntry?
 
     suspend fun search(title: String): List<CatalogueEntry>
+
+    /**
+     * @param page starts at 1
+     * @param randomSeed between 0 and 1
+     */
+    suspend fun search(query: CatalogueQuery, page: Int, randomSeed: Float): CataloguePage
+
+    suspend fun getTags(): List<BrowsableTag>
+
+    /** Those of the series that fit [name] best, which can have others among them. */
+    suspend fun getCreators(name: String): List<String>
 
     suspend fun getBestRated(tagId: Long, publishedBefore2000: Boolean): List<CatalogueEntry>
 

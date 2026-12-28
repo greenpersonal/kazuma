@@ -1,6 +1,5 @@
 package mihon.domain.discover.repository
 
-import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.Chart
 import mihon.domain.discover.model.ChartPage
 import mihon.domain.discover.model.ChartType
@@ -14,7 +13,4 @@ interface ChartRepository {
 
     /** @param page starts at 1 */
     suspend fun getPage(chart: Chart, page: Int): ChartPage
-
-    /** @param page starts at 1 */
-    suspend fun search(query: CatalogueQuery, page: Int): ChartPage
 }

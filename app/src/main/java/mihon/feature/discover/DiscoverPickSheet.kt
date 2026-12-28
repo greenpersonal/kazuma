@@ -1,18 +1,24 @@
 package mihon.feature.discover
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
@@ -21,11 +27,13 @@ import eu.kanade.presentation.components.TabbedDialogPaddings
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MarkdownRender
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
+import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.DiscoverFeedback
 import mihon.domain.discover.model.DiscoverPick
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Block
 import mihon.icons.materialsymbols.rounded.DoneAll
+import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -38,7 +46,62 @@ internal fun DiscoverPickSheet(
     onDismissRequest: () -> Unit,
     onFeedback: (DiscoverFeedback) -> Unit,
 ) {
-    val series = pick.series
+    SeriesSheet(pick.series, onDismissRequest, onFeedback, pick.reason())
+}
+
+/** Tells more about a series that isn't a pick, once the catalogue has answered. */
+@Composable
+internal fun SeriesPreviewSheet(
+    preview: SeriesPreview,
+    viewModel: DiscoverViewModel,
+    feedbackHandler: DiscoverFeedbackHandler,
+    onDismissRequest: () -> Unit,
+) {
+    val loaded by produceState<Result<CatalogueSeries?>?>(null, preview) {
+        value = viewModel.getSeries(preview.tracker, preview.remoteId)
+    }
+    val series = loaded?.getOrNull() ?: preview.series
+    if (series != null) {
+        SeriesSheet(
+            series = series,
+            onDismissRequest = onDismissRequest,
+            onFeedback = {
+                onDismissRequest()
+                feedbackHandler.give(series, it)
+            },
+        )
+    } else {
+        AdaptiveSheet(onDismissRequest = onDismissRequest) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (loaded == null) {
+                    CircularProgressIndicator()
+                } else {
+                    Text(text = stringResource(MR.strings.discover_series_failed))
+                }
+            }
+        }
+    }
+}
+
+/** @property series what's known already, to show until all of it is there */
+internal data class SeriesPreview(
+    val tracker: MangaTracker,
+    val remoteId: Long,
+    val series: CatalogueSeries? = null,
+)
+
+@Composable
+private fun SeriesSheet(
+    series: CatalogueSeries,
+    onDismissRequest: () -> Unit,
+    onFeedback: (DiscoverFeedback) -> Unit,
+    reason: String? = null,
+) {
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         Column(
             modifier = Modifier
@@ -62,7 +125,16 @@ internal fun DiscoverPickSheet(
                         modifier = Modifier.secondaryItemAlpha(),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Text(text = pick.reason(), style = MaterialTheme.typography.bodyMedium)
+                    if (series.genres.isNotEmpty()) {
+                        Text(
+                            text = series.genres.take(MAX_GENRES).joinToString(),
+                            modifier = Modifier.secondaryItemAlpha(),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (reason != null) {
+                        Text(text = reason, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
             series.description?.let {
@@ -95,3 +167,5 @@ internal fun DiscoverPickSheet(
         }
     }
 }
+
+private const val MAX_GENRES = 6

@@ -21,6 +21,7 @@ import logcat.LogPriority
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.DiscoverFeed
 import mihon.domain.discover.model.DiscoverFeedback
+import mihon.domain.discover.model.LibraryTitle
 import mihon.domain.discover.model.ReadingSummary
 import mihon.domain.discover.repository.DiscoverRepository
 import tachiyomi.core.common.util.system.logcat
@@ -92,6 +93,10 @@ class DiscoverRepositoryImpl(
 
     override suspend fun getReadingSummaries(): List<ReadingSummary> {
         return database.discoverQueries.getReadingSummaries(::ReadingSummary).awaitAsList()
+    }
+
+    override fun getLibraryTitlesAsFlow(): Flow<List<LibraryTitle>> {
+        return database.discoverQueries.getLibraryTitles(::LibraryTitle).subscribeToList()
     }
 
     override fun getFeedbackAsFlow(): Flow<Map<Long, DiscoverFeedback>> {
