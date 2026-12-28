@@ -50,13 +50,13 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /** Lists from the trackers, for looking around without the reader's taste coming into it. */
 @Composable
-internal fun discoverBrowseTab(): TabContent {
+internal fun discoverChartsTab(): TabContent {
     val navigator = LocalNavigator.current
-    val viewModel = metroViewModel<DiscoverBrowseViewModel>()
+    val viewModel = metroViewModel<DiscoverChartsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     return TabContent(
-        titleRes = MR.strings.browse,
+        titleRes = MR.strings.discover_charts,
         actions = listOf(
             AppBar.Action(
                 title = stringResource(MR.strings.action_webview_refresh),
@@ -65,7 +65,7 @@ internal fun discoverBrowseTab(): TabContent {
             ),
         ),
         content = { contentPadding, _ ->
-            DiscoverBrowseContent(
+            DiscoverChartsContent(
                 state = state,
                 contentPadding = contentPadding,
                 onSelectTracker = viewModel::setTracker,
@@ -83,8 +83,8 @@ internal fun discoverBrowseTab(): TabContent {
 }
 
 @Composable
-private fun DiscoverBrowseContent(
-    state: DiscoverBrowseViewModel.State,
+private fun DiscoverChartsContent(
+    state: DiscoverChartsViewModel.State,
     contentPadding: PaddingValues,
     onSelectTracker: (MangaTracker) -> Unit,
     onSelectSeriesType: (SeriesType?) -> Unit,
@@ -121,8 +121,8 @@ private fun DiscoverBrowseContent(
             ) {
                 when (val result = state.results[chart]) {
                     null -> GlobalSearchLoadingResultItem()
-                    is DiscoverBrowseViewModel.Result.Failed -> GlobalSearchErrorResultItem(result.error.message)
-                    is DiscoverBrowseViewModel.Result.Success -> EntryRow(result.entries, onClickEntry)
+                    is DiscoverChartsViewModel.Result.Failed -> GlobalSearchErrorResultItem(result.error.message)
+                    is DiscoverChartsViewModel.Result.Success -> EntryRow(result.entries, onClickEntry)
                 }
             }
         }
@@ -141,14 +141,15 @@ private fun DiscoverBrowseContent(
 }
 
 @Composable
-private fun <T> ChipRow(
+internal fun <T> ChipRow(
     options: List<T>,
     selected: T,
     label: @Composable (T) -> String,
     onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = MaterialTheme.padding.medium),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),

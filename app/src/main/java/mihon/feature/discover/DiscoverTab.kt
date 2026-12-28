@@ -32,9 +32,14 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 fun DiscoverTab() {
     val context = LocalContext.current
+    // Hoisted for the catalogue's search bar
+    val catalogueViewModel = metroViewModel<DiscoverCatalogueViewModel>()
+    val searchText by catalogueViewModel.searchText.collectAsStateWithLifecycle()
     TabbedScreen(
         titleRes = MR.strings.label_discover,
-        tabs = listOf(discoverForYouTab(), discoverBrowseTab()),
+        tabs = listOf(discoverForYouTab(), discoverCatalogueTab(catalogueViewModel), discoverChartsTab()),
+        searchQuery = searchText,
+        onChangeSearchQuery = catalogueViewModel::search,
     )
 
     LaunchedEffect(Unit) {

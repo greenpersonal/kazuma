@@ -1122,6 +1122,10 @@
     <string name="discover_row_top_in">Top in %s</string>
     <string name="discover_row_top_in_summary">Good ones with a tag you like</string>
     <string name="discover_for_you">For you</string>
+    <string name="discover_catalogue">Catalogue</string>
+    <string name="discover_catalogue_credit">From MangaBaka, the most popular first</string>
+    <string name="discover_catalogue_results">From MangaBaka</string>
+    <string name="discover_charts">Charts</string>
     <string name="discover_open">Open</string>
     <string name="discover_queue">One at a time</string>
     <string name="discover_queue_position">%1$d of %2$d</string>

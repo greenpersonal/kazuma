@@ -27,7 +27,7 @@ import kotlin.random.Random
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
-class DiscoverBrowseViewModel(
+class DiscoverChartsViewModel(
     private val getChart: GetChart,
 ) : ViewModel() {
 

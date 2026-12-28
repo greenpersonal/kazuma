@@ -23,12 +23,14 @@ import mihon.data.discover.model.MangaUpdatesChart
 import mihon.data.discover.model.MyAnimeListChart
 import mihon.data.discover.model.NetworkResponse
 import mihon.data.discover.model.NetworkSeries
+import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.Chart
 import mihon.domain.discover.model.ChartEntry
 import mihon.domain.discover.model.ChartPage
 import mihon.domain.discover.model.ChartType
 import mihon.domain.discover.model.SeriesType
 import mihon.domain.discover.repository.ChartRepository
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody
@@ -74,30 +76,49 @@ class ChartRepositoryImpl(
             .also { pages.put(key, TimeSource.Monotonic.markNow() to it) }
     }
 
+    override suspend fun search(query: CatalogueQuery, page: Int): ChartPage {
+        // The responses are kept on disk, so asking again for the same ones is quick
+        return searchMangaBaka(query.seriesType, page) {
+            if (query.text.isBlank()) {
+                addQueryParameter("sort_by", "popularity_asc")
+            } else {
+                addQueryParameter("q", query.text.trim())
+            }
+        }
+    }
+
     private suspend fun getFromMangaBaka(chart: Chart, page: Int): ChartPage {
+        return searchMangaBaka(chart.seriesType, page) {
+            when (chart.type) {
+                ChartType.Trending -> addQueryParameter("sort_by", "trending_7d")
+                ChartType.Popular -> addQueryParameter("sort_by", "popularity_asc")
+                ChartType.TopRated -> addQueryParameter("sort_by", "score_desc")
+                ChartType.New -> {
+                    addQueryParameter("sort_by", "published_start_date_desc")
+                    addQueryParameter("published_start_date_upper", LocalDate.now().toString())
+                }
+                ChartType.Random -> {
+                    addQueryParameter("sort_by", "random")
+                    addQueryParameter("random_seed", "${chart.randomSeed}")
+                    // Most of the catalogue has hardly any readers, and often not even a description
+                    addQueryParameter("rating_lower", "60")
+                }
+            }
+        }
+    }
+
+    private suspend fun searchMangaBaka(
+        seriesType: SeriesType?,
+        page: Int,
+        addParameters: HttpUrl.Builder.() -> Unit,
+    ): ChartPage {
         val url = "$MANGABAKA_URL/series/search".toHttpUrl().newBuilder()
             .addQueryParameter("page", "$page")
             .addQueryParameter("limit", "$PAGE_SIZE")
             .addQueryParameter("content_rating", "safe")
             .addQueryParameter("content_rating", "suggestive")
-            .apply {
-                chart.seriesTypes.forEach { addQueryParameter("type", it.name.lowercase()) }
-                when (chart.type) {
-                    ChartType.Trending -> addQueryParameter("sort_by", "trending_7d")
-                    ChartType.Popular -> addQueryParameter("sort_by", "popularity_asc")
-                    ChartType.TopRated -> addQueryParameter("sort_by", "score_desc")
-                    ChartType.New -> {
-                        addQueryParameter("sort_by", "published_start_date_desc")
-                        addQueryParameter("published_start_date_upper", LocalDate.now().toString())
-                    }
-                    ChartType.Random -> {
-                        addQueryParameter("sort_by", "random")
-                        addQueryParameter("random_seed", "${chart.randomSeed}")
-                        // Most of the catalogue has hardly any readers, and often not even a description
-                        addQueryParameter("rating_lower", "60")
-                    }
-                }
-            }
+            .apply { seriesType.orAll().forEach { addQueryParameter("type", it.name.lowercase()) } }
+            .apply(addParameters)
             .build()
         val series = catalogueClient.get<NetworkResponse<List<NetworkSeries>>>(
             url = url,
@@ -197,7 +218,7 @@ class ChartRepositoryImpl(
             put("orderby", order)
             put("page", page)
             put("perpage", PAGE_SIZE)
-            put("type", JsonArray(chart.seriesTypes.map { JsonPrimitive(it.name) }))
+            put("type", JsonArray(chart.seriesType.orAll().map { JsonPrimitive(it.name) }))
             put("exclude_genre", JsonArray(ADULT_GENRES.map(::JsonPrimitive)))
         }
         val result = catalogueClient.execute<MangaUpdatesChart>(
@@ -210,8 +231,7 @@ class ChartRepositoryImpl(
         )
     }
 
-    private val Chart.seriesTypes: List<SeriesType>
-        get() = seriesType?.let(::listOf) ?: SeriesType.entries
+    private fun SeriesType?.orAll(): List<SeriesType> = this?.let(::listOf) ?: SeriesType.entries
 
     private fun JsonObject.toRequestBody(): RequestBody {
         return toString().toRequestBody("application/json".toMediaType())
