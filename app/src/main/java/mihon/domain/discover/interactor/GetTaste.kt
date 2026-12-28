@@ -4,6 +4,7 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.flow.first
 import mihon.domain.discover.model.CatalogueEntry
+import mihon.domain.discover.model.ReadingSignals
 import mihon.domain.discover.model.ReadingStatus
 import mihon.domain.discover.model.ReadingSummary
 import mihon.domain.discover.model.TasteEntry
@@ -16,7 +17,7 @@ import mihon.domain.discover.service.TitleMatcher
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.interactor.GetTracksPerManga
 import tachiyomi.domain.track.model.Track
-import kotlin.math.sqrt
+import kotlin.time.Clock
 
 /**
  * Looks up what the reader has in their library, history and tracker lists in the catalogue, with how much they liked
@@ -50,25 +51,24 @@ class GetTaste(
             .groupBy { it.entry.id }
             .values
 
-        val scores = series.mapNotNull { it.score() }
-        val average = scores.average()
-        val deviation = sqrt(scores.sumOf { (it - average) * (it - average) } / scores.size)
-
         val feedback = discoverRepository.getFeedbackAsFlow().first()
-        val fromLibrary = series.map { sameSeries ->
-            val score = sameSeries.score()?.let { if (deviation > 0) (it - average) / deviation else 0.0 }
-            val entry = sameSeries.first().entry
-            TasteEntry(
-                entry = entry,
-                title = sameSeries.first().title,
-                weight = TasteWeigher.weigh(
-                    score = score,
-                    isReread = sameSeries.any { it.isReread },
-                    isDropped = sameSeries.any { it.isDropped },
-                    readCount = sameSeries.maxOf { it.readCount },
-                    feedback = feedback[entry.id],
-                ),
+        val signals = series.map { sameSeries ->
+            ReadingSignals(
+                score = sameSeries.flatMap { it.scores }.takeIf { it.isNotEmpty() }?.average(),
+                isReread = sameSeries.any { it.isReread },
+                isDropped = sameSeries.any { it.isDropped },
+                readCount = sameSeries.maxOf { it.readCount },
                 lastRead = sameSeries.mapNotNull { it.lastRead }.maxOrNull(),
+                feedback = feedback[sameSeries.first().entry.id],
+            )
+        }
+        val weigher = TasteWeigher(signals.mapNotNull { it.score }, now = Clock.System.now())
+        val fromLibrary = series.zip(signals) { sameSeries, signal ->
+            TasteEntry(
+                entry = sameSeries.first().entry,
+                title = sameSeries.first().title,
+                weight = weigher.weigh(signal),
+                lastRead = signal.lastRead,
             )
         }
 
@@ -79,7 +79,7 @@ class GetTaste(
                 TasteEntry(
                     entry = entry,
                     title = entry.series.title,
-                    weight = TasteWeigher.weigh(feedback = feedback),
+                    weight = weigher.weigh(ReadingSignals(feedback = feedback)),
                     lastRead = null,
                 )
             }
@@ -142,8 +142,6 @@ class GetTaste(
             .filter { TitleMatcher.hasTitle(it.series, summary.title) }
             .firstOrNull { TitleMatcher.hasAuthor(it.series, summary.author) != false }
     }
-
-    private fun List<Reading>.score(): Double? = flatMap { it.scores }.takeIf { it.isNotEmpty() }?.average()
 
     /** @property summary null when it's only on the reader's lists */
     private inner class Reading(

@@ -29,6 +29,8 @@ data class CatalogueTag(
     val id: Long,
     val name: String,
     val seriesCount: Int,
+    /** Whether it's what a series is about, rather than who's in it or how it was published. */
+    val isTopic: Boolean,
 )
 
 data class WeightedTag(

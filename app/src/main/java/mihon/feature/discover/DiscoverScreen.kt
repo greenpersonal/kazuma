@@ -208,7 +208,7 @@ internal fun rowTitle(type: DiscoverRow.Type, subject: String?): String {
         DiscoverRow.Type.TopIn -> stringResource(MR.strings.discover_row_top_in, subject.orEmpty())
         DiscoverRow.Type.HiddenGems -> stringResource(MR.strings.discover_row_hidden_gems)
         DiscoverRow.Type.Older -> stringResource(MR.strings.discover_row_older)
-        DiscoverRow.Type.DeepCuts -> stringResource(MR.strings.discover_row_deep_cuts)
+        DiscoverRow.Type.Different -> stringResource(MR.strings.discover_row_different)
     }
 }
 
@@ -221,7 +221,7 @@ private fun rowSubtitle(type: DiscoverRow.Type): String {
             DiscoverRow.Type.TopIn -> MR.strings.discover_row_top_in_summary
             DiscoverRow.Type.HiddenGems -> MR.strings.discover_row_hidden_gems_summary
             DiscoverRow.Type.Older -> MR.strings.discover_row_older_summary
-            DiscoverRow.Type.DeepCuts -> MR.strings.discover_row_deep_cuts_summary
+            DiscoverRow.Type.Different -> MR.strings.discover_row_different_summary
         },
     )
 }

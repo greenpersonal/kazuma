@@ -70,7 +70,7 @@ data class NetworkSeries(
             series = series,
             tags = tags.orEmpty().map {
                 WeightedTag(
-                    tag = shareTag(CatalogueTag(it.id, it.name, it.seriesCount)),
+                    tag = shareTag(CatalogueTag(it.id, it.name, it.seriesCount, isTopic = it.isTopic)),
                     weight = TAG_WEIGHTS[it.weight] ?: 0.2,
                     isSpoiler = it.isSpoiler,
                 )
@@ -155,12 +155,17 @@ data class NetworkSeries(
     data class Tag(
         val id: Long,
         val name: String,
+        @SerialName("name_path")
+        val path: String = "",
         @SerialName("series_count")
         val seriesCount: Int = 0,
         val weight: String? = null,
         @SerialName("is_spoiler")
         val isSpoiler: Boolean = false,
-    )
+    ) {
+        val isTopic: Boolean
+            get() = path.substringBefore(" > ") in TOPICS
+    }
 
     @Serializable
     data class Relationship(
@@ -185,6 +190,19 @@ data class NetworkSeries(
         )
         private val GENRE_WEIGHTS = setOf("core", "defining")
         private const val MAX_GENRES = 15
+
+        /** The groups the catalogue has its tags in, without the likes of "Character Types" and "Work Info". */
+        private val TOPICS = setOf(
+            "Activities",
+            "Narrative Tropes",
+            "Occupations",
+            "Settings",
+            "Species & Creatures",
+            "Themes",
+            "Time Period",
+            "Tone",
+            "World Building",
+        )
 
         val STATUSES = mapOf(
             "releasing" to MangaStatus.Ongoing,

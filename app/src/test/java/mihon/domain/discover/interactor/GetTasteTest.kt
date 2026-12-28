@@ -2,7 +2,6 @@ package mihon.domain.discover.interactor
 
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
-import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -12,6 +11,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import mihon.domain.discover.model.CatalogueEntry
 import mihon.domain.discover.model.CatalogueSeries
+import mihon.domain.discover.model.ReadingSignals
 import mihon.domain.discover.model.ReadingStatus
 import mihon.domain.discover.model.ReadingSummary
 import mihon.domain.discover.model.TrackerList
@@ -19,6 +19,7 @@ import mihon.domain.discover.model.TrackerListEntry
 import mihon.domain.discover.repository.CatalogueRepository
 import mihon.domain.discover.repository.DiscoverRepository
 import mihon.domain.discover.repository.TrackerListRepository
+import mihon.domain.discover.service.TasteWeigher
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.manga.model.MangaTracker
@@ -42,11 +43,7 @@ class GetTasteTest {
             myAnimeList = listOf(completed(100, score = 7.0), completed(200, score = 5.0)),
         )
         taste.entries.map { it.entry.id } shouldBe listOf(1L, 2L)
-        // 8 and 5 are both one standard deviation from their average
-        taste.entries.map { it.weight!! }.let { (first, second) ->
-            first shouldBe (1.0 plusOrMinus 0.001)
-            second shouldBe (-1.0 plusOrMinus 0.001)
-        }
+        taste.entries.map { it.weight } shouldBe weights(8.0, 5.0)
         coVerify(exactly = 0) { catalogue.getByTracker(MangaTracker.MyAnimeList, any()) }
     }
 
@@ -58,10 +55,9 @@ class GetTasteTest {
             library = listOf(ReadingSummary(1, "Series 1", null, 50, null, seriesId = 1)),
             libraryTracks = mapOf(1L to listOf(track(remoteId = 10, score = 9.0))),
         )
-        // An average of 9 and 3 is above the other's 5, and with another 9 it would be 7
         taste.entries.map { it.entry.id } shouldBe listOf(1L, 2L)
-        taste.entries.first().weight!! shouldBe (1.0 plusOrMinus 0.001)
-        taste.entries.last().weight!! shouldBe (-1.0 plusOrMinus 0.001)
+        // With the 9 counted twice it would be 7
+        taste.entries.map { it.weight } shouldBe weights(6.0, 5.0)
     }
 
     @Test
@@ -76,6 +72,11 @@ class GetTasteTest {
     fun `Takes a dropped manga as a dislike`() = runTest {
         val taste = taste(aniList = listOf(TrackerListEntry(10, ReadingStatus.Dropped)))
         (taste.entries.single().weight!! < 0) shouldBe true
+    }
+
+    private fun weights(vararg scores: Double): List<Double?> {
+        val weigher = TasteWeigher(scores.toList(), Clock.System.now())
+        return scores.map { weigher.weigh(ReadingSignals(score = it)) }
     }
 
     private suspend fun taste(

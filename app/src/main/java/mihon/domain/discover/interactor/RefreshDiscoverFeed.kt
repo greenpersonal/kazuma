@@ -62,7 +62,9 @@ class RefreshDiscoverFeed(
         }
             .toMap()
 
-        val timesShown = discoverRepository.getFeedAsFlow().first()?.countShown().orEmpty()
+        val lastFeed = discoverRepository.getFeedAsFlow().first()
+        val timesShown = lastFeed?.countShown().orEmpty()
+        val pastSubjects = lastFeed?.addSubjects().orEmpty()
         val rows = DiscoverRanker(
             taste = taste.entries,
             suggestions = suggestions,
@@ -71,6 +73,7 @@ class RefreshDiscoverFeed(
             timesShown = timesShown,
             rejectedIds = discoverRepository.getFeedbackAsFlow().first().keys,
             listedIds = taste.listedIds,
+            pastSubjects = pastSubjects,
         )
             .rank()
         discoverRepository.setFeed(
@@ -80,6 +83,7 @@ class RefreshDiscoverFeed(
                 timesShown = timesShown,
                 contentRatings = contentRatings,
                 trackers = trackers,
+                pastSubjects = pastSubjects,
             ),
         )
     }
