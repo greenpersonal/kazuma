@@ -1,42 +1,41 @@
 package mihon.feature.discover
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.browse.components.GlobalSearchResultItem
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
-import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.library.components.MangaComfortableGridItem
 import mihon.domain.discover.model.CatalogueSeries
-import mihon.domain.discover.model.DiscoverFeedback
 import mihon.domain.discover.model.DiscoverPick
 import mihon.domain.discover.model.DiscoverRow
+import mihon.domain.discover.model.withCatalogueDetails
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Refresh
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -45,7 +44,6 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
-import tachiyomi.presentation.core.util.plus
 
 @Composable
 fun DiscoverScreen(
@@ -53,13 +51,14 @@ fun DiscoverScreen(
     snackbarHostState: SnackbarHostState,
     onRefresh: () -> Unit,
     onClickPick: (DiscoverPick) -> Unit,
-    onFeedback: (CatalogueSeries, DiscoverFeedback) -> Unit,
+    onLongClickPick: (DiscoverPick) -> Unit,
+    onClickRow: (DiscoverRow) -> Unit,
 ) {
     val refresh = state.refresh
     val rows = state.rows.orEmpty()
     Scaffold(
         topBar = { scrollBehavior ->
-            Column {
+            Box {
                 AppBar(
                     title = stringResource(MR.strings.label_discover),
                     actions = {
@@ -76,7 +75,12 @@ fun DiscoverScreen(
                     scrollBehavior = scrollBehavior,
                 )
                 if (refresh is DiscoverViewModel.Refresh.Running && rows.isNotEmpty()) {
-                    RefreshProgress(refresh.progress, Modifier.fillMaxWidth())
+                    RefreshProgress(
+                        progress = refresh.progress,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth(),
+                    )
                 }
             }
         },
@@ -91,7 +95,7 @@ fun DiscoverScreen(
                 onRefresh = onRefresh,
                 indicatorPadding = contentPadding,
             ) {
-                DiscoverRows(rows, contentPadding, onClickPick, onFeedback)
+                DiscoverRows(rows, contentPadding, onClickPick, onLongClickPick, onClickRow)
             }
             refresh is DiscoverViewModel.Refresh.Running -> MakingPicks(
                 progress = refresh.progress,
@@ -147,24 +151,19 @@ private fun DiscoverRows(
     rows: List<DiscoverRow>,
     contentPadding: PaddingValues,
     onClickPick: (DiscoverPick) -> Unit,
-    onFeedback: (CatalogueSeries, DiscoverFeedback) -> Unit,
+    onLongClickPick: (DiscoverPick) -> Unit,
+    onClickRow: (DiscoverRow) -> Unit,
 ) {
-    LazyColumn(contentPadding = contentPadding + PaddingValues(vertical = MaterialTheme.padding.small)) {
+    LazyColumn(contentPadding = contentPadding) {
         items(
             items = rows,
             key = { "${it.type}-${it.seedTitle}" },
         ) { row ->
-            Column {
-                Text(
-                    text = row.title(),
-                    modifier = Modifier.padding(
-                        horizontal = MaterialTheme.padding.medium,
-                        vertical = MaterialTheme.padding.small,
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            GlobalSearchResultItem(
+                title = rowTitle(row.type, row.seedTitle),
+                subtitle = rowSubtitle(row.type),
+                onClick = { onClickRow(row) },
+            ) {
                 val listState = rememberLazyListState()
                 DisposableEffect(row.picks) {
                     // The list stays at the first card it shows, which would hide one that an undo brings back before it
@@ -173,27 +172,28 @@ private fun DiscoverRows(
                 }
                 LazyRow(
                     state = listState,
-                    contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium),
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    contentPadding = PaddingValues(MaterialTheme.padding.small),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
                 ) {
                     items(
                         items = row.picks,
                         key = { it.series.id },
                     ) { pick ->
-                        PickCard(
-                            pick = pick,
-                            reason = if (row.type == DiscoverRow.Type.BecauseOf) {
-                                pick.sharedTags.joinToString()
-                            } else {
-                                pick.reason()
-                            },
-                            onClick = { onClickPick(pick) },
-                            onFeedback = { onFeedback(pick.series, it) },
-                            modifier = Modifier.animateItem(),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .animateItem()
+                                .width(96.dp),
+                        ) {
+                            MangaComfortableGridItem(
+                                title = pick.series.title,
+                                titleMaxLines = 3,
+                                coverData = pick.series.toMangaCover(),
+                                onClick = { onClickPick(pick) },
+                                onLongClick = { onLongClickPick(pick) },
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(MaterialTheme.padding.small))
             }
         }
         item(key = "credit") {
@@ -211,76 +211,6 @@ private fun DiscoverRows(
 }
 
 @Composable
-private fun PickCard(
-    pick: DiscoverPick,
-    reason: String,
-    onClick: () -> Unit,
-    onFeedback: (DiscoverFeedback) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val series = pick.series
-    Card(
-        onClick = onClick,
-        modifier = modifier.width(300.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .height(168.dp)
-                .padding(
-                    start = MaterialTheme.padding.small,
-                    top = MaterialTheme.padding.small,
-                    end = MaterialTheme.padding.small,
-                ),
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-        ) {
-            MangaCover.Book(
-                data = series.coverUrl,
-                modifier = Modifier.width(104.dp),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall)) {
-                Text(
-                    text = series.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (reason.isNotEmpty()) {
-                    Text(
-                        text = reason,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = listOfNotNull(series.year?.toString(), series.description).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        FeedbackButtons(onFeedback)
-    }
-}
-
-@Composable
-internal fun FeedbackButtons(
-    onFeedback: (DiscoverFeedback) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier = modifier) {
-        TextButton(onClick = { onFeedback(DiscoverFeedback.NotForMe) }) {
-            Text(stringResource(MR.strings.discover_not_for_me))
-        }
-        TextButton(onClick = { onFeedback(DiscoverFeedback.AlreadyRead) }) {
-            Text(stringResource(MR.strings.discover_already_read))
-        }
-    }
-}
-
-@Composable
 internal fun DiscoverPick.reason(): String {
     return if (sharedTags.isEmpty()) {
         stringResource(MR.strings.discover_reason_untagged, seedTitle)
@@ -290,7 +220,7 @@ internal fun DiscoverPick.reason(): String {
 }
 
 @Composable
-private fun DiscoverRow.title(): String {
+internal fun rowTitle(type: DiscoverRow.Type, seedTitle: String?): String {
     return when (type) {
         DiscoverRow.Type.ForYou -> stringResource(MR.strings.discover_row_for_you)
         DiscoverRow.Type.BecauseOf -> stringResource(MR.strings.discover_row_because_of, seedTitle.orEmpty())
@@ -298,4 +228,21 @@ private fun DiscoverRow.title(): String {
         DiscoverRow.Type.Older -> stringResource(MR.strings.discover_row_older)
         DiscoverRow.Type.DeepCuts -> stringResource(MR.strings.discover_row_deep_cuts)
     }
+}
+
+@Composable
+private fun rowSubtitle(type: DiscoverRow.Type): String {
+    return stringResource(
+        when (type) {
+            DiscoverRow.Type.ForYou -> MR.strings.discover_row_for_you_summary
+            DiscoverRow.Type.BecauseOf -> MR.strings.discover_row_because_of_summary
+            DiscoverRow.Type.HiddenGems -> MR.strings.discover_row_hidden_gems_summary
+            DiscoverRow.Type.Older -> MR.strings.discover_row_older_summary
+            DiscoverRow.Type.DeepCuts -> MR.strings.discover_row_deep_cuts_summary
+        },
+    )
+}
+
+internal fun CatalogueSeries.toMangaCover(): MangaCover {
+    return Manga.create().withCatalogueDetails(this).asMangaCover()
 }

@@ -1,6 +1,5 @@
 package mihon.feature.discover
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,40 +10,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
+import eu.kanade.presentation.browse.components.GlobalSearchCardRow
+import eu.kanade.presentation.browse.components.GlobalSearchResultItem
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.presentation.manga.components.ExpandableMangaDescription
-import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.manga.components.MangaActionButton
 import eu.kanade.presentation.manga.components.MangaInfoBox
-import eu.kanade.tachiyomi.source.displayName
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.discover.interactor.SourceMatch
@@ -52,16 +48,21 @@ import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.DiscoverFeedback
 import mihon.domain.discover.model.withCatalogueDetails
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Block
+import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.StubSource
+import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 /**
  * The page of a series in the catalogue, which turns into the usual manga page once it's found on a source.
@@ -81,13 +82,37 @@ fun DiscoverMangaScreen(seriesId: Long) {
     }
 
     val series = state.series
+    var searchQuery by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = {
-            AppBar(
-                title = null,
-                backgroundColor = MaterialTheme.colorScheme.background.copy(alpha = 0f),
-                navigateUp = navigator::pop,
-            )
+            if (searchQuery != null) {
+                SearchToolbar(
+                    searchQuery = searchQuery,
+                    onChangeSearchQuery = { searchQuery = it },
+                    navigateUp = { searchQuery = null },
+                    placeholderText = stringResource(MR.strings.action_search_hint),
+                    onSearch = viewModel::findSource,
+                )
+            } else {
+                AppBar(
+                    title = null,
+                    backgroundColor = MaterialTheme.colorScheme.background.copy(alpha = 0f),
+                    navigateUp = navigator::pop,
+                    actions = {
+                        if (series != null) {
+                            AppBarActions(
+                                listOf(
+                                    AppBar.Action(
+                                        title = stringResource(MR.strings.action_search),
+                                        icon = MaterialSymbols.Rounded.Search,
+                                        onClick = { searchQuery = series.title },
+                                    ),
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
         },
     ) { contentPadding ->
         when {
@@ -100,7 +125,7 @@ fun DiscoverMangaScreen(seriesId: Long) {
                 state = state,
                 series = series,
                 contentPadding = contentPadding,
-                onSearchSources = viewModel::findSource,
+                onClickSource = { navigator.push(BrowseSourceRoute(it.id, series.title)) },
                 onChoose = viewModel::choose,
                 onGlobalSearch = { navigator.push(GlobalSearchRoute(it)) },
                 onFeedback = {
@@ -117,15 +142,13 @@ private fun SeriesPage(
     state: DiscoverMangaViewModel.State,
     series: CatalogueSeries,
     contentPadding: PaddingValues,
-    onSearchSources: (String) -> Unit,
+    onClickSource: (Source) -> Unit,
     onChoose: (SourceMatch) -> Unit,
     onGlobalSearch: (String) -> Unit,
     onFeedback: (DiscoverFeedback) -> Unit,
 ) {
     val context = LocalContext.current
     val layoutDirection = LocalLayoutDirection.current
-    // Kept here as the search field isn't shown while searching
-    var query by rememberSaveable { mutableStateOf(series.title) }
     val manga = remember(series) { Manga.create().withCatalogueDetails(series) }
 
     LazyColumn(
@@ -148,23 +171,32 @@ private fun SeriesPage(
                 doSearch = { query, _ -> onGlobalSearch(query) },
             )
         }
-        item(key = "reason") {
-            Column {
-                state.pick?.let {
-                    Text(
-                        text = it.reason(),
-                        modifier = Modifier.padding(
-                            start = MaterialTheme.padding.medium,
-                            top = MaterialTheme.padding.small,
-                            end = MaterialTheme.padding.medium,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                FeedbackButtons(
-                    onFeedback = onFeedback,
-                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.extraSmall),
+        item(key = "actions") {
+            val color = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
+            Row(modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
+                MangaActionButton(
+                    title = stringResource(MR.strings.discover_not_for_me),
+                    icon = MaterialSymbols.Rounded.Block,
+                    color = color,
+                    onClick = { onFeedback(DiscoverFeedback.NotForMe) },
+                )
+                MangaActionButton(
+                    title = stringResource(MR.strings.discover_already_read),
+                    icon = MaterialSymbols.Rounded.DoneAll,
+                    color = color,
+                    onClick = { onFeedback(DiscoverFeedback.AlreadyRead) },
+                )
+            }
+        }
+        state.pick?.let { pick ->
+            item(key = "reason") {
+                Text(
+                    text = pick.reason(),
+                    modifier = Modifier.padding(
+                        horizontal = MaterialTheme.padding.medium,
+                        vertical = MaterialTheme.padding.small,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
@@ -180,34 +212,33 @@ private fun SeriesPage(
             )
         }
         item(key = "sources") {
-            SourceSection(
-                state = state,
-                query = query,
-                onQueryChange = { query = it },
-                onSearch = { onSearchSources(query) },
-            )
+            SourceSection(state)
         }
-        items(
-            items = state.matches,
-            key = { "match-${it.source.id}-${it.manga.url}" },
-        ) { match ->
-            MatchItem(match, onClick = { onChoose(match) })
+        state.matches.groupBy { it.source }.forEach { (source, matches) ->
+            item(key = "source-${source.id}") {
+                GlobalSearchResultItem(
+                    title = source.name,
+                    subtitle = LocaleHelper.getLocalizedDisplayName(source.legacyLang),
+                    onClick = { onClickSource(source) },
+                ) {
+                    GlobalSearchCardRow(
+                        titles = matches.map { it.manga },
+                        getManga = { rememberUpdatedState(it) },
+                        onClick = { manga -> onChoose(matches.first { it.manga.url == manga.url }) },
+                        onLongClick = { manga -> onChoose(matches.first { it.manga.url == manga.url }) },
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SourceSection(
-    state: DiscoverMangaViewModel.State,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSearch: () -> Unit,
-) {
+private fun SourceSection(state: DiscoverMangaViewModel.State) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(MaterialTheme.padding.medium),
-        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
     ) {
         val (title, summary) = when {
             state.matches.isNotEmpty() ->
@@ -227,72 +258,8 @@ private fun SourceSection(
         if (summary != null) {
             Text(
                 text = stringResource(summary),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (!state.isSearching || state.matches.isNotEmpty()) {
-            SourceSearchField(query, onQueryChange, onSearch)
-        }
-    }
-}
-
-@Composable
-private fun SourceSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSearch: () -> Unit,
-) {
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val search = {
-        keyboardController?.hide()
-        onSearch()
-    }
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        trailingIcon = {
-            IconButton(onClick = search) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.Search,
-                    contentDescription = stringResource(MR.strings.action_search),
-                )
-            }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { search() }),
-    )
-}
-
-@Composable
-private fun MatchItem(
-    match: SourceMatch,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
-    ) {
-        MangaCover.Book(data = match.manga, modifier = Modifier.width(48.dp))
-        Column {
-            Text(
-                text = match.manga.title,
+                modifier = Modifier.secondaryItemAlpha(),
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = match.source.displayName,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

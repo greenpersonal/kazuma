@@ -1118,6 +1118,11 @@
     <string name="discover_row_hidden_gems">Hidden gems</string>
     <string name="discover_row_older">Before 2000</string>
     <string name="discover_row_deep_cuts">Deep cuts</string>
+    <string name="discover_row_for_you_summary">Closest to what you like</string>
+    <string name="discover_row_because_of_summary">Similar in tags or readers</string>
+    <string name="discover_row_hidden_gems_summary">Well rated, but not widely read</string>
+    <string name="discover_row_older_summary">Older manga that fit your taste</string>
+    <string name="discover_row_deep_cuts_summary">Read by very few</string>
     <string name="discover_reason">Like %1$s: %2$s</string>
     <string name="discover_reason_untagged">Like %s</string>
     <string name="discover_not_for_me">Not for me</string>
@@ -1133,7 +1138,7 @@
     <string name="discover_choose_source">Which one is it?</string>
     <string name="discover_choose_source_summary">Kazuma remembers your choice</string>
     <string name="discover_no_source">No source found</string>
-    <string name="discover_no_source_summary">Try other words. This searches every source you have turned on.</string>
+    <string name="discover_no_source_summary">Search with other words to look on every source you have turned on</string>
     <string name="discover_series_failed">Couldn\'t load this manga</string>
     <string name="discover_unlink">Wrong manga or source</string>
 </resources>

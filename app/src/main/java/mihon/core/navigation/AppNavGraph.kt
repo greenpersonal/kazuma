@@ -43,7 +43,9 @@ import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.stats.StatsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
+import mihon.domain.discover.model.DiscoverRow
 import mihon.feature.discover.DiscoverMangaScreen
+import mihon.feature.discover.DiscoverRowScreen
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.feature.migration.list.MigrationListScreen
 import mihon.feature.support.SupportUsScreen
@@ -70,6 +72,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
         LocalAssistContentManager.current.Provide(route) {
             MangaScreen(route.mangaId, route.fromSource)
         }
+    }
+    entry<DiscoverRowRoute> { route ->
+        DiscoverRowScreen(DiscoverRow.Type.valueOf(route.type), route.seedTitle)
     }
     entry<DiscoverMangaRoute> { route ->
         DiscoverMangaScreen(route.seriesId)

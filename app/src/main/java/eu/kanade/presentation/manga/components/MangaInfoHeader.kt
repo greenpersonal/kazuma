@@ -734,7 +734,7 @@ private fun TagsChip(
 }
 
 @Composable
-private fun RowScope.MangaActionButton(
+internal fun RowScope.MangaActionButton(
     title: String,
     icon: ImageVector,
     color: Color,
