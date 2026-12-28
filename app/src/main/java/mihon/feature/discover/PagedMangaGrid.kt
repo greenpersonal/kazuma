@@ -92,4 +92,4 @@ internal fun <T : Any> PagedMangaGrid(
     }
 }
 
-private val COLUMN_WIDTH = 112.dp
+internal val COLUMN_WIDTH = 112.dp

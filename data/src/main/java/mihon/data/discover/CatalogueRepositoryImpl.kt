@@ -34,6 +34,7 @@ import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.CatalogueTag
 import mihon.domain.discover.model.RelatedEntry
 import mihon.domain.discover.model.SeriesContentRating
+import mihon.domain.discover.model.SeriesRelation
 import mihon.domain.discover.model.SeriesType
 import mihon.domain.discover.repository.CatalogueRepository
 import mihon.domain.discover.service.DiscoverPreferences
@@ -204,6 +205,19 @@ class CatalogueRepositoryImpl(
     override suspend fun getSimilar(id: Long): List<RelatedEntry> = getRelated(id, "similar")
 
     override suspend fun getReadersAlsoLike(id: Long): List<RelatedEntry> = getRelated(id, "readers-also-like")
+
+    override suspend fun getSameSeries(id: Long): List<Pair<SeriesRelation, CatalogueEntry>> {
+        val contentRatings = discoverPreferences.contentRatings.get()
+        return catalogueClient.getOrNull<NetworkResponse<Map<String, List<NetworkSeries>>>>(seriesUrl("$id/related"))
+            ?.data
+            .orEmpty()
+            .flatMap { (relation, related) ->
+                related.toEntries()
+                    .filter { it.series.contentRating in contentRatings }
+                    .map { (NetworkSeries.RELATIONS[relation] ?: SeriesRelation.Other) to it }
+            }
+            .distinctBy { (_, entry) -> entry.id }
+    }
 
     private suspend fun getRelated(id: Long, relation: String): List<RelatedEntry> {
         val url = seriesUrl("$id/$relation").newBuilder()

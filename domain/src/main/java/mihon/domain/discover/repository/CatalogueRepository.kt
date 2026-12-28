@@ -5,6 +5,8 @@ import mihon.domain.discover.model.CatalogueEntry
 import mihon.domain.discover.model.CataloguePage
 import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.RelatedEntry
+import mihon.domain.discover.model.SeriesRelation
+import mihon.domain.discover.service.TitleMatcher
 import tachiyomi.domain.manga.model.MangaTracker
 
 interface CatalogueRepository {
@@ -35,6 +37,9 @@ interface CatalogueRepository {
 
     suspend fun getReadersAlsoLike(id: Long): List<RelatedEntry>
 
+    /** Its sequels, spin-offs and the like that can be read here, which leaves out novels. */
+    suspend fun getSameSeries(id: Long): List<Pair<SeriesRelation, CatalogueEntry>>
+
     /**
      * @param remoteIds at most 25 IDs on [tracker], which has to be one of [VOTING_TRACKERS]
      * @return for each of them, the IDs of what readers recommend on that tracker with their votes
@@ -47,4 +52,11 @@ interface CatalogueRepository {
     companion object {
         val VOTING_TRACKERS = listOf(MangaTracker.AniList, MangaTracker.MyAnimeList, MangaTracker.MangaUpdates)
     }
+}
+
+/** The one with the same title, unless it's by someone else than [author]. */
+suspend fun CatalogueRepository.getByTitle(title: String, author: String?): CatalogueEntry? {
+    return search(title)
+        .filter { TitleMatcher.hasTitle(it.series, title) }
+        .firstOrNull { TitleMatcher.hasAuthor(it.series, author) != false }
 }

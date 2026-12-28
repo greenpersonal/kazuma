@@ -1235,5 +1235,19 @@
     <string name="discover_no_source">No source found</string>
     <string name="discover_no_source_summary">Search with other words to look on every source you have turned on</string>
     <string name="discover_series_failed">Couldn\'t load this manga</string>
+    <string name="related_manga">Related</string>
+    <string name="related_manga_summary">Same series and similar manga</string>
+    <string name="related_same_series">Same series</string>
+    <string name="related_recommended">Similar manga</string>
+    <string name="related_from_source">From %s</string>
+    <string name="related_by_creators">More by %s</string>
+    <string name="related_failed">Couldn\'t load related manga. Check your connection and try again.</string>
+    <string name="relation_prequel">Prequel</string>
+    <string name="relation_main_story">Main story</string>
+    <string name="relation_sequel">Sequel</string>
+    <string name="relation_side_story">Side story</string>
+    <string name="relation_spin_off">Spin-off</string>
+    <string name="relation_alternative">Alternative</string>
+    <string name="relation_adaptation">Adaptation</string>
     <string name="discover_unlink">Wrong manga or source</string>
 </resources>

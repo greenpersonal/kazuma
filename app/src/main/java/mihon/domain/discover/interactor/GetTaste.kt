@@ -12,8 +12,8 @@ import mihon.domain.discover.model.TrackerListEntry
 import mihon.domain.discover.repository.CatalogueRepository
 import mihon.domain.discover.repository.DiscoverRepository
 import mihon.domain.discover.repository.TrackerListRepository
+import mihon.domain.discover.repository.getByTitle
 import mihon.domain.discover.service.TasteWeigher
-import mihon.domain.discover.service.TitleMatcher
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.interactor.GetTracksPerManga
 import tachiyomi.domain.track.model.Track
@@ -138,9 +138,7 @@ class GetTaste(
 
         // Searching is slow, as the catalogue only allows a few a minute, and one that was barely read says nothing
         if (summary.readCount < TasteWeigher.MIN_READ_CHAPTERS) return null
-        return catalogueRepository.search(summary.title)
-            .filter { TitleMatcher.hasTitle(it.series, summary.title) }
-            .firstOrNull { TitleMatcher.hasAuthor(it.series, summary.author) != false }
+        return catalogueRepository.getByTitle(summary.title, summary.author)
     }
 
     /** @property summary null when it's only on the reader's lists */

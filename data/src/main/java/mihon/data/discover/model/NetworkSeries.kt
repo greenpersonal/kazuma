@@ -7,6 +7,7 @@ import mihon.domain.discover.model.CatalogueListing
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.CatalogueTag
 import mihon.domain.discover.model.SeriesContentRating
+import mihon.domain.discover.model.SeriesRelation
 import mihon.domain.discover.model.WeightedTag
 import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.manga.model.MangaTracker
@@ -210,6 +211,17 @@ data class NetworkSeries(
             "hiatus" to MangaStatus.OnHiatus,
             "cancelled" to MangaStatus.Cancelled,
             "upcoming" to MangaStatus.Upcoming,
+        )
+
+        val RELATIONS = mapOf(
+            "prequel" to SeriesRelation.Prequel,
+            "main_story" to SeriesRelation.MainStory,
+            "parent" to SeriesRelation.MainStory,
+            "sequel" to SeriesRelation.Sequel,
+            "side_story" to SeriesRelation.SideStory,
+            "spin_off" to SeriesRelation.SpinOff,
+            "alternative" to SeriesRelation.Alternative,
+            "adaptation" to SeriesRelation.Adaptation,
         )
 
         val CONTENT_RATINGS = SeriesContentRating.entries.associateBy { it.name.lowercase() }

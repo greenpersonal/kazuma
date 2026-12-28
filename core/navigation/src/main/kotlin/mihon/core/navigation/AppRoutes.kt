@@ -38,6 +38,9 @@ data class DiscoverChartRoute(
 ) : NavKey
 
 @Serializable
+data class RelatedMangaRoute(val mangaId: Long) : NavKey
+
+@Serializable
 data object DiscoverQueueRoute : NavKey
 
 /** A series by its ID on [tracker]. */
