@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.theme.LocalCoverCornerRadius
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
@@ -61,6 +62,8 @@ private val ContinueReadingButtonIconSizeLarge = 20.dp
 
 private val ContinueReadingButtonGridPadding = 6.dp
 private val ContinueReadingButtonListSpacing = 8.dp
+
+private val GridItemPadding = 4.dp
 
 private const val GRID_SELECTED_COVER_ALPHA = 0.76f
 
@@ -125,9 +128,10 @@ private fun BoxScope.CoverTextOverlay(
     title: String,
     onClickContinueReading: (() -> Unit)? = null,
 ) {
+    val cornerRadius = LocalCoverCornerRadius.current
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
+            .clip(RoundedCornerShape(bottomStart = cornerRadius, bottomEnd = cornerRadius))
             .background(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
@@ -298,13 +302,13 @@ private fun GridItemSelectable(
 ) {
     Box(
         modifier = modifier
-            .clip(MaterialTheme.shapes.small)
+            .clip(RoundedCornerShape(LocalCoverCornerRadius.current + GridItemPadding))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
             .selectedOutline(isSelected = isSelected, color = MaterialTheme.colorScheme.secondary)
-            .padding(4.dp),
+            .padding(GridItemPadding),
     ) {
         val contentColor = if (isSelected) {
             MaterialTheme.colorScheme.onSecondary

@@ -154,6 +154,11 @@ data object SettingsAppearanceScreen : SearchableSettings {
                         formattedDateNow,
                     ),
                 ),
+                Preference.PreferenceItem.SliderPreference(
+                    preference = uiPreferences.coverCornerRadius,
+                    title = stringResource(MR.strings.pref_cover_corner_radius),
+                    valueRange = 0..16 step 2,
+                ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.imagesInDescription,
                     title = stringResource(MR.strings.pref_display_images_description),

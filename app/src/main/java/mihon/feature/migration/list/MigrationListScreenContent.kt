@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.theme.LocalCoverCornerRadius
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
@@ -185,11 +186,12 @@ fun MigrationListItem(
     latestChapter: Double?,
     onClick: () -> Unit,
 ) {
+    val cornerRadius = LocalCoverCornerRadius.current
     Column(
         modifier = modifier
             .widthIn(max = 150.dp)
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
+            .clip(RoundedCornerShape(cornerRadius + 4.dp))
             .clickable(onClick = onClick)
             .padding(4.dp),
     ) {
@@ -204,7 +206,7 @@ fun MigrationListItem(
             )
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
+                    .clip(RoundedCornerShape(bottomStart = cornerRadius, bottomEnd = cornerRadius))
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
@@ -288,7 +290,7 @@ fun MigrationListItemResult(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(MangaCover.Book.ratio)
-                            .clip(MaterialTheme.shapes.extraSmall),
+                            .clip(RoundedCornerShape(LocalCoverCornerRadius.current)),
                         contentScale = ContentScale.Crop,
                     )
                     Text(
