@@ -81,7 +81,7 @@ fun MangaScreen(
     val haptic = LocalHapticFeedback.current
     val isTabletUi = isTabletUi()
     val viewModel =
-        assistedMetroViewModel<MangaViewModel, MangaViewModel.Factory> {
+        assistedMetroViewModel<MangaViewModel, MangaViewModel.Factory>(key = "manga-$mangaId") {
             create(mangaId = mangaId, isFromSource = fromSource)
         }
 
@@ -147,7 +147,7 @@ fun MangaScreen(
                 navigator.push(
                     TrackInfoDialogRoute(
                         mangaId = successState.manga.id,
-                        mangaTitle = successState.manga.title,
+                        mangaTitle = successState.displayedManga.title,
                         sourceId = successState.source.id,
                     ),
                 )
@@ -168,6 +168,7 @@ fun MangaScreen(
         onMigrateClicked = {
             navigator.push(MigrationConfigRoute(successState.manga.id))
         }.takeIf { successState.manga.favorite },
+        onUnlinkClicked = viewModel::unlinkSeries.takeIf { successState.linkedSeries != null },
         onEditNotesClicked = { navigator.push(MangaNotesRoute(mangaId = successState.manga.id)) },
         onMultiBookmarkClicked = viewModel::bookmarkChapters,
         onMultiMarkAsReadClicked = viewModel::markChaptersRead,

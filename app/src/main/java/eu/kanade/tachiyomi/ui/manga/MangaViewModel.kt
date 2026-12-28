@@ -77,6 +77,10 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
+import mihon.domain.discover.interactor.GetLinkedSeries
+import mihon.domain.discover.interactor.SetLinkedSeries
+import mihon.domain.discover.model.CatalogueSeries
+import mihon.domain.discover.model.withCatalogueDetails
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
@@ -144,6 +148,8 @@ class MangaViewModel(
     private val sourceManager: SourceManager,
     private val refreshTracks: RefreshTracks,
     private val coverCache: CoverCache,
+    private val getLinkedSeries: GetLinkedSeries,
+    private val setLinkedSeries: SetLinkedSeries,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -224,13 +230,15 @@ class MangaViewModel(
             .distinctUntilChanged(),
         downloadCache.changes.pausedWhileUnsubscribed(),
         downloadManager.queueState.pausedWhileUnsubscribed(),
-    ) { (manga, chapters), _, _ ->
+        getLinkedSeries.subscribe(mangaId).distinctUntilChanged(),
+    ) { (manga, chapters), _, _, linkedSeries ->
         val source = sourceManager.getOrStub(manga.source)
         MangaAndChapters(
             manga = manga,
             source = source,
             sourceName = source.getNameForMangaInfo(sourcePreferences),
             chapters = chapters.toChapterListItems(manga),
+            linkedSeries = linkedSeries,
         )
     }
 
@@ -273,6 +281,7 @@ class MangaViewModel(
             manga = mangaAndChapters.manga,
             source = mangaAndChapters.source,
             sourceName = mangaAndChapters.sourceName,
+            linkedSeries = mangaAndChapters.linkedSeries,
             isFromSource = isFromSource,
             chapters = mangaAndChapters.chapters.map { item ->
                 val downloadState = downloads[item.id]
@@ -1099,6 +1108,10 @@ class MangaViewModel(
         dialog.value = Dialog.Migrate(target = manga, current = duplicate)
     }
 
+    fun unlinkSeries() {
+        viewModelScope.launch { setLinkedSeries.await(mangaId, series = null) }
+    }
+
     fun setExcludedScanlators(excludedScanlators: Set<String>) {
         viewModelScope.launch {
             setExcludedScanlators.await(mangaId, excludedScanlators)
@@ -1110,6 +1123,7 @@ class MangaViewModel(
         val source: Source,
         val sourceName: String,
         val chapters: List<ChapterList.Item>,
+        val linkedSeries: CatalogueSeries?,
     )
 
     sealed interface State {
@@ -1131,7 +1145,11 @@ class MangaViewModel(
             val dialog: Dialog? = null,
             val hideMissingChapters: Boolean = false,
             val downloadedOnly: Boolean = false,
+            val linkedSeries: CatalogueSeries? = null,
         ) : State {
+            /** For display only, as the source and the downloads need [manga]'s own title. */
+            val displayedManga by lazy { linkedSeries?.let(manga::withCatalogueDetails) ?: manga }
+
             val processedChapters by lazy {
                 chapters.applyFilters(manga).toList()
             }

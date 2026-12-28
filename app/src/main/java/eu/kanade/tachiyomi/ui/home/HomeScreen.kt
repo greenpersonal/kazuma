@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,8 +54,11 @@ import mihon.core.navigation.NavigatorDisplay
 import mihon.core.navigation.predictiveBackPop
 import mihon.core.navigation.rememberNavigator
 import mihon.core.navigation.rememberPredictiveBackNavEntryDecorator
+import mihon.feature.discover.DiscoverTab
 import mihon.feature.recent.RecentPage
 import mihon.feature.recent.RecentTab
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.TravelExplore
 import mihon.presentation.core.util.isTabletUi
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
@@ -91,6 +95,17 @@ sealed interface TopLevelRoute : NavKey {
             return TabOptions(
                 title = stringResource(MR.strings.label_recent),
                 icon = rememberAnimatedVectorPainter(image, isSelected),
+            )
+        }
+    }
+
+    @Serializable
+    data object Discover : TopLevelRoute {
+        @Composable
+        override fun options(isSelected: Boolean): TabOptions {
+            return TabOptions(
+                title = stringResource(MR.strings.label_discover),
+                icon = rememberVectorPainter(MaterialSymbols.Rounded.TravelExplore),
             )
         }
     }
@@ -179,6 +194,10 @@ fun HomeScreen() {
 
                 entry<TopLevelRoute.Recent> {
                     RecentTab()
+                }
+
+                entry<TopLevelRoute.Discover> {
+                    DiscoverTab()
                 }
 
                 entry<TopLevelRoute.Browse> {
@@ -342,6 +361,7 @@ private val spec = materialFadeThroughIn(
 private val TABS: List<TopLevelRoute> = listOf(
     TopLevelRoute.Library,
     TopLevelRoute.Recent,
+    TopLevelRoute.Discover,
     TopLevelRoute.Browse,
     TopLevelRoute.More,
 )

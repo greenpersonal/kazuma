@@ -26,6 +26,9 @@ data class MangaRoute(
 ) : NavKey
 
 @Serializable
+data class DiscoverMangaRoute(val seriesId: Long) : NavKey
+
+@Serializable
 data class TrackInfoDialogRoute(
     val mangaId: Long,
     val mangaTitle: String,

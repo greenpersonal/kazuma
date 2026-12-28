@@ -1,0 +1,109 @@
+package mihon.feature.discover
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesIntoMap
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.binding
+import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import logcat.LogPriority
+import mihon.domain.discover.interactor.GetDiscoverFeed
+import mihon.domain.discover.interactor.GetDiscoverFeedback
+import mihon.domain.discover.interactor.RefreshDiscoverFeed
+import mihon.domain.discover.interactor.SetDiscoverFeedback
+import mihon.domain.discover.model.DiscoverFeedback
+import mihon.domain.discover.model.DiscoverRow
+import tachiyomi.core.common.util.system.logcat
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+
+@Inject
+@ViewModelKey
+@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
+class DiscoverViewModel(
+    private val getDiscoverFeed: GetDiscoverFeed,
+    private val setDiscoverFeedback: SetDiscoverFeedback,
+    getDiscoverFeedback: GetDiscoverFeedback,
+    private val refreshDiscoverFeed: RefreshDiscoverFeed,
+) : ViewModel() {
+
+    private val refresh = MutableStateFlow<Refresh>(Refresh.Idle)
+    private var refreshJob: Job? = null
+
+    val state: StateFlow<State> = combine(
+        getDiscoverFeed.subscribe(),
+        getDiscoverFeedback.subscribe(),
+        refresh,
+    ) { feed, feedback, refresh ->
+        State(
+            isLoading = false,
+            rows = feed?.rows?.map { row -> row.copy(picks = row.picks.filter { it.series.id !in feedback }) }
+                ?.filter { it.picks.isNotEmpty() },
+            refresh = refresh,
+        )
+    }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, State())
+
+    /** Makes new picks once a day, when the reader comes to look at them. */
+    fun refreshIfOld() {
+        viewModelScope.launch {
+            val feed = getDiscoverFeed.await()
+            val isOld = feed == null || feed.rows.isEmpty() || Clock.System.now() - feed.createdAt > MAX_FEED_AGE
+            if (isOld) refresh()
+        }
+    }
+
+    fun refresh() {
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
+            refresh.value = Refresh.Running(progress = null)
+            refresh.value = try {
+                refreshDiscoverFeed.await { done, total ->
+                    refresh.value = Refresh.Running(done.toFloat() / total.coerceAtLeast(1))
+                }
+                Refresh.Idle
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to make new picks" }
+                Refresh.Failed(e)
+            }
+        }
+    }
+
+    fun setFeedback(seriesId: Long, feedback: DiscoverFeedback) {
+        viewModelScope.launch { setDiscoverFeedback.await(seriesId, feedback) }
+    }
+
+    fun undoFeedback(seriesId: Long) {
+        viewModelScope.launch { setDiscoverFeedback.await(seriesId, null) }
+    }
+
+    @Immutable
+    data class State(
+        val isLoading: Boolean = true,
+        /** Null until the first picks are made. */
+        val rows: List<DiscoverRow>? = null,
+        val refresh: Refresh = Refresh.Idle,
+    )
+
+    sealed interface Refresh {
+        data object Idle : Refresh
+        data class Running(val progress: Float?) : Refresh
+        data class Failed(val error: Exception) : Refresh
+    }
+
+    companion object {
+        private val MAX_FEED_AGE = 24.hours
+    }
+}
