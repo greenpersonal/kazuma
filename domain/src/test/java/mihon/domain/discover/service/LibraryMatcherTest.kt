@@ -15,15 +15,15 @@ class LibraryMatcherTest {
 
     @Test
     fun `Finds what was opened from Discover`() {
-        matcher(entry("Something else", seriesId = 1)).has(monster) shouldBe true
+        matcher(entry("Something else", seriesId = 1)).find(monster) shouldBe 1
     }
 
     @Test
     fun `Finds what's tracked`() {
-        LibraryMatcher(emptyList(), setOf(MangaTracker.MangaBaka to 1L)).has(monster) shouldBe true
-        LibraryMatcher(emptyList(), setOf(MangaTracker.AniList to 30L)).has(monster) shouldBe true
+        LibraryMatcher(emptyList(), mapOf((MangaTracker.MangaBaka to 1L) to 7L)).has(monster) shouldBe true
+        LibraryMatcher(emptyList(), mapOf((MangaTracker.AniList to 30L) to 7L)).find(monster) shouldBe 7
         // The same number on another tracker is another manga
-        LibraryMatcher(emptyList(), setOf(MangaTracker.MyAnimeList to 30L)).has(monster) shouldBe false
+        LibraryMatcher(emptyList(), mapOf((MangaTracker.MyAnimeList to 30L) to 7L)).has(monster) shouldBe false
     }
 
     @Test
@@ -39,7 +39,7 @@ class LibraryMatcherTest {
         matcher(entry("Monster", seriesId = 2)).has(monster) shouldBe false
     }
 
-    private fun matcher(vararg entries: LibraryTitle) = LibraryMatcher(entries.toList(), emptySet())
+    private fun matcher(vararg entries: LibraryTitle) = LibraryMatcher(entries.toList(), emptyMap())
 
     private fun entry(title: String, author: String? = null, seriesId: Long? = null) =
         LibraryTitle(mangaId = 1, title = title, author = author, seriesId = seriesId)

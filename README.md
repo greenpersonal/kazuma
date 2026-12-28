@@ -30,6 +30,7 @@ Discover and read manga, webtoons, comics, and more – easier than ever on your
 * Local reading of content.
 * A configurable reader with multiple viewers, reading directions and other settings.
 * Tracker support: [MangaBaka](https://mangabaka.org), [MyAnimeList](https://myanimelist.net/), [AniList](https://anilist.co/), [Kitsu](https://kitsu.app/), [MangaUpdates](https://mangaupdates.com), [Shikimori](https://shikimori.one), [Bangumi](https://bgm.tv/), and [Hikka](https://hikka.io/) support.
+* Discover new manga with the catalogue of [MangaBaka](https://mangabaka.org), which brings together AniList, Kitsu, MangaUpdates, MyAnimeList and others. Its data is shared under [CC BY-NC-SA 4.0](https://mangabaka.org/about/data-license).
 * Categories to organize your library.
 * Light and dark themes.
 * Schedule updating your library for new chapters.

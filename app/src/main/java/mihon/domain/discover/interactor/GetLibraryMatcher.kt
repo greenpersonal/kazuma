@@ -22,9 +22,10 @@ class GetLibraryMatcher(
         LibraryMatcher(
             entries = titles,
             trackerIds = titles.flatMap { tracks[it.mangaId].orEmpty() }
-                .mapNotNullTo(HashSet()) { track ->
-                    trackerManager.catalogueTracker(track.trackerId)?.let { it to track.remoteId }
-                },
+                .mapNotNull { track ->
+                    trackerManager.catalogueTracker(track.trackerId)?.let { (it to track.remoteId) to track.mangaId }
+                }
+                .toMap(),
         )
     }
 }

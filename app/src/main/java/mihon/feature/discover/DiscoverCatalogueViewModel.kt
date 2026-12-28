@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import logcat.LogPriority
 import mihon.domain.discover.interactor.FindCreators
 import mihon.domain.discover.interactor.GetCatalogueTags
@@ -44,6 +45,7 @@ import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.ReadingStatus
 import mihon.domain.discover.model.SavedSearch
 import mihon.domain.discover.model.SeriesContentRating
+import mihon.domain.discover.repository.OfflineCatalogueRepository
 import mihon.domain.discover.repository.TrackerListRepository
 import mihon.domain.discover.service.DiscoverPreferences
 import tachiyomi.core.common.preference.getAndSet
@@ -65,12 +67,14 @@ class DiscoverCatalogueViewModel(
     refreshTrackerLists: RefreshTrackerLists,
     trackerListRepository: TrackerListRepository,
     getDiscoverFeedback: GetDiscoverFeedback,
+    private val offlineCatalogueRepository: OfflineCatalogueRepository,
     private val discoverPreferences: DiscoverPreferences,
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(
         State(
-            query = CatalogueQuery(sort = discoverPreferences.catalogueSort.get()),
+            query = CatalogueQuery(sort = discoverPreferences.catalogueSort.get()).supported(),
+            offlineDate = offlineCatalogueRepository.info.value?.date,
             allowedRatings = discoverPreferences.contentRatings.get(),
             savedSearches = discoverPreferences.savedSearches.get(),
         ),
@@ -87,11 +91,19 @@ class DiscoverCatalogueViewModel(
                     it.query.copy(hideLibrary = false, hideStatuses = emptySet(), hideMarked = false),
                     it.allowedRatings,
                     it.randomSeed,
+                    it.offlineDate,
                 )
             }
             .distinctUntilChanged()
             // The catalogue only allows a few searches a minute, so it waits until they're done choosing or typing
-            .debounce { if (it.query.isFiltered || it.query.text.isNotEmpty()) 600.milliseconds else 0.milliseconds }
+            .debounce {
+                when {
+                    !it.query.isFiltered && it.query.text.isEmpty() -> 0.milliseconds
+                    // Every other title has a word that starts with any one letter, which takes a while to go through
+                    it.offlineDate != null -> if (it.query.text.length == 1) 500.milliseconds else 150.milliseconds
+                    else -> 600.milliseconds
+                }
+            }
             .distinctUntilChanged()
             .flatMapLatest { request ->
                 mutableState.update { it.copy(total = null) }
@@ -124,6 +136,18 @@ class DiscoverCatalogueViewModel(
         }
             .cachedIn(viewModelScope)
 
+        offlineCatalogueRepository.info
+            .map { it?.date }
+            .distinctUntilChanged()
+            .onEach { date ->
+                mutableState.update {
+                    // They don't have the same tags
+                    val tags = if (it.offlineDate == date) it.tags else Tags.Loading
+                    it.copy(offlineDate = date, query = it.query.supported(), tags = tags)
+                }
+                if (state.value.sheet == Sheet.Tags) loadTags()
+            }
+            .launchIn(viewModelScope)
         discoverPreferences.contentRatings.changes()
             .onEach { ratings -> mutableState.update { it.copy(allowedRatings = ratings) } }
             .launchIn(viewModelScope)
@@ -193,6 +217,10 @@ class DiscoverCatalogueViewModel(
         }
     }
 
+    private fun CatalogueQuery.supported(): CatalogueQuery {
+        return if (offlineCatalogueRepository.info.value != null) this else forOnline()
+    }
+
     /** Gives others in a random order. */
     fun shuffle() = mutableState.update { it.copy(randomSeed = Random.nextFloat()) }
 
@@ -202,7 +230,9 @@ class DiscoverCatalogueViewModel(
     }
 
     fun openSearch(search: SavedSearch) {
-        mutableState.update { it.copy(query = search.query, searchText = search.query.text.ifEmpty { null }) }
+        mutableState.update {
+            it.copy(query = search.query.supported(), searchText = search.query.text.ifEmpty { null })
+        }
     }
 
     fun renameSearch(search: SavedSearch, name: String) {
@@ -224,6 +254,7 @@ class DiscoverCatalogueViewModel(
         val query: CatalogueQuery,
         val allowedRatings: Set<SeriesContentRating>,
         val randomSeed: Float,
+        val offlineDate: LocalDate?,
     )
 
     private data class Hiding(
@@ -242,6 +273,8 @@ class DiscoverCatalogueViewModel(
         val query: CatalogueQuery,
         val allowedRatings: Set<SeriesContentRating>,
         val savedSearches: List<SavedSearch>,
+        /** Of the full catalogue on the device. Null when it isn't there. */
+        val offlineDate: LocalDate? = null,
         /** Whose lists are known. */
         val listTrackers: List<MangaTracker> = emptyList(),
         /** Null while the search bar is closed. */
@@ -253,6 +286,9 @@ class DiscoverCatalogueViewModel(
         val suggestedCreators: List<String> = emptyList(),
         val sheet: Sheet? = null,
     ) {
+        val isOffline: Boolean
+            get() = offlineDate != null
+
         /** Those that start with what's searched for come first, and then the most used. */
         val suggestedTags: List<BrowsableTag> by lazy {
             if (query.text.length < MIN_SUGGESTION_LENGTH) return@lazy emptyList()

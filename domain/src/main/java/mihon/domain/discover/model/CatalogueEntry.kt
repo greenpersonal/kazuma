@@ -23,6 +23,8 @@ data class CatalogueEntry(
     fun allTrackerIds(): List<Pair<MangaTracker, Long>> {
         return trackerIds.map { it.toPair() } + (MangaTracker.MangaBaka to id)
     }
+
+    fun toListing() = CatalogueListing(series, rating, trackerIds)
 }
 
 data class CatalogueTag(

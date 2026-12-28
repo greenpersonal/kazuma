@@ -42,9 +42,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import mihon.core.metro.IsDebugBuild
 import mihon.data.cache.ChapterCache
+import mihon.domain.discover.repository.OfflineCatalogueRepository
 import mihon.domain.discover.service.DiscoverPreferences
 import mihon.domain.extension.interactor.GetExtensionStoreCountAsFlow
 import mihon.domain.extension.repository.ExtensionStoreRepository
+import mihon.feature.discover.CatalogueDownloadWorker
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.domain.backup.service.BackupPreferences
 import tachiyomi.domain.category.interactor.GetCategories
@@ -71,6 +73,7 @@ interface AppGraph : ViewModelGraph {
     fun inject(backupCreateWorker: BackupCreateWorker)
     fun inject(delayedTrackingUpdateWorker: DelayedTrackingUpdateWorker)
     fun inject(downloadWorker: DownloadWorker)
+    fun inject(catalogueDownloadWorker: CatalogueDownloadWorker)
     fun inject(notificationReceiver: NotificationReceiver)
     fun inject(notificationReceiver: SecureActivityDelegateImpl)
     fun inject(extensionInstallActivity: ExtensionInstallActivity)
@@ -87,6 +90,7 @@ interface AppGraph : ViewModelGraph {
     val sourcePreferences: SourcePreferences
     val trackPreferences: TrackPreferences
     val discoverPreferences: DiscoverPreferences
+    val offlineCatalogueRepository: OfflineCatalogueRepository
     val backupPreferences: BackupPreferences
     val storagePreferences: StoragePreferences
     val privacyPreferences: PrivacyPreferences

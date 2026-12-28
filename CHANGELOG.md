@@ -51,6 +51,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
   - Sort the picks into rows for your best matches, something you like, hidden gems, a theme to explore, older manga and something different, which bring up other favourites and themes each time
   - Go through the picks one at a time
   - Show sequels, side stories, similar manga and what the source says is related on each manga's page
+  - Add an optional download of the full catalogue (Settings → Sources), to browse without internet and to filter by tracker ratings, number of ratings and popularity rank
   - Mark picks as not for you or already read, which changes later picks
   - Open a whole row as a list, or hold a cover to read about a pick without opening it
   - Show the catalogue's cover, title, author, description and tags for manga opened from Discover, no matter the source

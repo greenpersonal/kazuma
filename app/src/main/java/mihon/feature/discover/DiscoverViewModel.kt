@@ -112,7 +112,7 @@ class DiscoverViewModel(
     /** @return the series, which is null when the catalogue doesn't have it */
     suspend fun getSeries(tracker: MangaTracker, remoteId: Long): Result<CatalogueSeries?> {
         return try {
-            Result.success(getCatalogueSeries.await(tracker, remoteId))
+            Result.success(getCatalogueSeries.await(tracker, remoteId)?.series)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

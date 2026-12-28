@@ -186,8 +186,6 @@ class GetRelatedManga(
             }
     }
 
-    private fun CatalogueEntry.toListing() = CatalogueListing(series, rating, trackerIds)
-
     /** One site or list being down shouldn't take the others with it. */
     private class Attempts {
         private val failed = AtomicBoolean()

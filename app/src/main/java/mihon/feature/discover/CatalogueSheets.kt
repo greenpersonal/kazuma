@@ -77,6 +77,7 @@ internal fun CatalogueSheets(
         null -> Unit
         Sheet.Sort -> SortSheet(
             query = state.query,
+            isOffline = state.isOffline,
             onChange = viewModel::setQuery,
             onShuffle = viewModel::shuffle,
             onDismissRequest = onDismissRequest,
@@ -100,6 +101,7 @@ internal fun CatalogueSheets(
 @Composable
 private fun SortSheet(
     query: CatalogueQuery,
+    isOffline: Boolean,
     onChange: (CatalogueQuery) -> Unit,
     onShuffle: () -> Unit,
     onDismissRequest: () -> Unit,
@@ -118,6 +120,10 @@ private fun SortSheet(
             }
             Sort.By.entries.forEach { by ->
                 item {
+                    if (by.isOfflineOnly && !isOffline) {
+                        NeedsDownloadItem(stringResource(by.titleRes))
+                        return@item
+                    }
                     SortItem(
                         label = stringResource(by.titleRes),
                         sortDescending = current?.isDescending.takeIf { current?.by == by },
@@ -132,16 +138,8 @@ private fun SortSheet(
                         },
                     )
                 }
-                if (by == Sort.By.Rating) {
-                    RATING_TRACKERS.forEach { tracker ->
-                        item {
-                            NeedsDownloadItem(stringResource(MR.strings.discover_sort_tracker_rating, tracker))
-                        }
-                    }
-                }
             }
-            item { NeedsDownloadItem(stringResource(MR.strings.discover_filter_rating_count)) }
-            item { NeedsDownloadInfo() }
+            if (!isOffline) item { NeedsDownloadInfo() }
         }
     }
 }
@@ -420,9 +418,53 @@ private fun FilterSheet(
                     valueString = query.minRating?.toString() ?: stringResource(MR.strings.discover_filter_rating_any),
                     onChange = { rating -> onChange(query.copy(minRating = rating.takeIf { it > 0 })) },
                 )
-                NeedsDownloadItem(stringResource(MR.strings.discover_filter_other_ratings))
-                NeedsDownloadItem(stringResource(MR.strings.discover_filter_rating_count))
-                NeedsDownloadItem(stringResource(MR.strings.discover_filter_rank))
+                if (state.isOffline) {
+                    CatalogueQuery.RATING_TRACKERS.forEach { tracker ->
+                        val minRating = query.minTrackerRatings[tracker]
+                        SliderItem(
+                            value = minRating ?: 0,
+                            valueRange = 0..9,
+                            label = stringResource(MR.strings.discover_filter_tracker_rating, tracker.name),
+                            valueString = minRating?.toString()
+                                ?: stringResource(MR.strings.discover_filter_rating_any),
+                            onChange = { rating ->
+                                val others = query.minTrackerRatings - tracker
+                                onChange(
+                                    query.copy(
+                                        minTrackerRatings = if (rating > 0) others + (tracker to rating) else others,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                } else {
+                    NeedsDownloadItem(stringResource(MR.strings.discover_filter_other_ratings))
+                }
+            }
+            item(key = "readers") {
+                if (state.isOffline) {
+                    HeadingItem(MR.strings.discover_filter_rating_count)
+                    NumberField(
+                        label = stringResource(MR.strings.discover_filter_min),
+                        value = query.minRatingCount,
+                        allowed = 1..MAX_NUMBER,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = SettingsItemsPaddings.Horizontal),
+                    ) { onChange(query.copy(minRatingCount = it)) }
+                    HeadingItem(MR.strings.discover_filter_rank)
+                    NumberRange(
+                        from = query.rankFrom,
+                        to = query.rankTo,
+                        allowed = 1..MAX_NUMBER,
+                        fromLabel = MR.strings.discover_filter_from,
+                        toLabel = MR.strings.discover_filter_to,
+                        onChange = { from, to -> onChange(query.copy(rankFrom = from, rankTo = to)) },
+                    )
+                } else {
+                    NeedsDownloadItem(stringResource(MR.strings.discover_filter_rating_count))
+                    NeedsDownloadItem(stringResource(MR.strings.discover_filter_rank))
+                }
             }
             item(key = "content") {
                 HeadingItem(MR.strings.discover_filter_content)
@@ -466,8 +508,10 @@ private fun FilterSheet(
                 CheckboxItem(stringResource(MR.strings.discover_filter_hide_marked), query.hideMarked) {
                     onChange(query.copy(hideMarked = !query.hideMarked))
                 }
-                HorizontalDivider()
-                NeedsDownloadInfo()
+                if (!state.isOffline) {
+                    HorizontalDivider()
+                    NeedsDownloadInfo()
+                }
             }
         }
     }
@@ -578,7 +622,7 @@ private fun NumberField(
     OutlinedTextField(
         value = text,
         onValueChange = { new ->
-            text = new.filter { it.isDigit() }.take(5)
+            text = new.filter { it.isDigit() }.take(6)
             onChange(parse())
         },
         modifier = modifier,
@@ -697,6 +741,11 @@ private val Sort.By.titleRes: StringResource
     get() = when (this) {
         Sort.By.Popularity -> MR.strings.discover_sort_popularity
         Sort.By.Rating -> MR.strings.discover_sort_rating
+        Sort.By.RatingCount -> MR.strings.discover_filter_rating_count
+        Sort.By.AniListRating -> MR.strings.discover_sort_anilist
+        Sort.By.MyAnimeListRating -> MR.strings.discover_sort_my_anime_list
+        Sort.By.MangaUpdatesRating -> MR.strings.discover_sort_manga_updates
+        Sort.By.KitsuRating -> MR.strings.discover_sort_kitsu
         Sort.By.StartDate -> MR.strings.discover_sort_start
         Sort.By.EndDate -> MR.strings.discover_sort_end
         Sort.By.Chapters -> MR.strings.discover_sort_chapters
@@ -726,4 +775,4 @@ private val HIDEABLE_STATUSES = listOf(
     ReadingStatus.Dropped to MR.strings.discover_filter_hide_dropped,
     ReadingStatus.Planned to MR.strings.discover_filter_hide_planned,
 )
-private val RATING_TRACKERS = listOf("AniList", "MyAnimeList", "MangaUpdates", "Kitsu")
+private const val MAX_NUMBER = 999_999

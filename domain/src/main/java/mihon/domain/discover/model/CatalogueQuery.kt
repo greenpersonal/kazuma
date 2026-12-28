@@ -24,6 +24,13 @@ data class CatalogueQuery(
     val chaptersTo: Int? = null,
     /** Out of 10. */
     val minRating: Int? = null,
+    /** Out of 10, by what readers on each of [RATING_TRACKERS] gave. Needs the offline catalogue. */
+    val minTrackerRatings: Map<MangaTracker, Int> = emptyMap(),
+    /** Needs the offline catalogue. */
+    val minRatingCount: Int? = null,
+    /** Where 1 is the most popular. Needs the offline catalogue. */
+    val rankFrom: Int? = null,
+    val rankTo: Int? = null,
     /** Only narrows what [mihon.domain.discover.service.DiscoverPreferences.contentRatings] allows. */
     val contentRatings: Set<SeriesContentRating> = emptySet(),
     val hideLibrary: Boolean = false,
@@ -49,12 +56,32 @@ data class CatalogueQuery(
         enum class By {
             Popularity,
             Rating,
+            AniListRating,
+            MyAnimeListRating,
+            MangaUpdatesRating,
+            KitsuRating,
+            RatingCount,
             StartDate,
             EndDate,
             Chapters,
             Volumes,
             Title,
             Random,
+            ;
+
+            /** Whether only the offline catalogue can do it. */
+            val isOfflineOnly: Boolean
+                get() = this in OFFLINE_ONLY
+        }
+
+        companion object {
+            private val OFFLINE_ONLY = setOf(
+                By.AniListRating,
+                By.MyAnimeListRating,
+                By.MangaUpdatesRating,
+                By.KitsuRating,
+                By.RatingCount,
+            )
         }
     }
 
@@ -63,6 +90,15 @@ data class CatalogueQuery(
         get() = withoutFilters() != this
 
     fun withoutFilters(): CatalogueQuery = CatalogueQuery(text = text, sort = sort)
+
+    /** What's left of it for the online catalogue, which can't do everything. */
+    fun forOnline(): CatalogueQuery = copy(
+        minTrackerRatings = emptyMap(),
+        minRatingCount = null,
+        rankFrom = null,
+        rankTo = null,
+        sort = sort?.takeIf { !it.by.isOfflineOnly },
+    )
 
     /** Goes from included to excluded to neither. */
     fun toggleTag(tag: Tag): CatalogueQuery = when (tag.id) {
@@ -75,6 +111,15 @@ data class CatalogueQuery(
         includedTags = includedTags.filter { it.id != tag.id },
         excludedTags = excludedTags.filter { it.id != tag.id },
     )
+
+    companion object {
+        val RATING_TRACKERS = listOf(
+            MangaTracker.AniList,
+            MangaTracker.MyAnimeList,
+            MangaTracker.MangaUpdates,
+            MangaTracker.Kitsu,
+        )
+    }
 }
 
 @Serializable

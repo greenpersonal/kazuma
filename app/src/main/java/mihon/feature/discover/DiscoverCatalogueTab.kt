@@ -315,6 +315,23 @@ private fun CatalogueQuery.activeFilters(): List<ActiveFilter> = buildList {
     minRating?.let {
         add(ActiveFilter(stringResource(MR.strings.discover_filter_rating_chip, "$it"), copy(minRating = null)))
     }
+    minTrackerRatings.toSortedMap().forEach { (tracker, rating) ->
+        val label = stringResource(MR.strings.discover_filter_tracker_rating_chip, tracker.name, "$rating")
+        add(ActiveFilter(label, copy(minTrackerRatings = minTrackerRatings - tracker)))
+    }
+    minRatingCount?.let {
+        val label = stringResource(MR.strings.discover_filter_rating_count_chip, formatCount(it))
+        add(ActiveFilter(label, copy(minRatingCount = null)))
+    }
+    val ranks = rankFrom?.let(::formatCount) to rankTo?.let(::formatCount)
+    val rankLabel = when {
+        ranks.first != null && ranks.second != null ->
+            stringResource(MR.strings.discover_filter_rank_range, ranks.first!!, ranks.second!!)
+        ranks.first != null -> stringResource(MR.strings.discover_filter_rank_from, ranks.first!!)
+        ranks.second != null -> stringResource(MR.strings.discover_filter_rank_to, ranks.second!!)
+        else -> null
+    }
+    rankLabel?.let { add(ActiveFilter(it, copy(rankFrom = null, rankTo = null))) }
     if (contentRatings.isNotEmpty()) {
         val names = contentRatings.sorted().map { stringResource(it.titleRes) }
         add(ActiveFilter(names.joinToString(), copy(contentRatings = emptySet())))

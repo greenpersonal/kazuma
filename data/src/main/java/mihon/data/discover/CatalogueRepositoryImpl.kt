@@ -53,6 +53,7 @@ import java.util.concurrent.ConcurrentHashMap
 @ContributesBinding(AppScope::class)
 class CatalogueRepositoryImpl(
     private val catalogueClient: CatalogueClient,
+    private val offlineCatalogue: OfflineCatalogueRepositoryImpl,
     private val discoverPreferences: DiscoverPreferences,
 ) : CatalogueRepository {
 
@@ -94,6 +95,11 @@ class CatalogueRepositoryImpl(
     }
 
     override suspend fun search(query: CatalogueQuery, page: Int, randomSeed: Float): CataloguePage {
+        return offlineCatalogue.search(query, page, randomSeed)
+            ?: searchOnline(query.forOnline(), page, randomSeed)
+    }
+
+    private suspend fun searchOnline(query: CatalogueQuery, page: Int, randomSeed: Float): CataloguePage {
         val sort = query.sort ?: CatalogueQuery.Sort(CatalogueQuery.Sort.By.Popularity).takeIf { query.text.isEmpty() }
         // Only the older search sorts by title
         val isOlder = sort?.by == CatalogueQuery.Sort.By.Title
@@ -155,12 +161,19 @@ class CatalogueRepositoryImpl(
             CatalogueQuery.Sort.By.Volumes -> "volumes_$direction"
             CatalogueQuery.Sort.By.Title -> "name_$direction"
             CatalogueQuery.Sort.By.Random -> "random"
+            CatalogueQuery.Sort.By.AniListRating,
+            CatalogueQuery.Sort.By.MyAnimeListRating,
+            CatalogueQuery.Sort.By.MangaUpdatesRating,
+            CatalogueQuery.Sort.By.KitsuRating,
+            CatalogueQuery.Sort.By.RatingCount,
+            -> throw IllegalArgumentException("${sort.by} only works offline")
         }
         addQueryParameter("sort_by", value)
         if (sort.by == CatalogueQuery.Sort.By.Random) addQueryParameter("random_seed", "$randomSeed")
     }
 
     override suspend fun getTags(): List<BrowsableTag> {
+        offlineCatalogue.getTags()?.let { return it }
         browsableTags?.let { return it }
         return catalogueClient.get<NetworkResponse<List<NetworkBrowsableTag>>>("$MANGABAKA_URL/tags".toHttpUrl()).data
             .filter { it.seriesCount > 0 }
@@ -170,6 +183,7 @@ class CatalogueRepositoryImpl(
     }
 
     override suspend fun getCreators(name: String): List<String> {
+        offlineCatalogue.getCreators(name)?.let { return it }
         val url = CatalogueClient.searchUrl(page = 1, SeriesContentRating.DEFAULT).newBuilder()
             .addQueryParameter("staff", name)
             .addQueryParameter("type_not", "novel")

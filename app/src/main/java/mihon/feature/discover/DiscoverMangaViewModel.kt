@@ -24,10 +24,12 @@ import logcat.LogPriority
 import mihon.domain.discover.interactor.FindSeriesOnSources
 import mihon.domain.discover.interactor.GetCatalogueSeries
 import mihon.domain.discover.interactor.GetDiscoverFeed
+import mihon.domain.discover.interactor.GetLibraryMatcher
 import mihon.domain.discover.interactor.GetLinkedSeries
 import mihon.domain.discover.interactor.SetDiscoverFeedback
 import mihon.domain.discover.interactor.SetLinkedSeries
 import mihon.domain.discover.interactor.SourceMatch
+import mihon.domain.discover.model.CatalogueListing
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.DiscoverFeedback
 import mihon.domain.discover.model.DiscoverPick
@@ -42,6 +44,7 @@ class DiscoverMangaViewModel(
     private val getDiscoverFeed: GetDiscoverFeed,
     private val getCatalogueSeries: GetCatalogueSeries,
     private val getLinkedSeries: GetLinkedSeries,
+    private val getLibraryMatcher: GetLibraryMatcher,
     private val setLinkedSeries: SetLinkedSeries,
     private val setDiscoverFeedback: SetDiscoverFeedback,
     private val findSeriesOnSources: FindSeriesOnSources,
@@ -63,21 +66,31 @@ class DiscoverMangaViewModel(
     init {
         viewModelScope.launch {
             val knownId = remoteId.takeIf { tracker == MangaTracker.MangaBaka }
-            val series = try {
-                knownId?.let { getDiscoverFeed.awaitPick(it) }?.series ?: getCatalogueSeries.await(tracker, remoteId)
+            val listing = try {
+                knownId?.let { getDiscoverFeed.awaitPick(it) }?.series?.let { CatalogueListing(it, null, emptyMap()) }
+                    ?: getCatalogueSeries.await(tracker, remoteId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to get the details of $remoteId on $tracker" }
                 null
             }
+            val series = listing?.series
             val seriesId = series?.id ?: knownId
             val pick = seriesId?.let { getDiscoverFeed.awaitPick(it) }
             val linkedMangaId = seriesId?.let { getLinkedSeries.awaitMangaId(it) }
-            mutableState.update { it.copy(pick = pick, series = series, mangaId = linkedMangaId, isLoading = false) }
+            // The one they have needs no searching for
+            val ownMangaId = if (linkedMangaId == null && listing != null) {
+                getLibraryMatcher.subscribe().first().find(listing)
+            } else {
+                null
+            }
+            mutableState.update {
+                it.copy(pick = pick, series = series, mangaId = linkedMangaId ?: ownMangaId, isLoading = false)
+            }
             if (linkedMangaId != null) {
                 showChoicesWhenUnlinked(linkedMangaId)
-            } else {
+            } else if (ownMangaId == null) {
                 findSource(openCertainMatch = true)
             }
         }

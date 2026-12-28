@@ -48,5 +48,11 @@ dependencies {
     implementation(libs.kotlinx.datetime)
 
     implementation(libs.androidx.sqlite.bundled)
+    implementation(libs.zstd.okio)
     implementation(libs.bundles.sqldelight)
+
+    testImplementation(libs.bundles.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
+    // The one for Android only has it for phones
+    testImplementation(libs.androidx.sqlite.bundledJvm)
 }
