@@ -92,7 +92,9 @@ fun DiscoverQueueScreen() {
                 return@HorizontalPager
             }
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSeen { viewModel.onPickSeen(pick.series.id) },
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
                 item {

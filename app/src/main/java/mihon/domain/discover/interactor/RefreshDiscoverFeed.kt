@@ -55,28 +55,22 @@ class RefreshDiscoverFeed(
         }
             .toMap()
 
-        val previous = discoverRepository.getFeedAsFlow().first()
+        val timesShown = discoverRepository.getFeedAsFlow().first()?.countShown().orEmpty()
         val rows = DiscoverRanker(
             taste = taste.entries,
             suggestions = suggestions,
             candidates = candidates.values,
             libraryTitles = taste.libraryTitles,
-            timesShown = previous?.timesShown.orEmpty(),
+            timesShown = timesShown,
         )
             .rank()
         discoverRepository.setFeed(
             DiscoverFeed(
                 rows = rows,
                 createdAt = Clock.System.now(),
-                timesShown = countShown(previous?.timesShown.orEmpty(), rows.flatMap { it.picks }.map { it.series.id }),
+                timesShown = timesShown,
             ),
         )
-    }
-
-    private fun countShown(previous: Map<Long, Int>, shown: List<Long>): Map<Long, Int> {
-        // One that was left out for a while may come back
-        val faded = previous.mapValues { (_, times) -> times - 1 }.filterValues { it > 0 }
-        return faded + shown.associateWith { ((previous[it] ?: 0) + 2).coerceAtMost(MAX_TIMES_SHOWN) }
     }
 
     private suspend fun getVotes(
@@ -134,6 +128,5 @@ class RefreshDiscoverFeed(
         private const val MAX_SEEDS = 30
         private const val MAX_TAGS = 8
         private const val MAX_VOTED_LOOKUPS = 90
-        private const val MAX_TIMES_SHOWN = 6
     }
 }

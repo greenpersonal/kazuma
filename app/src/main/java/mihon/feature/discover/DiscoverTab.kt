@@ -88,6 +88,7 @@ private fun ForYouContent(
         onClickPick = { navigator.push(DiscoverMangaRoute(it.series.id)) },
         onLongClickPick = { pickInSheet = it },
         onClickRow = { navigator.push(DiscoverRowRoute(it.type.name, it.subject)) },
+        onPickSeen = { viewModel.onPickSeen(it.series.id) },
     )
 
     pickInSheet?.let { pick ->

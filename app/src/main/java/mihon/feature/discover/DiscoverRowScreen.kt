@@ -62,7 +62,9 @@ fun DiscoverRowScreen(type: DiscoverRow.Type, subject: String?) {
                     pick = pick,
                     onClick = { navigator.push(DiscoverMangaRoute(pick.series.id)) },
                     onLongClick = { pickInSheet = pick },
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier
+                        .animateItem()
+                        .onSeen { viewModel.onPickSeen(pick.series.id) },
                 )
             }
         }

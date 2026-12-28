@@ -46,13 +46,14 @@ class DiscoverRepositoryImpl(
     private var isFeedLoaded = false
 
     override fun getFeedAsFlow(): Flow<DiscoverFeed?> = flow {
-        feedLock.withLock {
-            if (!isFeedLoaded) {
-                feed.value = readFeed()
-                isFeedLoaded = true
-            }
-        }
+        feedLock.withLock { loadFeed() }
         emitAll(feed)
+    }
+
+    private suspend fun loadFeed() {
+        if (isFeedLoaded) return
+        feed.value = readFeed()
+        isFeedLoaded = true
     }
 
     private suspend fun readFeed(): DiscoverFeed? = withContext(Dispatchers.IO) {
@@ -66,15 +67,27 @@ class DiscoverRepositoryImpl(
     }
 
     override suspend fun setFeed(feed: DiscoverFeed) {
+        feedLock.withLock { saveFeed(feed) }
+    }
+
+    override suspend fun addSeen(seriesIds: Set<Long>) {
         feedLock.withLock {
-            withContext(Dispatchers.IO) {
-                val newFile = File(feedFile.path + ".new")
-                newFile.writeText(json.encodeToString(feed))
-                check(newFile.renameTo(feedFile)) { "Failed to save the picks" }
-            }
-            this.feed.value = feed
-            isFeedLoaded = true
+            loadFeed()
+            val feed = feed.value ?: return
+            // New picks may have replaced the ones that were on screen
+            val seen = feed.rows.flatMap { it.picks }.map { it.series.id }.filter { it in seriesIds }
+            if (!feed.seen.containsAll(seen)) saveFeed(feed.copy(seen = feed.seen + seen))
         }
+    }
+
+    private suspend fun saveFeed(feed: DiscoverFeed) {
+        withContext(Dispatchers.IO) {
+            val newFile = File(feedFile.path + ".new")
+            newFile.writeText(json.encodeToString(feed))
+            check(newFile.renameTo(feedFile)) { "Failed to save the picks" }
+        }
+        this.feed.value = feed
+        isFeedLoaded = true
     }
 
     override suspend fun getReadingSummaries(): List<ReadingSummary> {

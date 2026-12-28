@@ -10,6 +10,7 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,11 +22,13 @@ import mihon.domain.discover.interactor.GetDiscoverFeed
 import mihon.domain.discover.interactor.GetDiscoverFeedback
 import mihon.domain.discover.interactor.RefreshDiscoverFeed
 import mihon.domain.discover.interactor.SetDiscoverFeedback
+import mihon.domain.discover.interactor.SetPicksSeen
 import mihon.domain.discover.model.DiscoverFeedback
 import mihon.domain.discover.model.DiscoverRow
 import tachiyomi.core.common.util.system.logcat
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 @Inject
 @ViewModelKey
@@ -35,10 +38,13 @@ class DiscoverViewModel(
     private val setDiscoverFeedback: SetDiscoverFeedback,
     getDiscoverFeedback: GetDiscoverFeedback,
     private val refreshDiscoverFeed: RefreshDiscoverFeed,
+    private val setPicksSeen: SetPicksSeen,
 ) : ViewModel() {
 
     private val refresh = MutableStateFlow<Refresh>(Refresh.Idle)
     private var refreshJob: Job? = null
+    private val unsavedSeen = mutableSetOf<Long>()
+    private var saveSeenJob: Job? = null
 
     val state: StateFlow<State> = combine(
         getDiscoverFeed.subscribe(),
@@ -87,6 +93,19 @@ class DiscoverViewModel(
 
     fun undoFeedback(seriesId: Long) {
         viewModelScope.launch { setDiscoverFeedback.await(seriesId, null) }
+    }
+
+    /** Picks the reader has seen a few times make room for others. */
+    fun onPickSeen(seriesId: Long) {
+        unsavedSeen += seriesId
+        if (saveSeenJob?.isActive == true) return
+        saveSeenJob = viewModelScope.launch {
+            // Several come on screen together
+            delay(1.seconds)
+            val seen = unsavedSeen.toSet()
+            unsavedSeen.clear()
+            setPicksSeen.await(seen)
+        }
     }
 
     @Immutable

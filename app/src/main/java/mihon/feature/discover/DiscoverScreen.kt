@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
@@ -48,6 +49,7 @@ fun DiscoverScreen(
     onClickPick: (DiscoverPick) -> Unit,
     onLongClickPick: (DiscoverPick) -> Unit,
     onClickRow: (DiscoverRow) -> Unit,
+    onPickSeen: (DiscoverPick) -> Unit,
 ) {
     val refresh = state.refresh
     val rows = state.rows.orEmpty()
@@ -61,7 +63,7 @@ fun DiscoverScreen(
                 onRefresh = onRefresh,
                 indicatorPadding = contentPadding,
             ) {
-                DiscoverRows(rows, contentPadding, onClickPick, onLongClickPick, onClickRow)
+                DiscoverRows(rows, contentPadding, onClickPick, onLongClickPick, onClickRow, onPickSeen)
             }
             refresh is DiscoverViewModel.Refresh.Running -> MakingPicks(
                 progress = refresh.progress,
@@ -122,6 +124,7 @@ private fun DiscoverRows(
     onClickPick: (DiscoverPick) -> Unit,
     onLongClickPick: (DiscoverPick) -> Unit,
     onClickRow: (DiscoverRow) -> Unit,
+    onPickSeen: (DiscoverPick) -> Unit,
 ) {
     LazyColumn(contentPadding = contentPadding) {
         items(
@@ -151,7 +154,8 @@ private fun DiscoverRows(
                         Box(
                             modifier = Modifier
                                 .animateItem()
-                                .width(96.dp),
+                                .width(96.dp)
+                                .onSeen { onPickSeen(pick) },
                         ) {
                             MangaComfortableGridItem(
                                 title = pick.series.title,
@@ -176,6 +180,14 @@ private fun DiscoverRows(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/** Calls [onSeen] once it was on screen long enough to be noticed, which scrolling past isn't. */
+internal fun Modifier.onSeen(onSeen: () -> Unit): Modifier {
+    // The bottom bar covers some of what this takes for visible
+    return onVisibilityChanged(minDurationMs = 1000, minFractionVisible = 0.9f) { isVisible ->
+        if (isVisible) onSeen()
     }
 }
 

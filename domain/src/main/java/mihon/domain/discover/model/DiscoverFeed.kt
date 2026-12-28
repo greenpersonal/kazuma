@@ -7,9 +7,20 @@ import kotlin.time.Instant
 data class DiscoverFeed(
     val rows: List<DiscoverRow>,
     val createdAt: Instant,
-    /** How many feeds in a row each series was in, so that those left unopened make room for others. */
+    /** Goes up for each series the reader saw in the feeds before this one, so that others get their turn. */
     val timesShown: Map<Long, Int>,
-)
+    /** The series in this feed that the reader has seen, as most rows go on past the edge of the screen. */
+    val seen: Set<Long> = emptySet(),
+) {
+    /** The [timesShown] for the feed after this one. */
+    fun countShown(): Map<Long, Int> {
+        // One that wasn't seen for a while may come back
+        val faded = timesShown.mapValues { (_, times) -> times - 1 }.filterValues { it > 0 }
+        return faded + seen.associateWith { ((timesShown[it] ?: 0) + 2).coerceAtMost(MAX_TIMES_SHOWN) }
+    }
+}
+
+private const val MAX_TIMES_SHOWN = 6
 
 @Serializable
 data class DiscoverRow(

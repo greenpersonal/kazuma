@@ -12,6 +12,8 @@ interface DiscoverRepository {
 
     suspend fun setFeed(feed: DiscoverFeed)
 
+    suspend fun addSeen(seriesIds: Set<Long>)
+
     suspend fun getReadingSummaries(): List<ReadingSummary>
 
     fun getFeedbackAsFlow(): Flow<Map<Long, DiscoverFeedback>>
