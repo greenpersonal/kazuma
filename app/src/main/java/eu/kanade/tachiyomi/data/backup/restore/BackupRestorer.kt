@@ -7,6 +7,7 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import eu.kanade.tachiyomi.data.backup.BackupDecoder
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
+import eu.kanade.tachiyomi.data.backup.TrackedManga
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
@@ -23,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.chunked
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -105,7 +107,10 @@ class BackupRestorer(
     }
 
     private suspend fun restoreFromFile(uri: Uri, options: RestoreOptions) {
-        val (entryCount, backup) = backupDecoder.decodeMetadata(uri)
+        val kitsuScoreScale = KitsuScoreScale()
+        val (entryCount, backup) = backupDecoder.decodeMetadata(uri, TrackedManga.serializer()) {
+            kitsuScoreScale.add(it.tracking)
+        }
 
         // Store source mapping for error messages
         val backupMaps = backup.backupSources
@@ -149,6 +154,7 @@ class BackupRestorer(
                     uri,
                     if (options.categories) backup.backupCategories else emptyList(),
                     restoreCategoriesJob,
+                    kitsuScoreScale,
                 )
             }
             if (options.extensionStores) {
@@ -187,10 +193,12 @@ class BackupRestorer(
         uri: Uri,
         backupCategories: List<BackupCategory>,
         categoriesRestoreJob: Job?,
+        kitsuScoreScale: KitsuScoreScale,
     ) = launch {
         categoriesRestoreJob?.join()
 
         backupDecoder.decodeEntries(uri)
+            .onEach { it.tracking = kitsuScoreScale.convert(it.tracking) }
             .chunked(100)
             .collect { chunk ->
                 val restoredAsBatch = try {

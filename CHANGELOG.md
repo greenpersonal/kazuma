@@ -119,6 +119,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Fix the app lock waiting longer than set when the device's clock is set back ([@AntsyLich](https://github.com/AntsyLich))
 - Fix some EPUB files in the local source showing the date of the file instead of the date inside it ([@AntsyLich](https://github.com/AntsyLich))
 - Fix start and finish dates of trackers other than Kitsu and Hikka moving to another day when the time zone changes, or when restoring a backup in another one ([@AntsyLich](https://github.com/AntsyLich))
+- Fix Kitsu scores being halved after restoring a backup from an older version or from Komikku
 - Fix a start or finish date removed on MyAnimeList staying in the app and being added back ([@AntsyLich](https://github.com/AntsyLich))
 - Fix trackers other than Kitsu not getting a finish date when their status is changed to Completed ([@shrikantbadwaik](https://github.com/shrikantbadwaik), [@AntsyLich](https://github.com/AntsyLich)) ([#2727](https://github.com/mihonapp/mihon/pull/2727))
 - Fix trackers not getting a start date when you start with a chapter other than chapter 1, and chapter 1 replacing a start date you picked ([@unseensnick](https://github.com/unseensnick), [@AntsyLich](https://github.com/AntsyLich))

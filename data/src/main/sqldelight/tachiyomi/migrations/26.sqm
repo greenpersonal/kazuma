@@ -1,0 +1,12 @@
+-- Kitsu (tracker_id 3) scores go from 2 to 20 in whole numbers, but backups from before that restored them as 1, 1.5, ..., 10
+-- A half shows that they are the old ones, and a score above 10 that some aren't
+UPDATE manga_track
+SET score = score * 2
+WHERE tracker_id = 3
+AND (
+    score != CAST(score AS INTEGER)
+    OR (
+        EXISTS (SELECT 1 FROM manga_track WHERE tracker_id = 3 AND score != CAST(score AS INTEGER))
+        AND NOT EXISTS (SELECT 1 FROM manga_track WHERE tracker_id = 3 AND score > 10)
+    )
+);

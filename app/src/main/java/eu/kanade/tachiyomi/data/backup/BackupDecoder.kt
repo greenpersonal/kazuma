@@ -23,24 +23,8 @@ class BackupDecoder(
     private val parser: ProtoBuf,
 ) {
     /**
-     * Decode everything but the entries of a potentially-gzipped backup, counting the entries without decoding them.
-     */
-    fun decodeMetadata(uri: Uri): Metadata {
-        return read(uri) { reader ->
-            orInvalid {
-                var entryCount = 0
-                while (reader.nextEntry()) {
-                    reader.skipEntry()
-                    entryCount++
-                }
-                Metadata(entryCount, reader.readMetadata())
-            }
-        }
-    }
-
-    /**
-     * Like [decodeMetadata], but hands each entry to [onEntry] decoded as [entry], which can declare only the fields
-     * it needs so the rest are skipped.
+     * Decode everything but the entries of a potentially-gzipped backup. Each entry is handed to [onEntry] decoded as
+     * [entry], which can declare only the fields it needs so the rest are skipped.
      */
     fun <T> decodeMetadata(uri: Uri, entry: DeserializationStrategy<T>, onEntry: (T) -> Unit): Metadata {
         return read(uri) { reader ->

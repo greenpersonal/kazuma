@@ -57,10 +57,10 @@ class BackupFileValidator(
         val missingSources: List<String>,
         val missingTrackers: List<String>,
     )
-
-    // Only the field validation reads, so decoding skips the rest of each entry
-    @Serializable
-    private class TrackedManga(
-        @ProtoNumber(18) val tracking: List<BackupTracking> = emptyList(),
-    )
 }
+
+/** An entry with only its trackers, so decoding skips the rest. */
+@Serializable
+internal class TrackedManga(
+    @ProtoNumber(18) val tracking: List<BackupTracking> = emptyList(),
+)
