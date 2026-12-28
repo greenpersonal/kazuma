@@ -28,7 +28,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.i18n.MR
 
 @Composable
-fun HistoryTab() {
+fun HistoryTab(pageSwitch: @Composable () -> Unit) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -38,6 +38,7 @@ fun HistoryTab() {
 
     HistoryScreen(
         state = state,
+        pageSwitch = pageSwitch,
         snackbarHostState = snackbarHostState,
         onSearchQueryChange = viewModel::updateSearchQuery,
         onClickCover = { navigator.push(MangaRoute(it)) },
@@ -115,7 +116,7 @@ fun HistoryTab() {
         }
     }
 
-    ResultEffect<Unit>(resultKey = TopLevelRoute.History.reselectEventKey) {
+    ResultEffect<Unit>(resultKey = TopLevelRoute.Recent.reselectEventKey) {
         openChapter(context, snackbarHostState, viewModel.getNextChapter())
     }
 }

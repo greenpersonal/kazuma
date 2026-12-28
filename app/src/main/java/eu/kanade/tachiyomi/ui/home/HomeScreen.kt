@@ -38,11 +38,9 @@ import eu.kanade.presentation.util.rememberAnimatedVectorPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
-import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.more.MoreTab
-import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.Serializable
@@ -55,6 +53,8 @@ import mihon.core.navigation.NavigatorDisplay
 import mihon.core.navigation.predictiveBackPop
 import mihon.core.navigation.rememberNavigator
 import mihon.core.navigation.rememberPredictiveBackNavEntryDecorator
+import mihon.feature.recent.RecentPage
+import mihon.feature.recent.RecentTab
 import mihon.presentation.core.util.isTabletUi
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
@@ -84,24 +84,12 @@ sealed interface TopLevelRoute : NavKey {
     }
 
     @Serializable
-    data object Updates : TopLevelRoute {
+    data object Recent : TopLevelRoute {
         @Composable
         override fun options(isSelected: Boolean): TabOptions {
             val image = AnimatedImageVector.animatedVectorResource(R.drawable.animated_updates)
             return TabOptions(
-                title = stringResource(MR.strings.label_recent_updates),
-                icon = rememberAnimatedVectorPainter(image, isSelected),
-            )
-        }
-    }
-
-    @Serializable
-    data object History : TopLevelRoute {
-        @Composable
-        override fun options(isSelected: Boolean): TabOptions {
-            val image = AnimatedImageVector.animatedVectorResource(R.drawable.animated_history)
-            return TabOptions(
-                title = stringResource(MR.strings.label_recent_manga),
+                title = stringResource(MR.strings.label_recent),
                 icon = rememberAnimatedVectorPainter(image, isSelected),
             )
         }
@@ -189,12 +177,8 @@ fun HomeScreen() {
                     LibraryTab()
                 }
 
-                entry<TopLevelRoute.Updates> {
-                    UpdatesTab()
-                }
-
-                entry<TopLevelRoute.History> {
-                    HistoryTab()
+                entry<TopLevelRoute.Recent> {
+                    RecentTab()
                 }
 
                 entry<TopLevelRoute.Browse> {
@@ -214,8 +198,14 @@ fun HomeScreen() {
                 if (it.query != null) resultEventBus.sendResult(LibrarySearchEvent(it.query))
                 TopLevelRoute.Library
             }
-            TabEvent.Updates -> TopLevelRoute.Updates
-            TabEvent.History -> TopLevelRoute.History
+            TabEvent.Updates -> {
+                resultEventBus.sendResult(RecentPage.Updates)
+                TopLevelRoute.Recent
+            }
+            TabEvent.History -> {
+                resultEventBus.sendResult(RecentPage.History)
+                TopLevelRoute.Recent
+            }
             is TabEvent.Browse -> {
                 if (it.toExtensions) resultEventBus.sendResult(BrowseShowExtensionsEvent)
                 TopLevelRoute.Browse
@@ -280,7 +270,7 @@ private fun tabBadge(tab: TopLevelRoute): (@Composable () -> Unit)? {
     val count by produceState(initialValue = 0, tab) {
         val graph = context.appGraph
         when (tab) {
-            is TopLevelRoute.Updates -> {
+            is TopLevelRoute.Recent -> {
                 combine(
                     graph.libraryPreferences.newShowUpdatesCount.changes(),
                     graph.libraryPreferences.newUpdatesCount.changes(),
@@ -302,7 +292,7 @@ private fun tabBadge(tab: TopLevelRoute): (@Composable () -> Unit)? {
     return {
         Badge {
             val desc = when (tab) {
-                is TopLevelRoute.Updates -> pluralStringResource(
+                is TopLevelRoute.Recent -> pluralStringResource(
                     MR.plurals.notification_chapters_generic,
                     count = count,
                     count,
@@ -351,8 +341,7 @@ private val spec = materialFadeThroughIn(
 
 private val TABS: List<TopLevelRoute> = listOf(
     TopLevelRoute.Library,
-    TopLevelRoute.Updates,
-    TopLevelRoute.History,
+    TopLevelRoute.Recent,
     TopLevelRoute.Browse,
     TopLevelRoute.More,
 )

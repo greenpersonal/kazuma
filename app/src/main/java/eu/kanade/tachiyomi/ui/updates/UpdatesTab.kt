@@ -26,7 +26,7 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 
 @Composable
-fun UpdatesTab() {
+fun UpdatesTab(pageSwitch: @Composable () -> Unit) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val resultBus = LocalResultEventBus.current
@@ -36,6 +36,7 @@ fun UpdatesTab() {
 
     UpdateScreen(
         state = state,
+        pageSwitch = pageSwitch,
         snackbarHostState = viewModel.snackbarHostState,
         lastUpdated = viewModel.lastUpdated,
         onClickCover = { item -> navigator.push(MangaRoute(item.update.mangaId)) },
@@ -103,7 +104,7 @@ fun UpdatesTab() {
         }
     }
 
-    ResultEffect<Unit>(resultKey = TopLevelRoute.Updates.reselectEventKey) {
+    ResultEffect<Unit>(resultKey = TopLevelRoute.Recent.reselectEventKey) {
         navigator.push(DownloadQueueRoute)
     }
 
