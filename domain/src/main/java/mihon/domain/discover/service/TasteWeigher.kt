@@ -25,7 +25,7 @@ object TasteWeigher {
     ): Double? {
         val weight = when {
             score != null -> score
-            // Said about a pick before reading it, so a score given since then counts instead
+            // It keeps this one from being picked, while a score says more about the taste
             feedback == DiscoverFeedback.NotForMe -> DISLIKED_WEIGHT
             isReread -> REREAD_WEIGHT
             readCount >= MIN_READ_CHAPTERS -> READ_WEIGHT

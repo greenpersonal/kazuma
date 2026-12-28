@@ -30,6 +30,7 @@ class DiscoverRanker(
     candidates: Collection<CatalogueEntry>,
     libraryTitles: List<String> = emptyList(),
     private val timesShown: Map<Long, Int> = emptyMap(),
+    private val rejectedIds: Set<Long> = emptySet(),
 ) {
     private val known = taste.associateBy { it.entry.id }
     private val liked = taste.filter { (it.weight ?: 0.0) > 0 }
@@ -153,6 +154,7 @@ class DiscoverRanker(
     private fun isEligible(entry: CatalogueEntry): Boolean {
         return entry.isRecommendable &&
             entry.id !in known &&
+            entry.id !in rejectedIds &&
             entry.id !in relatedToKnown &&
             entry.relatedIds.none { it in known } &&
             !entry.isFollowUp &&

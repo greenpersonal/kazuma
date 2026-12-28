@@ -92,6 +92,13 @@ class DiscoverRankerTest {
     }
 
     @Test
+    fun `Leaves out what the reader turned down, even when it couldn't be looked up`() {
+        val candidates = listOf(entry(10, sports), entry(11, sports))
+        DiscoverRanker(listOf(likedSports), emptyMap(), candidates, rejectedIds = setOf(10L)).rank()
+            .flatMap { row -> row.picks.map { it.series.id } } shouldBe listOf(11L)
+    }
+
+    @Test
     fun `Picks one series by the same author in a row`() {
         rank(
             listOf(likedSports),

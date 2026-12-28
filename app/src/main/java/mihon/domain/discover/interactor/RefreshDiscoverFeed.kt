@@ -62,6 +62,7 @@ class RefreshDiscoverFeed(
             candidates = candidates.values,
             libraryTitles = taste.libraryTitles,
             timesShown = timesShown,
+            rejectedIds = discoverRepository.getFeedbackAsFlow().first().keys,
         )
             .rank()
         discoverRepository.setFeed(
