@@ -37,6 +37,9 @@ data class DiscoverChartRoute(
     val randomSeed: Float,
 ) : NavKey
 
+@Serializable
+data object DiscoverQueueRoute : NavKey
+
 /** A series by its ID on [tracker]. */
 @Serializable
 data class DiscoverMangaRoute(val remoteId: Long, val tracker: String = "MangaBaka") : NavKey

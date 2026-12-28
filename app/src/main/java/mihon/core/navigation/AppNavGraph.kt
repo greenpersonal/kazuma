@@ -49,6 +49,7 @@ import mihon.domain.discover.model.DiscoverRow
 import mihon.domain.discover.model.SeriesType
 import mihon.feature.discover.DiscoverChartScreen
 import mihon.feature.discover.DiscoverMangaScreen
+import mihon.feature.discover.DiscoverQueueScreen
 import mihon.feature.discover.DiscoverRowScreen
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.feature.migration.list.MigrationListScreen
@@ -83,6 +84,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<DiscoverMangaRoute> { route ->
         DiscoverMangaScreen(MangaTracker.valueOf(route.tracker), route.remoteId)
+    }
+    entry<DiscoverQueueRoute> {
+        DiscoverQueueScreen()
     }
     entry<DiscoverChartRoute> { route ->
         DiscoverChartScreen(

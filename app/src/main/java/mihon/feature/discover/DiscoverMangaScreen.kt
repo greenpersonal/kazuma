@@ -17,13 +17,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,31 +31,20 @@ import eu.kanade.presentation.browse.components.GlobalSearchResultItem
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.SearchToolbar
-import eu.kanade.presentation.manga.components.ExpandableMangaDescription
-import eu.kanade.presentation.manga.components.MangaActionButton
-import eu.kanade.presentation.manga.components.MangaInfoBox
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.util.system.LocaleHelper
-import eu.kanade.tachiyomi.util.system.copyToClipboard
 import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.discover.interactor.SourceMatch
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.DiscoverFeedback
-import mihon.domain.discover.model.withCatalogueDetails
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Block
-import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.Search
-import mihon.presentation.core.util.isTabletUi
-import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
-import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -148,9 +135,7 @@ private fun SeriesPage(
     onGlobalSearch: (String) -> Unit,
     onFeedback: (DiscoverFeedback) -> Unit,
 ) {
-    val context = LocalContext.current
     val layoutDirection = LocalLayoutDirection.current
-    val manga = remember(series) { Manga.create().withCatalogueDetails(series) }
 
     LazyColumn(
         modifier = Modifier.imePadding(),
@@ -160,56 +145,14 @@ private fun SeriesPage(
             bottom = contentPadding.calculateBottomPadding() + MaterialTheme.padding.medium,
         ),
     ) {
-        item(key = "info") {
-            MangaInfoBox(
-                isTabletUi = isTabletUi(),
+        item(key = "details") {
+            SeriesDetails(
+                series = series,
+                pick = state.pick,
                 appBarPadding = contentPadding.calculateTopPadding(),
-                manga = manga,
-                source = remember { StubSource(id = manga.source, language = "", name = CATALOGUE_NAME) },
-                sourceName = CATALOGUE_NAME,
-                isStubSource = false,
-                onCoverClick = {},
-                doSearch = { query, _ -> onGlobalSearch(query) },
-            )
-        }
-        item(key = "actions") {
-            val color = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
-            Row(modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
-                MangaActionButton(
-                    title = stringResource(MR.strings.discover_not_for_me),
-                    icon = MaterialSymbols.Rounded.Block,
-                    color = color,
-                    onClick = { onFeedback(DiscoverFeedback.NotForMe) },
-                )
-                MangaActionButton(
-                    title = stringResource(MR.strings.discover_already_read),
-                    icon = MaterialSymbols.Rounded.DoneAll,
-                    color = color,
-                    onClick = { onFeedback(DiscoverFeedback.AlreadyRead) },
-                )
-            }
-        }
-        state.pick?.let { pick ->
-            item(key = "reason") {
-                Text(
-                    text = pick.reason(),
-                    modifier = Modifier.padding(
-                        horizontal = MaterialTheme.padding.medium,
-                        vertical = MaterialTheme.padding.small,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-        item(key = "description") {
-            ExpandableMangaDescription(
-                defaultExpandState = false,
-                description = manga.description,
-                tagsProvider = { manga.genre },
-                notes = "",
-                onTagSearch = onGlobalSearch,
-                onCopyTagToClipboard = { context.copyToClipboard(it, it) },
-                onEditNotes = {},
+                expandDescription = false,
+                onGlobalSearch = onGlobalSearch,
+                onFeedback = onFeedback,
             )
         }
         item(key = "sources") {
@@ -265,5 +208,3 @@ private fun SourceSection(state: DiscoverMangaViewModel.State) {
         }
     }
 }
-
-private const val CATALOGUE_NAME = "MangaBaka"

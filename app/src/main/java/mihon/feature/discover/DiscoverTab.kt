@@ -18,10 +18,12 @@ import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import mihon.core.navigation.DiscoverMangaRoute
+import mihon.core.navigation.DiscoverQueueRoute
 import mihon.core.navigation.DiscoverRowRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.discover.model.DiscoverPick
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Explore
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -42,12 +44,19 @@ fun DiscoverTab() {
 
 @Composable
 private fun discoverForYouTab(): TabContent {
+    val navigator = LocalNavigator.current
     val viewModel = metroViewModel<DiscoverViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     return TabContent(
         titleRes = MR.strings.discover_for_you,
-        actions = listOf(
+        actions = listOfNotNull(
+            AppBar.Action(
+                title = stringResource(MR.strings.discover_queue),
+                icon = MaterialSymbols.Rounded.Explore,
+                onClick = { navigator.push(DiscoverQueueRoute) },
+            )
+                .takeIf { !state.rows.isNullOrEmpty() },
             AppBar.Action(
                 title = stringResource(MR.strings.action_webview_refresh),
                 icon = MaterialSymbols.Rounded.Refresh,
