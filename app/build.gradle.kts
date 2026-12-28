@@ -35,7 +35,7 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.mihon"
+        applicationId = "io.github.greenpersonal.kazuma"
 
         versionCode = 41
         versionName = "0.21.3"
