@@ -1,0 +1,279 @@
+package mihon.domain.discover.service
+
+import mihon.domain.discover.model.CatalogueEntry
+import mihon.domain.discover.model.DiscoverPick
+import mihon.domain.discover.model.DiscoverRow
+import mihon.domain.discover.model.TasteEntry
+import kotlin.math.ln
+import kotlin.math.ln1p
+import kotlin.math.log10
+import kotlin.math.pow
+import kotlin.math.sqrt
+
+/**
+ * What the catalogue and AniList suggest for a series the reader likes, as series IDs with a score or votes.
+ */
+data class Suggestions(
+    val coRead: List<Pair<Long, Double>>,
+    val voted: List<Pair<Long, Int>>,
+)
+
+/**
+ * Picks series that fit the reader's taste, favouring the lesser known ones among those that fit.
+ *
+ * The weights were tuned by testing the picks on a real library.
+ */
+class DiscoverRanker(
+    private val taste: List<TasteEntry>,
+    private val suggestions: Map<Long, Suggestions>,
+    candidates: Collection<CatalogueEntry>,
+    libraryTitles: List<String> = emptyList(),
+    private val timesShown: Map<Long, Int> = emptyMap(),
+) {
+    private val known = taste.associateBy { it.entry.id }
+    private val liked = taste.filter { (it.weight ?: 0.0) > 0 }
+    private val disliked = taste.filter { (it.weight ?: 0.0) < MIN_SEED_WEIGHT }
+
+    private val entries = (candidates + taste.map { it.entry }).associateBy { it.id }
+    private val tagVectors = entries.mapValues { (_, entry) -> tagVector(entry) }
+
+    private val coReadScores = HashMap<Long, Double>()
+    private val voteScores = HashMap<Long, Double>()
+    private val suggestedBy = HashMap<Long, HashMap<Long, Double>>()
+
+    private val knownTitles = (taste.flatMap { listOf(it.entry.series.title, it.title) } + libraryTitles)
+        .mapTo(HashSet()) { TitleMatcher.normalize(it) }
+    private val relatedToKnown = taste.flatMapTo(HashSet()) { it.entry.relatedIds }
+
+    fun rank(): List<DiscoverRow> {
+        if (liked.isEmpty()) return emptyList()
+        addUpSuggestions()
+
+        val eligible = entries.values.filter(::isEligible)
+        val fits = fits(eligible)
+        val used = HashSet<Long>()
+
+        fun row(size: Int, obscurityWeight: Double, seedLimit: Int, filter: (CatalogueEntry) -> Boolean) = pickRow(
+            ranked = eligible
+                .filter { it.id !in used && filter(it) }
+                .sortedByDescending { score(it, fits.getValue(it.id), obscurityWeight) },
+            size = size,
+            seedLimit = seedLimit,
+        )
+            .also { picks -> picks.mapTo(used) { it.series.id } }
+
+        val rows = listOf(
+            DiscoverRow(
+                DiscoverRow.Type.ForYou,
+                row(14, 0.4, SEED_LIMIT) { it.rank in 200..<1500 },
+            ),
+            DiscoverRow(
+                DiscoverRow.Type.HiddenGems,
+                row(16, 0.8, SEED_LIMIT) { it.rank in 1500..<6000 },
+            ),
+            DiscoverRow(
+                DiscoverRow.Type.Older,
+                row(12, 0.8, SEED_LIMIT) { (it.series.year ?: 2000) < 2000 && it.rank > 300 },
+            ),
+            DiscoverRow(
+                DiscoverRow.Type.DeepCuts,
+                row(8, 1.0, SEED_LIMIT) { it.rank >= 6000 },
+            ),
+        )
+        val seedRows = recentFavourites().map { seed ->
+            DiscoverRow(
+                type = DiscoverRow.Type.BecauseOf,
+                picks = row(10, 0.6, seedLimit = 10) { it.rank >= 200 && closestLiked(it).firstOrNull() == seed },
+                seedTitle = seed.title,
+            )
+        }
+            .filter { it.picks.size >= MIN_SEED_ROW_SIZE }
+
+        return interleave(rows.filter { it.picks.isNotEmpty() }, seedRows)
+    }
+
+    private fun interleave(rows: List<DiscoverRow>, seedRows: List<DiscoverRow>): List<DiscoverRow> {
+        return List(maxOf(rows.size, seedRows.size)) { listOfNotNull(rows.getOrNull(it), seedRows.getOrNull(it)) }
+            .flatten()
+    }
+
+    private fun recentFavourites(): List<TasteEntry> {
+        return liked
+            .filter { it.lastRead != null }
+            .sortedByDescending { it.lastRead }
+            .take(RECENT_COUNT)
+            .sortedByDescending { it.weight }
+            .take(SEED_ROW_COUNT)
+    }
+
+    private fun addUpSuggestions() {
+        suggestions.forEach { (seedId, suggestion) ->
+            val seedWeight = seedStrength(known[seedId]?.weight ?: return@forEach)
+            suggestion.coRead.forEach { (id, score) ->
+                coReadScores.merge(id, seedWeight * score, Double::plus)
+                suggestedBy.getOrPut(id, ::HashMap).merge(seedId, seedWeight * score, Double::plus)
+            }
+            suggestion.voted.forEach { (id, votes) ->
+                val score = seedWeight * ln1p(votes.toDouble())
+                voteScores.merge(id, score, Double::plus)
+                suggestedBy.getOrPut(id, ::HashMap).merge(seedId, score / 12, Double::plus)
+            }
+        }
+    }
+
+    private fun isEligible(entry: CatalogueEntry): Boolean {
+        return entry.isRecommendable &&
+            entry.id !in known &&
+            entry.id !in relatedToKnown &&
+            entry.relatedIds.none { it in known } &&
+            !entry.isFollowUp &&
+            entry.tags.size >= MIN_TAGS &&
+            (entry.rating ?: 0.0) >= MIN_RATING &&
+            TitleMatcher.normalize(entry.series.title) !in knownTitles
+    }
+
+    private fun fits(eligible: List<CatalogueEntry>): Map<Long, Double> {
+        val tagScores = eligible.associate { it.id to tagScore(it.id) }
+        val sorted = tagScores.values.sorted()
+        if (sorted.isEmpty()) return emptyMap()
+        val low = sorted[(sorted.size * 0.3).toInt()]
+        val high = sorted[(sorted.size * 0.995).toInt().coerceAtMost(sorted.lastIndex)]
+        val range = (high - low).takeIf { it > 0 } ?: 1.0
+
+        return tagScores.mapValues { (id, tagScore) ->
+            TAG_SHARE * ((tagScore - low) / range).coerceIn(0.0, 1.0) +
+                CO_READ_SHARE * saturate(coReadScores[id], 0.5) +
+                VOTE_SHARE * saturate(voteScores[id], 4.0)
+        }
+    }
+
+    private fun tagScore(id: Long): Double {
+        val likedScore = liked
+            .map { similarity(id, it.entry.id) * (0.5 + it.weight!!.coerceAtMost(1.5) / 2) }
+            .sortedDescending()
+            .take(5)
+            .sum() / 5
+        val dislikedScore = disliked
+            .map { similarity(id, it.entry.id) * (-it.weight!!).coerceAtMost(1.5) }
+            .sortedDescending()
+            .take(3)
+            .sum() / 3
+        return likedScore - 0.5 * dislikedScore
+    }
+
+    private fun score(entry: CatalogueEntry, fit: Double, obscurityWeight: Double): Double {
+        val shown = timesShown[entry.id] ?: 0
+        return fit * quality(entry) * (1 + obscurityWeight * obscurity(entry)) * SHOWN_FACTOR.pow(shown)
+    }
+
+    /** With few readers the rating says little, so it's pulled towards the average. */
+    private fun quality(entry: CatalogueEntry): Double {
+        val confidence = 1 / (1 + (entry.rank / 9000.0).pow(0.8))
+        val rating = (entry.rating ?: 60.0) * confidence + 68 * (1 - confidence)
+        return ((rating - 55) / 32).coerceIn(0.05, 1.0)
+    }
+
+    private fun obscurity(entry: CatalogueEntry): Double {
+        return (log10(entry.rank / 30.0) / 3).coerceIn(0.0, 1.0)
+    }
+
+    private fun pickRow(ranked: List<CatalogueEntry>, size: Int, seedLimit: Int): List<DiscoverPick> {
+        val picks = mutableListOf<DiscoverPick>()
+        val picksPerSeed = HashMap<Long, Int>()
+        val authors = HashSet<String>()
+        val related = HashSet<Long>()
+        for (entry in ranked) {
+            if (picks.size == size) break
+            val entryAuthors = entry.series.authors.map(TitleMatcher::normalize)
+            if (entry.id in related || entryAuthors.any { it in authors }) continue
+            val seed = closestLiked(entry).firstOrNull { (picksPerSeed[it.entry.id] ?: 0) < seedLimit } ?: continue
+
+            picksPerSeed.merge(seed.entry.id, 1, Int::plus)
+            authors += entryAuthors
+            related += entry.relatedIds + entry.id
+            picks += DiscoverPick(entry.series, seed.title, sharedTags(entry, seed.entry))
+        }
+        return picks
+    }
+
+    private fun closestLiked(entry: CatalogueEntry): List<TasteEntry> {
+        val suggestedFrom = suggestedBy[entry.id].orEmpty()
+        return liked
+            .filter { it.weight!! > 0.05 }
+            .map { seed ->
+                val suggested = suggestedFrom[seed.entry.id] ?: 0.0
+                seed to similarity(entry.id, seed.entry.id) + 0.12 * suggested.coerceAtMost(1.0)
+            }
+            .filter { (_, closeness) -> closeness > 0.12 }
+            .sortedByDescending { (_, closeness) -> closeness }
+            .take(4)
+            .map { (seed, _) -> seed }
+    }
+
+    private fun sharedTags(entry: CatalogueEntry, seed: CatalogueEntry): List<String> {
+        val spoilers = (entry.tags + seed.tags).filter { it.isSpoiler }.mapTo(HashSet()) { it.tag.id }
+        val seedVector = tagVectors.getValue(seed.id)
+        val entryVector = tagVectors.getValue(entry.id)
+        return entry.tags
+            .filter { it.tag.id !in spoilers && it.tag.id in seedVector && it.tag.id in entryVector }
+            .distinctBy { it.tag.id }
+            .sortedByDescending { entryVector.getValue(it.tag.id) * seedVector.getValue(it.tag.id) }
+            .take(3)
+            .map { it.tag.name }
+    }
+
+    private fun similarity(first: Long, second: Long): Double {
+        val firstVector = tagVectors.getValue(first)
+        val secondVector = tagVectors.getValue(second)
+        val (small, large) = if (firstVector.size < secondVector.size) {
+            firstVector to secondVector
+        } else {
+            secondVector to firstVector
+        }
+        return small.entries.sumOf { (tag, weight) -> weight * (large[tag] ?: 0.0) }
+    }
+
+    private val CatalogueEntry.rank: Int
+        get() = popularityRank ?: UNKNOWN_RANK
+
+    companion object {
+        /** Entries the reader disliked less than this still suggest others. */
+        const val MIN_SEED_WEIGHT = -0.3
+
+        private const val TAG_SHARE = 0.45
+        private const val CO_READ_SHARE = 0.35
+        private const val VOTE_SHARE = 0.20
+
+        private const val CATALOGUE_SIZE = 310_000.0
+        private const val UNKNOWN_RANK = 200_000
+        private const val MIN_TAGS = 8
+        private const val MIN_RATING = 68.0
+        private const val SHOWN_FACTOR = 0.7
+
+        private const val SEED_LIMIT = 2
+        private const val SEED_ROW_COUNT = 3
+        private const val RECENT_COUNT = 10
+        private const val MIN_SEED_ROW_SIZE = 4
+
+        // They describe how a series was published rather than what it's about
+        private val ignoredTags = Regex(
+            "Adapted|Award|Based on|Licensed|Furigana|Full Color|Publish|Classic Manga|Webtoon|Art Evolution",
+        )
+
+        fun seedStrength(weight: Double): Double = (0.4 + weight).coerceAtLeast(0.1)
+
+        /** How much each tag says about a series, where rare tags say more. The vector has a length of one. */
+        fun tagVector(entry: CatalogueEntry): Map<Long, Double> {
+            val weights = HashMap<Long, Double>()
+            entry.tags.forEach { (tag, weight) ->
+                if (ignoredTags.containsMatchIn(tag.name)) return@forEach
+                val value = weight * ln(CATALOGUE_SIZE / (1 + tag.seriesCount))
+                if (value > 0) weights.merge(tag.id, value, ::maxOf)
+            }
+            val length = sqrt(weights.values.sumOf { it * it }).takeIf { it > 0 } ?: 1.0
+            return weights.mapValues { (_, value) -> value / length }
+        }
+
+        private fun saturate(value: Double?, half: Double): Double = if (value == null) 0.0 else value / (value + half)
+    }
+}

@@ -1,0 +1,80 @@
+import kotlin.String;
+import kotlin.collections.List;
+import kotlin.time.Instant;
+import mihon.domain.discover.model.DiscoverFeedback;
+import tachiyomi.domain.manga.model.MangaStatus;
+
+CREATE TABLE manga_catalogue(
+    manga_id INTEGER NOT NULL PRIMARY KEY,
+    series_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    alt_titles TEXT AS List<String> NOT NULL,
+    authors TEXT AS List<String> NOT NULL,
+    artists TEXT AS List<String> NOT NULL,
+    description TEXT,
+    genres TEXT AS List<String> NOT NULL,
+    status INTEGER AS MangaStatus NOT NULL,
+    cover TEXT,
+    year INTEGER,
+    linked_at INTEGER AS Instant NOT NULL,
+    FOREIGN KEY(manga_id) REFERENCES manga (id)
+    ON DELETE CASCADE
+);
+
+CREATE INDEX manga_catalogue_series_id_index ON manga_catalogue(series_id);
+
+CREATE TABLE discover_feedback(
+    series_id INTEGER NOT NULL PRIMARY KEY,
+    feedback TEXT AS DiscoverFeedback NOT NULL
+);
+
+getLinkedSeries:
+SELECT series_id, title, alt_titles, authors, artists, description, genres, status, cover, year
+FROM manga_catalogue
+WHERE manga_id = :mangaId;
+
+getLinkedMangaId:
+SELECT manga_id
+FROM manga_catalogue
+WHERE series_id = :seriesId
+ORDER BY linked_at DESC
+LIMIT 1;
+
+linkSeries:
+INSERT OR REPLACE INTO manga_catalogue(
+    manga_id, series_id, title, alt_titles, authors, artists, description, genres, status, cover, year, linked_at
+)
+VALUES (
+    :mangaId, :seriesId, :title, :altTitles, :authors, :artists, :description, :genres, :status, :cover, :year,
+    :linkedAt
+);
+
+unlinkSeries:
+DELETE FROM manga_catalogue
+WHERE manga_id = :mangaId;
+
+getFeedback:
+SELECT series_id, feedback
+FROM discover_feedback;
+
+setFeedback:
+INSERT OR REPLACE INTO discover_feedback(series_id, feedback)
+VALUES (:seriesId, :feedback);
+
+removeFeedback:
+DELETE FROM discover_feedback
+WHERE series_id = :seriesId;
+
+getReadingSummaries:
+SELECT
+    M.id,
+    M.remote_title,
+    M.remote_author,
+    (SELECT count(*) FROM chapter C WHERE C.manga_id = M.id AND C.user_read = 1) AS readCount,
+    (SELECT max(H.read_at) FROM history H WHERE H.manga_id = M.id) AS lastRead,
+    MC.series_id
+FROM manga M
+LEFT JOIN manga_catalogue MC
+ON MC.manga_id = M.id
+WHERE M.user_favorite_at IS NOT NULL
+OR EXISTS (SELECT 1 FROM history H WHERE H.manga_id = M.id);

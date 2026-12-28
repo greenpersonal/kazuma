@@ -7,6 +7,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import app.cash.sqldelight.EnumColumnAdapter
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteConcurrencyModel.MultipleReadersSingleWriter
@@ -99,6 +100,17 @@ object DatabaseBindings {
             manga_trackAdapter = Manga_track.Adapter(
                 start_dateAdapter = TrackDateColumnAdapter,
                 finish_dateAdapter = TrackDateColumnAdapter,
+            ),
+            manga_catalogueAdapter = Manga_catalogue.Adapter(
+                alt_titlesAdapter = StringListColumnAdapter,
+                authorsAdapter = StringListColumnAdapter,
+                artistsAdapter = StringListColumnAdapter,
+                genresAdapter = StringListColumnAdapter,
+                statusAdapter = MangaStatusColumnAdapter,
+                linked_atAdapter = InstantColumnAdapter,
+            ),
+            discover_feedbackAdapter = Discover_feedback.Adapter(
+                feedbackAdapter = EnumColumnAdapter(),
             ),
         )
     }

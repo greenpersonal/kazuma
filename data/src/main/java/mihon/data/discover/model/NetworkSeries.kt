@@ -1,0 +1,193 @@
+package mihon.data.discover.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import mihon.domain.discover.model.CatalogueEntry
+import mihon.domain.discover.model.CatalogueSeries
+import mihon.domain.discover.model.CatalogueTag
+import mihon.domain.discover.model.WeightedTag
+import tachiyomi.domain.manga.model.MangaStatus
+
+@Serializable
+data class NetworkResponse<T>(
+    val data: T,
+)
+
+@Serializable
+data class NetworkTrackerLookup(
+    val series: List<NetworkSeries>? = null,
+)
+
+@Serializable
+data class NetworkRelatedSeries(
+    val score: Double,
+    val series: NetworkSeries,
+)
+
+@Serializable
+data class NetworkSeries(
+    val id: Long,
+    val state: String,
+    val title: String,
+    @SerialName("native_title")
+    val nativeTitle: String? = null,
+    @SerialName("romanized_title")
+    val romanizedTitle: String? = null,
+    val titles: List<Title>? = null,
+    val cover: Cover? = null,
+    val authors: List<String>? = null,
+    val artists: List<String>? = null,
+    val description: String? = null,
+    val year: Int? = null,
+    val status: String? = null,
+    @SerialName("content_rating")
+    val contentRating: String? = null,
+    val type: String? = null,
+    val rating: Double? = null,
+    val popularity: Popularity? = null,
+    val genres: List<String>? = null,
+    @SerialName("tags_v2")
+    val tags: List<Tag>? = null,
+    val relationships: Map<String, List<Long>>? = null,
+    @SerialName("relationships_v2")
+    val detailedRelationships: List<Relationship>? = null,
+    val source: Map<String, SourceEntry>? = null,
+) {
+
+    val isReadable: Boolean
+        get() = state == "active" && type != "novel"
+
+    fun toCatalogueEntry(shareTag: (CatalogueTag) -> CatalogueTag): CatalogueEntry {
+        val relatedIds = detailedRelationships.orEmpty().map { it.seriesId } + relationships.orEmpty().values.flatten()
+        return CatalogueEntry(
+            series = toCatalogueSeries(),
+            tags = tags.orEmpty().map {
+                WeightedTag(
+                    tag = shareTag(CatalogueTag(it.id, it.name, it.seriesCount)),
+                    weight = TAG_WEIGHTS[it.weight] ?: 0.2,
+                    isSpoiler = it.isSpoiler,
+                )
+            },
+            rating = rating,
+            popularityRank = popularity?.global?.current,
+            relatedIds = relatedIds.toSet(),
+            isFollowUp = relationships.orEmpty().keys.any { it in FOLLOW_UP_RELATIONS } ||
+                FOLLOW_UP_TITLE.containsMatchIn(title),
+            isRecommendable = isReadable && contentRating in RECOMMENDED_RATINGS && status != "upcoming",
+            aniListId = source?.get("anilist")?.id?.toLongOrNull(),
+        )
+    }
+
+    private fun toCatalogueSeries(): CatalogueSeries {
+        val englishTitle = titles.orEmpty()
+            .filter { it.language == "en" && ("official" in it.traits || it.isPrimary) }
+            .minByOrNull { if (it.isPrimary) 0 else 1 }
+            ?.title
+        val displayTitle = englishTitle ?: title
+        val definingTags = tags.orEmpty()
+            .filter { !it.isSpoiler && it.weight in GENRE_WEIGHTS }
+            .sortedByDescending { TAG_WEIGHTS[it.weight] }
+            .map { it.name }
+        val genreNames = genres.orEmpty().map { genre ->
+            genre.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        }
+
+        return CatalogueSeries(
+            id = id,
+            title = displayTitle,
+            altTitles = (listOfNotNull(title, romanizedTitle, nativeTitle) + titles.orEmpty().map { it.title })
+                .distinct()
+                .minus(displayTitle),
+            authors = authors.orEmpty(),
+            artists = artists.orEmpty(),
+            description = description?.trim()?.ifEmpty { null },
+            genres = (genreNames + definingTags).distinctBy { it.lowercase() }.take(MAX_GENRES),
+            status = STATUSES[status] ?: MangaStatus.Unknown,
+            coverUrl = cover?.x350?.x1 ?: cover?.raw?.url,
+            year = year,
+        )
+    }
+
+    @Serializable
+    data class Title(
+        val language: String,
+        val traits: List<String> = emptyList(),
+        val title: String,
+        @SerialName("is_primary")
+        val isPrimary: Boolean = false,
+    )
+
+    @Serializable
+    data class Cover(
+        val raw: RawCover? = null,
+        val x350: ScaledCover? = null,
+    )
+
+    @Serializable
+    data class RawCover(
+        val url: String? = null,
+    )
+
+    @Serializable
+    data class ScaledCover(
+        val x1: String? = null,
+    )
+
+    @Serializable
+    data class Popularity(
+        val global: Rank? = null,
+    )
+
+    @Serializable
+    data class Rank(
+        val current: Int? = null,
+    )
+
+    @Serializable
+    data class Tag(
+        val id: Long,
+        val name: String,
+        @SerialName("series_count")
+        val seriesCount: Int = 0,
+        val weight: String? = null,
+        @SerialName("is_spoiler")
+        val isSpoiler: Boolean = false,
+    )
+
+    @Serializable
+    data class Relationship(
+        @SerialName("to_series_id")
+        val seriesId: Long,
+    )
+
+    @Serializable
+    data class SourceEntry(
+        // A number on some sites and text on others
+        @Serializable(with = LenientStringSerializer::class)
+        val id: String? = null,
+    )
+
+    companion object {
+        private val TAG_WEIGHTS = mapOf(
+            "core" to 1.0,
+            "defining" to 0.7,
+            "recurrent" to 0.4,
+            "unweighted" to 0.25,
+            "incidental" to 0.15,
+        )
+        private val GENRE_WEIGHTS = setOf("core", "defining")
+        private const val MAX_GENRES = 15
+
+        private val STATUSES = mapOf(
+            "releasing" to MangaStatus.Ongoing,
+            "completed" to MangaStatus.Completed,
+            "hiatus" to MangaStatus.OnHiatus,
+            "cancelled" to MangaStatus.Cancelled,
+            "upcoming" to MangaStatus.Upcoming,
+        )
+
+        private val RECOMMENDED_RATINGS = setOf("safe", "suggestive")
+        private val FOLLOW_UP_RELATIONS = setOf("prequel", "parent", "main_story", "adaptation_of")
+        private val FOLLOW_UP_TITLE = Regex("""\b(act|part|season|episode)\s*(\d|i+\b)""", RegexOption.IGNORE_CASE)
+    }
+}
