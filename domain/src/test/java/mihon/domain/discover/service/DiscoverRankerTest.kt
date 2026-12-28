@@ -135,6 +135,22 @@ class DiscoverRankerTest {
         picked.distinct() shouldBe picked
     }
 
+    @Test
+    fun `Leaves the picks of a row that's too short for the others`() {
+        val sportsHorror = sports.take(5) + horror.take(5)
+        val rows = rank(
+            listOf(
+                likedSports.copy(weight = 0.5, lastRead = Instant.fromEpochSeconds(1)),
+                taste(entry(2, sportsHorror), weight = 1.5),
+            ),
+            // Too few for a row of their own, and the first row takes ones closer to the favourite
+            *(10L..<13L).map { entry(it, sports) }.toTypedArray(),
+            *(20L..<25L).map { entry(it, sportsHorror) }.toTypedArray(),
+        )
+        rows.map { it.type } shouldBe listOf(DiscoverRow.Type.ForYou, DiscoverRow.Type.TopIn)
+        rows.ids(DiscoverRow.Type.TopIn).size shouldBe 4
+    }
+
     private fun rank(
         taste: List<TasteEntry>,
         vararg candidates: CatalogueEntry,

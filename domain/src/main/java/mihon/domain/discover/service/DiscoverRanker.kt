@@ -54,14 +54,25 @@ class DiscoverRanker(
         val fits = fits(eligible)
         val used = HashSet<Long>()
 
-        fun row(size: Int, obscurityWeight: Double, seedLimit: Int, filter: (CatalogueEntry) -> Boolean) = pickRow(
-            ranked = eligible
-                .filter { it.id !in used && filter(it) }
-                .sortedByDescending { score(it, fits.getValue(it.id), obscurityWeight) },
-            size = size,
-            seedLimit = seedLimit,
-        )
-            .also { picks -> picks.mapTo(used) { it.series.id } }
+        /** Empty when there are fewer than [minSize], which leaves them for the rows after it. */
+        fun row(
+            size: Int,
+            obscurityWeight: Double,
+            seedLimit: Int,
+            minSize: Int = 1,
+            filter: (CatalogueEntry) -> Boolean,
+        ): List<DiscoverPick> {
+            val picks = pickRow(
+                ranked = eligible
+                    .filter { it.id !in used && filter(it) }
+                    .sortedByDescending { score(it, fits.getValue(it.id), obscurityWeight) },
+                size = size,
+                seedLimit = seedLimit,
+            )
+            if (picks.size < minSize) return emptyList()
+            picks.mapTo(used) { it.series.id }
+            return picks
+        }
 
         val rows = listOf(
             DiscoverRow(
@@ -84,20 +95,23 @@ class DiscoverRanker(
         val seedRows = recentFavourites().map { seed ->
             DiscoverRow(
                 type = DiscoverRow.Type.BecauseOf,
-                picks = row(10, 0.6, seedLimit = 10) { it.rank >= 200 && closestLiked(it).firstOrNull() == seed },
+                picks = row(10, 0.6, seedLimit = 10, MIN_ROW_SIZE) {
+                    it.rank >= 200 &&
+                        closestLiked(it).firstOrNull() == seed
+                },
                 subject = seed.title,
             )
         }
-            .filter { it.picks.size >= MIN_ROW_SIZE }
+            .filter { it.picks.isNotEmpty() }
         val tagRows = likedTags(taste).asSequence()
             .map { tag ->
                 DiscoverRow(
                     type = DiscoverRow.Type.TopIn,
-                    picks = row(12, 0.4, seedLimit = 4) { it.rank >= 200 && it.isAbout(tag) },
+                    picks = row(12, 0.4, seedLimit = 4, MIN_ROW_SIZE) { it.rank >= 200 && it.isAbout(tag) },
                     subject = tag.name,
                 )
             }
-            .filter { it.picks.size >= MIN_ROW_SIZE }
+            .filter { it.picks.isNotEmpty() }
             .take(TAG_ROW_COUNT)
             .toList()
 
