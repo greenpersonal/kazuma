@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Kazuma theme, matching the app icon
+  ~
+  ~ Key colors:
+  ~ Primary #2E6265
+  ~ Secondary #2E6265
+  ~ Tertiary #DBB869
+  ~ Neutral #333342
+-->
+<resources>
+    <color name="kazuma_primary">#2E6265</color>
+    <color name="kazuma_onPrimary">#FFFFFF</color>
+    <color name="kazuma_primaryContainer">#C0E8EA</color>
+    <color name="kazuma_onPrimaryContainer">#002022</color>
+    <color name="kazuma_secondary">#2E6265</color>
+    <color name="kazuma_onSecondary">#FFFFFF</color>
+    <color name="kazuma_secondaryContainer">#C0E8EA</color>
+    <color name="kazuma_onSecondaryContainer">#002022</color>
+    <color name="kazuma_tertiary">#765A0B</color>
+    <color name="kazuma_onTertiary">#FFFFFF</color>
+    <color name="kazuma_tertiaryContainer">#FFDF9A</color>
+    <color name="kazuma_onTertiaryContainer">#251A00</color>
+    <color name="kazuma_error">#BA1A1A</color>
+    <color name="kazuma_onError">#FFFFFF</color>
+    <color name="kazuma_errorContainer">#FFDAD6</color>
+    <color name="kazuma_onErrorContainer">#410002</color>
+    <color name="kazuma_background">#F9F9FA</color>
+    <color name="kazuma_onBackground">#1B1B21</color>
+    <color name="kazuma_surface">#F9F9FA</color>
+    <color name="kazuma_onSurface">#1B1B21</color>
+    <color name="kazuma_surfaceVariant">#E6EAEB</color>
+    <color name="kazuma_onSurfaceVariant">#42484A</color>
+    <color name="kazuma_outline">#72787A</color>
+    <color name="kazuma_outlineVariant">#C2C8CA</color>
+    <color name="kazuma_scrim">#000000</color>
+    <color name="kazuma_inverseSurface">#333342</color>
+    <color name="kazuma_inverseOnSurface">#F2F0F5</color>
+    <color name="kazuma_inversePrimary">#95D0D4</color>
+    <color name="kazuma_surfaceDim">#D9DBDC</color>
+    <color name="kazuma_surfaceBright">#F9F9FA</color>
+    <color name="kazuma_surfaceContainerLowest">#FFFFFF</color>
+    <color name="kazuma_surfaceContainerLow">#F3F4F5</color>
+    <color name="kazuma_surfaceContainer">#EDEFF0</color>
+    <color name="kazuma_surfaceContainerHigh">#E7E9EA</color>
+    <color name="kazuma_surfaceContainerHighest">#E1E4E5</color>
+</resources>

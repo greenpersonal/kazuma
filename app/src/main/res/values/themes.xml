@@ -85,6 +85,46 @@
     <!-- Monet theme only support S+ -->
     <style name="Theme.Tachiyomi.Monet" />
 
+    <!--== Kazuma Theme ==-->
+    <style name="Theme.Tachiyomi.Kazuma">
+        <!-- Theme Colors -->
+        <item name="colorPrimary">@color/kazuma_primary</item>
+        <item name="colorOnPrimary">@color/kazuma_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/kazuma_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/kazuma_onPrimaryContainer</item>
+        <item name="colorPrimaryInverse">@color/kazuma_inversePrimary</item>
+        <item name="colorSecondary">@color/kazuma_secondary</item>
+        <item name="colorOnSecondary">@color/kazuma_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/kazuma_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/kazuma_onSecondaryContainer</item>
+        <item name="colorTertiary">@color/kazuma_tertiary</item>
+        <item name="colorOnTertiary">@color/kazuma_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/kazuma_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/kazuma_onTertiaryContainer</item>
+        <item name="android:colorBackground">@color/kazuma_background</item>
+        <item name="colorOnBackground">@color/kazuma_onBackground</item>
+        <item name="colorSurface">@color/kazuma_surface</item>
+        <item name="colorOnSurface">@color/kazuma_onSurface</item>
+        <item name="colorSurfaceVariant">@color/kazuma_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/kazuma_onSurfaceVariant</item>
+        <item name="colorSurfaceInverse">@color/kazuma_inverseSurface</item>
+        <item name="colorOnSurfaceInverse">@color/kazuma_inverseOnSurface</item>
+        <item name="colorError">@color/kazuma_error</item>
+        <item name="colorOnError">@color/kazuma_onError</item>
+        <item name="colorErrorContainer">@color/kazuma_errorContainer</item>
+        <item name="colorOnErrorContainer">@color/kazuma_onErrorContainer</item>
+        <item name="colorOutline">@color/kazuma_outline</item>
+        <item name="colorOutlineVariant">@color/kazuma_outlineVariant</item>
+        <item name="scrimBackground">@color/kazuma_scrim</item>
+        <item name="colorSurfaceBright">@color/kazuma_surfaceBright</item>
+        <item name="colorSurfaceDim">@color/kazuma_surfaceDim</item>
+        <item name="colorSurfaceContainer">@color/kazuma_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/kazuma_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/kazuma_surfaceContainerHighest</item>
+        <item name="colorSurfaceContainerLow">@color/kazuma_surfaceContainerLow</item>
+        <item name="colorSurfaceContainerLowest">@color/kazuma_surfaceContainerLowest</item>
+    </style>
+
     <!--== Catppuccin Theme ==-->
     <style name="Theme.Tachiyomi.Catppuccin">
         <!-- Theme Colors -->
