@@ -4,11 +4,11 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.flow.first
 import mihon.domain.discover.model.CatalogueEntry
-import mihon.domain.discover.model.DiscoverFeedback
 import mihon.domain.discover.model.ReadingSummary
 import mihon.domain.discover.model.TasteEntry
 import mihon.domain.discover.repository.CatalogueRepository
 import mihon.domain.discover.repository.DiscoverRepository
+import mihon.domain.discover.service.TasteWeigher
 import mihon.domain.discover.service.TitleMatcher
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.interactor.GetTracksPerManga
@@ -42,24 +42,32 @@ class GetTaste(
         val average = scores.average()
         val deviation = sqrt(scores.sumOf { (it - average) * (it - average) } / scores.size)
 
+        val feedback = discoverRepository.getFeedbackAsFlow().first()
         val fromLibrary = readings.map { sameSeries ->
             val score = sameSeries.score()?.let { if (deviation > 0) (it - average) / deviation else 0.0 }
+            val entry = sameSeries.first().entry
             TasteEntry(
-                entry = sameSeries.first().entry,
+                entry = entry,
                 title = sameSeries.first().summary.title,
-                weight = weigh(score, sameSeries),
+                weight = TasteWeigher.weigh(
+                    score = score,
+                    isReread = sameSeries.any { it.isReread },
+                    isDropped = sameSeries.any { it.isDropped },
+                    readCount = sameSeries.maxOf { it.summary.readCount },
+                    feedback = feedback[entry.id],
+                ),
                 lastRead = sameSeries.mapNotNull { it.summary.lastRead }.maxOrNull(),
             )
         }
 
         val knownIds = fromLibrary.mapTo(HashSet()) { it.entry.id }
-        val feedback = discoverRepository.getFeedbackAsFlow().first().filterKeys { it !in knownIds }
-        val fromFeedback = lookups.map(feedback.toList()) { (seriesId, feedback) ->
+        val unreadFeedback = feedback.filterKeys { it !in knownIds }.toList()
+        val fromFeedback = lookups.map(unreadFeedback) { (seriesId, feedback) ->
             catalogueRepository.getById(seriesId)?.let { entry ->
                 TasteEntry(
                     entry = entry,
                     title = entry.series.title,
-                    weight = DISLIKED_WEIGHT.takeIf { feedback == DiscoverFeedback.NotForMe },
+                    weight = TasteWeigher.weigh(feedback = feedback),
                     lastRead = null,
                 )
             }
@@ -67,16 +75,6 @@ class GetTaste(
             .filterNotNull()
 
         return Taste(fromLibrary + fromFeedback, summaries.map { it.title })
-    }
-
-    private fun weigh(score: Double?, readings: List<Reading>): Double? {
-        val weight = when {
-            score != null -> score
-            readings.any { it.isReread } -> REREAD_WEIGHT
-            readings.maxOf { it.summary.readCount } >= MIN_READ_CHAPTERS -> READ_WEIGHT
-            else -> null
-        }
-        return if (readings.any { it.isDropped }) minOf(weight ?: 0.0, DISLIKED_WEIGHT) else weight
     }
 
     private suspend fun findEntry(summary: ReadingSummary, tracks: List<Track>): CatalogueEntry? {
@@ -88,7 +86,7 @@ class GetTaste(
         }
 
         // Searching is slow, as the catalogue only allows a few a minute, and one that was barely read says nothing
-        if (summary.readCount < MIN_READ_CHAPTERS) return null
+        if (summary.readCount < TasteWeigher.MIN_READ_CHAPTERS) return null
         return catalogueRepository.search(summary.title)
             .filter { TitleMatcher.hasTitle(it.series, summary.title) }
             .firstOrNull { TitleMatcher.hasAuthor(it.series, summary.author) != false }
@@ -121,13 +119,6 @@ class GetTaste(
         val isReread = statuses.any { (tracker, status) -> status == tracker.getRereadingStatus() }
 
         val isDropped = statuses.any { (tracker, status) -> tracker.getStatus(status) == MR.strings.dropped }
-    }
-
-    companion object {
-        private const val DISLIKED_WEIGHT = -0.5
-        private const val REREAD_WEIGHT = 0.8
-        private const val READ_WEIGHT = 0.3
-        private const val MIN_READ_CHAPTERS = 5
     }
 }
 
