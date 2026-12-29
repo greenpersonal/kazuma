@@ -11,7 +11,14 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Other` - for technical stuff.
 
 ## [Unreleased]
+
+## [v1.0.0] - 2026-12-29
+The first release of Kazuma, based on Mihon v0.21.3 and the changes made to Mihon after it, up to 2026-12-26.
+
 ### Added
+- Add the Kazuma theme, which is now the default, and Megumin, Aqua and Darkness themes
+- Open series information and tracker reviews from manga pages, including manga already in the library. Write or edit an AniList review when signed in.
+  - Browse MyAnimeList reviews in the app via Tenrai, and switch between review providers.
 - Add experimental high quality reader renderer (Settings → Advanced → Use high quality renderer) with better image scaling, page transition animations, dual page view and display cutout handling ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3388](https://github.com/mihonapp/mihon/pull/3388))
   - Match background and transition page colors to the old reader ([@AntsyLich](https://github.com/AntsyLich)) ([#3765](https://github.com/mihonapp/mihon/pull/3765))
   - Support the Fit width, Fit height and Original size scale types and the zoom start position ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3801](https://github.com/mihonapp/mihon/pull/3801))
@@ -50,6 +57,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
   - Add a Charts page with trending, popular, top rated, new and random manga from MangaBaka, AniList, MyAnimeList and MangaUpdates
   - Sort the picks into rows for your best matches, something you like, hidden gems, a theme to explore, older manga and something different, which bring up other favourites and themes each time
   - Go through the picks one at a time
+  - Search and filter from every page, with the picks narrowed down by type, status and content rating
   - Show sequels, side stories, similar manga and what the source says is related on each manga's page
   - Add an optional download of the full catalogue (Settings → Sources), to browse without internet and to filter by tracker ratings, number of ratings and popularity rank
   - Mark picks as not for you or already read, which changes later picks
@@ -57,6 +65,8 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
   - Show the catalogue's cover, title, author, description and tags for manga opened from Discover, no matter the source
 
 ### Changed
+- Rename the app to Kazuma, with its own icon. It installs next to Mihon and gets its updates from the Kazuma repository
+- Turn off analytics and crash reports
 - Rename the Browse tab to Sources
 - Put Updates and History in one Recent tab with a switch at the top
 - Use a new decoder for images Android can't decode itself, like AVIF, JPEG XL and HEIF, and support JPEG 2000 images ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3786](https://github.com/mihonapp/mihon/pull/3786))
@@ -68,6 +78,17 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
   - Fix delay when opening the tracker sheet ([@AntsyLich](https://github.com/AntsyLich))
 
 ### Improved
+- Keep the Recent toolbar and tabs fixed while swiping between Updates and History.
+- Use grouped cards, tracker logos and clearer review layouts in Series info and reviews.
+- Swipe between the Series info Overview and Reviews tabs with a fixed toolbar color.
+- Cycle through Catalogue and expanded chart view modes with a single tap
+- Match Catalogue filter styling to source filters and make saved searches accessible in the filter sheet
+- Use global search to choose a manga when automatic matching fails or the wrong source was chosen. Hold a result to inspect its chapters before selecting it
+- Keep the Catalogue filter sheet steady while dragging and animate expanding filters
+- Keep relation badges readable at the bottom of Related manga covers
+- Animate opening and returning from shelves on the Related manga page
+- Search for a manga's tags in Discover from the tag menu
+- Round the Related toggle's touch highlight and animate its expansion and collapse on manga pages
 - Download the page being read first in online chapters ([@wwww-wwww](https://github.com/wwww-wwww), [@AntsyLich](https://github.com/AntsyLich))
 - Load ahead only in the chapter being read so it loads sooner, and download an adjacent chapter's pages only near it ([@AntsyLich](https://github.com/AntsyLich))
 - Scroll smoothly with the mouse wheel in long strip, instead of jumping with each notch ([@AntsyLich](https://github.com/AntsyLich))
@@ -80,6 +101,10 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Remove the "Refresh library covers" advanced setting, since a library update with "Automatically refresh metadata" turned on does the same ([@AntsyLich](https://github.com/AntsyLich))
 
 ### Fixed
+- Include every credited author and artist in the related manga shelf, and load more tracker recommendations when the Similar manga shelf is opened
+- Show all catalogue titles by the selected creators in Related manga, including titles already in other shelves
+- Keep the Discover refresh indicator clear of the selected tab underline
+- Clear Discover filters for content ratings that have been disabled in Settings
 - Fix extension settings showing duplicate entries after the app is restored from the background ([@AntsyLich](https://github.com/AntsyLich))
 - Fix online pages sometimes never loading after jumping away and back while they downloaded ([@wwww-wwww](https://github.com/wwww-wwww), [@AntsyLich](https://github.com/AntsyLich))
 - Fix online chapters downloading from their first page instead of the page they open on ([@wwww-wwww](https://github.com/wwww-wwww), [@AntsyLich](https://github.com/AntsyLich))
@@ -934,7 +959,8 @@ Same as v0.19.6
 - Branding to Mihon ([@AntsyLich](https://github.com/AntsyLich))
 - Minimum supported Android version to 8 ([@AntsyLich](https://github.com/AntsyLich)) ([`dfb3091`](https://github.com/mihonapp/mihon/commit/dfb3091e380dda3e9bfb64bf5c9a685cf3a03d0e))
 
-[unreleased]: https://github.com/mihonapp/mihon/compare/v0.21.3...main
+[unreleased]: https://github.com/greenpersonal/kazuma/compare/v1.0.0...main
+[v1.0.0]: https://github.com/greenpersonal/kazuma/releases/tag/v1.0.0
 [v0.21.3]: https://github.com/mihonapp/mihon/compare/v0.21.2...v0.21.3
 [v0.21.2]: https://github.com/mihonapp/mihon/compare/v0.21.1...v0.21.2
 [v0.21.1]: https://github.com/mihonapp/mihon/compare/v0.21.0...v0.21.1

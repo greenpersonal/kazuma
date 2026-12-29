@@ -1,75 +1,73 @@
 <div align="center">
 
-<a href="https://mihon.app">
-    <img src="./.github/assets/logo.png" alt="Mihon logo" title="Mihon logo" width="80"/>
-</a>
+<img src="./.github/assets/logo.svg" alt="Kazuma logo" title="Kazuma logo" width="80"/>
 
-# Mihon [App](#)
+# Kazuma
 
-### Full-featured reader
-Discover and read manga, webtoons, comics, and more – easier than ever on your Android device.
+### Mihon, with a better way to find what to read next
+A manga reader for Android, based on [Mihon](https://github.com/mihonapp/mihon). It keeps Mihon's reader, library and extensions, and adds recommendations, a catalogue to browse and more about each manga.
 
-[![Discord server](https://img.shields.io/discord/1195734228319617024.svg?label=&labelColor=6A7EC2&color=7389D8&logo=discord&logoColor=FFFFFF)](https://discord.gg/mihon)
-[![GitHub downloads](https://img.shields.io/github/downloads/mihonapp/mihon/total?label=downloads&labelColor=27303D&color=0D1117&logo=github&logoColor=FFFFFF&style=flat)](https://mihon.app/download)
-
-[![CI](https://img.shields.io/github/actions/workflow/status/mihonapp/mihon/build.yml?labelColor=27303D)](https://github.com/mihonapp/mihon/actions/workflows/build_push.yml)
-[![License: Apache-2.0](https://img.shields.io/github/license/mihonapp/mihon?labelColor=27303D&color=0877d2)](/LICENSE)
-[![Translation status](https://img.shields.io/weblate/progress/mihon?labelColor=27303D&color=946300)](https://hosted.weblate.org/engage/mihon/)
-
-## Download
-
-[![Mihon Stable](https://img.shields.io/github/release/mihonapp/mihon.svg?maxAge=3600&label=Stable&labelColor=06599d&color=043b69)](https://mihon.app/download)
-[![Mihon Beta](https://img.shields.io/github/v/release/mihonapp/mihon-preview.svg?maxAge=3600&label=Beta&labelColor=2c2c47&color=1c1c39)](https://mihon.app/download)
+[![Latest release](https://img.shields.io/github/v/release/greenpersonal/kazuma?label=Download&labelColor=2E6265&color=DBB869)](https://github.com/greenpersonal/kazuma/releases/latest)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-DBB869?labelColor=2E6265)](/LICENSE)
 
 *Requires Android 8.0 or higher.*
 
-## Features
-
-<div align="left">
-
-* Local reading of content.
-* A configurable reader with multiple viewers, reading directions and other settings.
-* Tracker support: [MangaBaka](https://mangabaka.org), [MyAnimeList](https://myanimelist.net/), [AniList](https://anilist.co/), [Kitsu](https://kitsu.app/), [MangaUpdates](https://mangaupdates.com), [Shikimori](https://shikimori.one), [Bangumi](https://bgm.tv/), and [Hikka](https://hikka.io/) support.
-* Discover new manga with the catalogue of [MangaBaka](https://mangabaka.org), which brings together AniList, Kitsu, MangaUpdates, MyAnimeList and others. Its data is shared under [CC BY-NC-SA 4.0](https://mangabaka.org/about/data-license).
-* Categories to organize your library.
-* Light and dark themes.
-* Schedule updating your library for new chapters.
-* Create backups locally to read offline or to your desired cloud service.
-* Plus much more...
-
 </div>
 
-## Contributing
+## What Kazuma adds
 
-[Code of conduct](./CODE_OF_CONDUCT.md) · [Contributing guide](./CONTRIBUTING.md)
+### Discover
+- **For you** picks manga from your library, history and tracker scores, sorted into rows such as best matches and hidden gems. Each pick says why it's there, and you can mark it as not for you or already read.
+- **Catalogue** browses all of [MangaBaka](https://mangabaka.org) by genre, tag, author, year, status, length and rating, with saved searches. The full catalogue can be downloaded to browse without internet.
+- **Charts** shows what's trending, popular, top rated and new on MangaBaka, AniList, MyAnimeList and MangaUpdates.
+- Opening a manga finds it on the sources you have installed. If the match is wrong, you can pick another one yourself.
+- You choose which content ratings show up.
 
-Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
+### On each manga's page
+- Sequels, side stories, more from the same authors and similar manga.
+- Scores, details and reviews from other sites. With an AniList account you can also write a review there.
 
-Before reporting a new issue, take a look at the [FAQ](https://mihon.app/docs/faq/general), the [changelog](https://mihon.app/changelogs/) and the already opened [issues](https://github.com/mihonapp/mihon/issues); if you got any questions, join our [Discord server](https://discord.gg/mihon).
+### Look and feel
+- Kazuma, Megumin, Aqua and Darkness themes, next to all of Mihon's.
+- Updates and History together in one Recent tab.
+- Adjustable cover corners.
 
+Everything Mihon does is still here: its reader, extensions, trackers, categories, downloads, backups and scheduled library updates. See the [changelog](./CHANGELOG.md) for the full list of changes.
 
-### Repositories
+## Install
 
-[![mihonapp/website - GitHub](https://github-stats-extended.vercel.app/api/pin/?username=mihonapp&repo=website&bg_color=161B22&text_color=c9d1d9&title_color=0877d2&icon_color=0877d2&border_radius=8&hide_border=true&description_lines_count=2)](https://github.com/mihonapp/website/)
-[![mihonapp/bitmap.kt - GitHub](https://github-stats-extended.vercel.app/api/pin/?username=mihonapp&repo=bitmap.kt&bg_color=161B22&text_color=c9d1d9&title_color=0877d2&icon_color=0877d2&border_radius=8&hide_border=true&description_lines_count=2)](https://github.com/mihonapp/bitmap.kt/)
+Download the APK from the [latest release](https://github.com/greenpersonal/kazuma/releases/latest). Most phones need the `arm64-v8a` one. If you're not sure, take the one without a processor name, which works on every device.
 
-### Credits
+Kazuma installs next to Mihon and doesn't touch its data. To bring your library over, create a backup in Mihon and restore it in Kazuma (More → Data and storage). Like Mihon, it comes without any extensions.
 
-Thank you to all the people who have contributed!
+## Privacy
 
-<a href="https://github.com/mihonapp/mihon/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=mihonapp/mihon" alt="Mihon app contributors" title="Mihon app contributors" width="800"/>
-</a>
+Recommendations are worked out on your device. To look up manga, Kazuma asks MangaBaka, AniList, MyAnimeList and MangaUpdates about individual titles, and [Tenrai](https://tenrai.org) for MyAnimeList reviews. Your tracker lists are only read from accounts you sign in to. Mihon's analytics and crash reports are turned off.
 
-### Disclaimer
+## Build it yourself
 
-The developer(s) of this application does not have any affiliation with the content providers available, and this application hosts zero content.
+Building needs a JDK and the Android SDK, both of which come with Android Studio.
 
-### License
+```bash
+./gradlew :app:assembleRelease
+```
+
+The APKs end up in `app/build/outputs/apk/release`. Run `./gradlew check` before committing a change.
+
+## Credits
+
+Kazuma is built on [Mihon](https://github.com/mihonapp/mihon) and the work of [everyone who contributed to it](https://github.com/mihonapp/mihon/graphs/contributors). It's a separate project, so please don't ask Mihon's developers for help with Kazuma.
+
+Catalogue data comes from [MangaBaka](https://mangabaka.org), shared under [CC BY-NC-SA 4.0](https://mangabaka.org/about/data-license).
+
+The name is a nod to Kazuma Satou from *KonoSuba*. Kazuma isn't affiliated with its creators, with Mihon, or with any of the sites and content providers above, and it hosts no content.
+
+## License
 
 <pre>
 Copyright © 2015 Javier Tomás
 Copyright © 2024 Mihon Open Source Project
+Copyright © 2026 Kazuma contributors
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -84,4 +82,3 @@ See the License for the specific language governing permissions and
 limitations under the License.
 </pre>
 
-</div>
