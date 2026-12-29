@@ -27,6 +27,8 @@ interface DiscoverRepository {
 
     fun getLinkedSeriesAsFlow(mangaId: Long): Flow<CatalogueSeries?>
 
+    suspend fun getLinkedSeries(mangaIds: List<Long>): Map<Long, CatalogueSeries>
+
     suspend fun getLinkedMangaId(seriesId: Long): Long?
 
     suspend fun linkSeries(mangaId: Long, series: CatalogueSeries, previousMangaId: Long? = null)

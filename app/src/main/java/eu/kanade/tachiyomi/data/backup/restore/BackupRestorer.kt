@@ -33,6 +33,8 @@ import kotlinx.datetime.format
 import kotlinx.datetime.format.char
 import kotlinx.datetime.toLocalDateTime
 import logcat.LogPriority
+import mihon.domain.discover.model.DiscoverFeedback
+import mihon.domain.discover.repository.DiscoverRepository
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.repository.StubSourceRepository
@@ -63,6 +65,7 @@ class BackupRestorer(
     private val sourceManager: SourceManager,
     private val stubSourceRepository: StubSourceRepository,
     private val timeZoneContext: TimeZoneContext,
+    private val discoverRepository: DiscoverRepository,
 ) {
 
     @AssistedFactory
@@ -150,6 +153,10 @@ class BackupRestorer(
                 restoreSourcePreferences(backup.backupSourcePreferences)
             }
             if (options.libraryEntries) {
+                backup.kazumaDiscoverFeedback.forEach { entry ->
+                    val feedback = DiscoverFeedback.entries.find { it.name == entry.feedback } ?: return@forEach
+                    discoverRepository.setFeedback(entry.seriesId, feedback)
+                }
                 restoreManga(
                     uri,
                     if (options.categories) backup.backupCategories else emptyList(),

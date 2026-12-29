@@ -5,11 +5,16 @@ import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import mihon.domain.discover.model.CatalogueSeries
+import mihon.domain.discover.repository.DiscoverRepository
 import tachiyomi.domain.backup.model.RestoredHistory
 import tachiyomi.domain.backup.model.RestoredManga
 import tachiyomi.domain.backup.repository.RestoreRepository
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.manga.interactor.FetchInterval
+import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import kotlin.time.Clock
 
@@ -19,6 +24,9 @@ class MangaRestorer(
     private val getCategories: GetCategories,
     private val fetchInterval: FetchInterval,
     private val sourceManager: SourceManager,
+    private val mangaRepository: MangaRepository,
+    private val discoverRepository: DiscoverRepository,
+    private val json: Json,
     timeZoneContext: TimeZoneContext,
 ) {
 
@@ -66,6 +74,18 @@ class MangaRestorer(
                 manga.nextUpdate
                     ?.takeIf { it >= currentFetchWindow.start }
                     ?.let { nextUpdate = it }
+            }
+        }
+        backupMangas.forEach { backup ->
+            val encoded = backup.kazumaCatalogueSeries ?: return@forEach
+            val series = try {
+                json.decodeFromString<CatalogueSeries>(encoded)
+            } catch (_: SerializationException) {
+                return@forEach
+            }
+            val manga = mangaRepository.getMangaByUrlAndSourceId(backup.url, backup.source) ?: return@forEach
+            if (discoverRepository.getLinkedSeries(listOf(manga.id)).isEmpty()) {
+                discoverRepository.linkSeries(manga.id, series)
             }
         }
     }

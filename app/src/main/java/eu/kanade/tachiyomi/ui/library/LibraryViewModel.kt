@@ -47,6 +47,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZoneContext
 import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
+import mihon.domain.discover.interactor.GetLibraryGlobalScores
 import mihon.domain.discover.model.ReadingSignals
 import mihon.domain.discover.service.TasteWeigher
 import mihon.domain.library.model.search.QueryNode
@@ -105,6 +106,7 @@ class LibraryViewModel(
     private val downloadCache: DownloadCache,
     private val timeZoneContext: TimeZoneContext,
     private val trackerManager: TrackerManager,
+    private val getLibraryGlobalScores: GetLibraryGlobalScores,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -152,6 +154,11 @@ class LibraryViewModel(
         .distinctUntilChanged()
         .flatMapLatest { needsTracks -> if (needsTracks) getTracksPerManga.subscribe() else flowOf(emptyMap()) }
 
+    private val globalScores = getCategories.subscribe()
+        .map { categories -> categories.any { it.sort.type == LibrarySort.Type.GlobalScore } }
+        .distinctUntilChanged()
+        .flatMapLatest { needed -> if (needed) getLibraryGlobalScores.subscribe() else flowOf(emptyMap()) }
+
     // Shared separately so search, selection and dialog changes still reach [state] before the
     // first query result
     private val library = combine(
@@ -184,13 +191,14 @@ class LibraryViewModel(
         )
     }
         .combine(libraryPreferences.sortTags.changes()) { data, tags -> data to tags }
+        .combine(globalScores) { (data, tags), scores -> Triple(data, tags, scores) }
         .distinctUntilChanged()
-        .map { (data, tags) ->
+        .map { (data, tags, scores) ->
             Library(
                 data = data,
                 groupedFavorites = data.favorites
                     .applyGrouping(data.categories, data.showSystemCategory)
-                    .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds, tags),
+                    .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds, tags, scores),
             )
         }
         .flowOn(Dispatchers.Default)
@@ -317,6 +325,7 @@ class LibraryViewModel(
         trackMap: Map<Long, List<Track>>,
         loggedInTrackerIds: Set<Long>,
         selectedTags: Set<String>,
+        globalScores: Map<Long, Double>,
     ): Map<Category, List</* LibraryItem */ Long>> {
         // The collator already ignores case, and lowercasing on every comparison is slow on large libraries
         val sortAlphabetically: (LibraryItem, LibraryItem) -> Int = { manga1, manga2 ->
@@ -327,7 +336,8 @@ class LibraryViewModel(
             .mapNotNullTo(HashSet()) { it.trim().lowercase().takeIf(String::isNotEmpty) }
         val defaultTrackerScoreSortValue = -1.0
         val trackerScores by lazy {
-            val trackerMap = trackerManager.getAll(loggedInTrackerIds).associateBy { e -> e.id }
+            val scoreTrackerIds = trackMap.values.flatten().mapTo(loggedInTrackerIds.toMutableSet()) { it.trackerId }
+            val trackerMap = trackerManager.getAll(scoreTrackerIds).associateBy { e -> e.id }
             trackMap.mapValues { entry ->
                 when {
                     entry.value.isEmpty() -> null
@@ -400,6 +410,9 @@ class LibraryViewModel(
                 LibrarySort.Type.Tags -> 0
                 LibrarySort.Type.Preferences -> {
                     preferenceScores.getValue(manga1.id).compareTo(preferenceScores.getValue(manga2.id))
+                }
+                LibrarySort.Type.GlobalScore -> {
+                    compareValues(globalScores[manga1.id], globalScores[manga2.id])
                 }
                 LibrarySort.Type.TrackerMean -> {
                     val item1Score = trackerScores[manga1.id] ?: defaultTrackerScoreSortValue

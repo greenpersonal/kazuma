@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.backup
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
+import eu.kanade.tachiyomi.data.backup.models.BackupDiscoverFeedback
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
 import eu.kanade.tachiyomi.data.backup.models.BackupHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
@@ -15,19 +16,46 @@ import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
+import mihon.domain.discover.model.CatalogueSeries
 import okio.Buffer
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
+import tachiyomi.domain.manga.model.MangaStatus
 import java.io.IOException
 
 @Execution(ExecutionMode.CONCURRENT)
 class BackupStreamTest {
 
     private val parser = ProtoBuf
+
+    @Test
+    fun `Discover data survives streaming backup`() {
+        val series = CatalogueSeries(
+            id = 42,
+            title = "A series",
+            altTitles = listOf("Another title"),
+            authors = listOf("Author"),
+            artists = emptyList(),
+            description = "Description",
+            genres = listOf("Drama"),
+            status = MangaStatus.Ongoing,
+            coverUrl = null,
+            year = 2020,
+        )
+        val manga = BackupManga(source = 1, url = "/one", kazumaCatalogueSeries = Json.encodeToString(series))
+        val feedback = listOf(BackupDiscoverFeedback(42, "NotForMe"))
+        val original = Backup(backupManga = listOf(manga), kazumaDiscoverFeedback = feedback)
+
+        val (entries, metadata) = read(write(original))
+
+        Json.decodeFromString<CatalogueSeries>(entries.single().kazumaCatalogueSeries!!) shouldBe series
+        metadata.kazumaDiscoverFeedback shouldBe feedback
+    }
 
     @Test
     fun `writer output is the plain encoding`() {

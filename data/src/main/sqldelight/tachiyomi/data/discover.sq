@@ -28,6 +28,11 @@ CREATE TABLE discover_feedback(
     feedback TEXT AS DiscoverFeedback NOT NULL
 );
 
+getLinkedSeriesForMangas:
+SELECT manga_id, series_id, title, alt_titles, authors, artists, description, genres, status, cover, year
+FROM manga_catalogue
+WHERE manga_id IN :mangaIds;
+
 getLinkedSeries:
 SELECT series_id, title, alt_titles, authors, artists, description, genres, status, cover, year
 FROM manga_catalogue

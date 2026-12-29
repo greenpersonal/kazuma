@@ -13,6 +13,11 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ## [Unreleased]
 
 ### Added
+- Save Discover feedback and catalogue matches in backups.
+- Sort the library by global tracker scores from the offline catalogue.
+
+
+### Added
 - Sort library manga by ordered tags or reading preferences. Share ordered tag priorities with Komikku through app settings backups.
 
 ### Added

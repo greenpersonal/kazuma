@@ -12,8 +12,10 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.datetime.TimeZoneContext
+import kotlinx.serialization.json.Json
 import mihon.core.common.extensions.toByteArray
 import mihon.core.common.extensions.toEpochMillisOrZero
+import mihon.domain.discover.repository.DiscoverRepository
 import tachiyomi.domain.category.repository.CategoryRepository
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.history.repository.HistoryRepository
@@ -29,6 +31,8 @@ class MangaBackupCreator(
     private val historyRepository: HistoryRepository,
     private val trackRepository: TrackRepository,
     private val timeZoneContext: TimeZoneContext,
+    private val discoverRepository: DiscoverRepository,
+    private val json: Json,
 ) {
 
     /**
@@ -42,6 +46,7 @@ class MangaBackupCreator(
 
     private suspend fun backupMangas(mangas: List<Manga>, options: BackupOptions): List<BackupManga> {
         val mangaIds = mangas.map { it.id }
+        val catalogueLinks = discoverRepository.getLinkedSeries(mangaIds)
 
         val excludedScanlatorsByMangaId = mangaRepository.getExcludedScanlatorsByMangaIds(mangaIds)
         // History is backed up by chapter URL, so it needs the chapters too
@@ -60,6 +65,7 @@ class MangaBackupCreator(
 
         return mangas.map { manga ->
             val mangaObject = manga.toBackupManga()
+            mangaObject.kazumaCatalogueSeries = catalogueLinks[manga.id]?.let { json.encodeToString(it) }
             val chapters = chaptersByMangaId[manga.id].orEmpty()
 
             mangaObject.excludedScanlators = excludedScanlatorsByMangaId[manga.id].orEmpty()

@@ -115,6 +115,25 @@ class DiscoverRepositoryImpl(
         return database.discoverQueries.getLinkedSeries(mangaId, ::mapSeries).subscribeToOneOrNull()
     }
 
+    override suspend fun getLinkedSeries(mangaIds: List<Long>): Map<Long, CatalogueSeries> {
+        if (mangaIds.isEmpty()) return emptyMap()
+        return database.discoverQueries.getLinkedSeriesForMangas(mangaIds) {
+                mangaId,
+                seriesId,
+                title,
+                altTitles,
+                authors,
+                artists,
+                description,
+                genres,
+                status,
+                cover,
+                year,
+            ->
+            mangaId to mapSeries(seriesId, title, altTitles, authors, artists, description, genres, status, cover, year)
+        }.awaitAsList().toMap()
+    }
+
     override suspend fun getLinkedMangaId(seriesId: Long): Long? {
         return database.discoverQueries.getLinkedMangaId(seriesId).awaitAsOneOrNull()
     }

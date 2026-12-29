@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.data.backup.create.creators.PreferenceBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.SourcesBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
+import eu.kanade.tachiyomi.data.backup.models.BackupDiscoverFeedback
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
@@ -23,6 +24,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -32,6 +34,7 @@ import kotlinx.datetime.format.char
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
+import mihon.domain.discover.repository.DiscoverRepository
 import okio.buffer
 import okio.gzip
 import okio.sink
@@ -60,6 +63,7 @@ class BackupCreator(
     private val sourcesBackupCreator: SourcesBackupCreator,
     private val backupFileValidator: BackupFileValidator,
     private val timeZoneContext: TimeZoneContext,
+    private val discoverRepository: DiscoverRepository,
 ) {
     @AssistedFactory
     fun interface Factory {
@@ -109,6 +113,13 @@ class BackupCreator(
                         Backup(
                             backupManga = emptyList(),
                             backupCategories = backupCategories(options),
+                            kazumaDiscoverFeedback = if (options.libraryEntries) {
+                                discoverRepository.getFeedbackAsFlow().first().map { (id, feedback) ->
+                                    BackupDiscoverFeedback(id, feedback.name)
+                                }
+                            } else {
+                                emptyList()
+                            },
                             backupSources = backupSources(sourceIds),
                             backupPreferences = backupAppPreferences(options),
                             backupExtensionStores = backupExtensionStores(options),
