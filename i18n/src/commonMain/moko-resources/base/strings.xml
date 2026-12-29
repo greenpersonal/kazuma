@@ -1325,4 +1325,24 @@
     <string name="series_review_publish">Save on AniList</string>
     <string name="series_review_save_failed">Could not save your review. Try again.</string>
     <string name="series_review_saved">Review saved on AniList</string>
+    <string name="bulk_link_trackers">Bulk link trackers</string>
+    <string name="bulk_link_summary">Match library manga to a tracker and review links</string>
+    <string name="bulk_link_select">Select library manga</string>
+    <string name="bulk_link_unlinked">Select unlinked</string>
+    <string name="bulk_link_find">Find matches</string>
+    <string name="bulk_link_review">Review matches</string>
+    <string name="bulk_link_link">Link selected</string>
+    <string name="bulk_link_no_match">No confident match</string>
+    <string name="bulk_link_search">Search tracker</string>
+    <string name="bulk_link_ready">Ready to link</string>
+    <string name="bulk_link_linked">Already linked</string>
+    <string name="bulk_link_complete">Linking complete</string>
+    <string name="bulk_link_failed">Failed</string>
+    <string name="bulk_link_cancelled">Stopped</string>
+    <string name="bulk_link_no_trackers">Log in to a tracker first</string>
+    <string name="bulk_link_count">%d titles to link</string>
+    <string name="bulk_link_uncategorized">Uncategorized</string>
+    <string name="bulk_link_scan">Scan library</string>
+    <string name="bulk_link_needs_review">Needs review</string>
+    <string name="bulk_link_matched">Matched</string>
 </resources>

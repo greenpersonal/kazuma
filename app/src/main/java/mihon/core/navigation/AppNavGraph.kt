@@ -45,6 +45,7 @@ import eu.kanade.tachiyomi.ui.stats.StatsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import mihon.domain.discover.model.ChartType
 import mihon.domain.discover.model.DiscoverRow
+import mihon.feature.bulklink.BulkLinkTrackersScreen
 import mihon.feature.discover.DiscoverChartScreen
 import mihon.feature.discover.DiscoverMangaScreen
 import mihon.feature.discover.DiscoverQueueScreen
@@ -138,6 +139,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
     entry<MigrateSourceSearchRoute> { route ->
         MigrateSourceSearchScreen(route.currentMangaId, route.sourceId, route.query)
     }
+    entry<BulkLinkTrackersRoute> { BulkLinkTrackersScreen() }
     entry<MigrationConfigRoute> { route ->
         MigrationConfigScreen(route.mangaIds)
     }
