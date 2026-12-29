@@ -3,11 +3,14 @@ package mihon.data.discover.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import mihon.domain.discover.model.CatalogueEntry
+import mihon.domain.discover.model.CatalogueExternalLink
 import mihon.domain.discover.model.CatalogueListing
+import mihon.domain.discover.model.CataloguePublication
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.CatalogueTag
 import mihon.domain.discover.model.SeriesContentRating
 import mihon.domain.discover.model.SeriesRelation
+import mihon.domain.discover.model.SeriesType
 import mihon.domain.discover.model.WeightedTag
 import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.manga.model.MangaTracker
@@ -43,6 +46,16 @@ data class NetworkSeries(
     val artists: List<String>? = null,
     val description: String? = null,
     val year: Int? = null,
+    val published: PublicationDates? = null,
+    @SerialName("total_chapters")
+    @Serializable(with = LenientStringSerializer::class)
+    val totalChapters: String? = null,
+    @SerialName("final_volume")
+    @Serializable(with = LenientStringSerializer::class)
+    val finalVolume: String? = null,
+    val publishers: List<Publisher>? = null,
+    @SerialName("links_v2")
+    val links: List<ExternalLink>? = null,
     val status: String? = null,
     @SerialName("content_rating")
     val contentRating: String? = null,
@@ -83,6 +96,18 @@ data class NetworkSeries(
                 FOLLOW_UP_TITLE.containsMatchIn(title),
             isRecommendable = isReadable && series.contentRating in contentRatings && status != "upcoming",
             trackerIds = source.orEmpty().toTrackerIds(),
+            publication = CataloguePublication(
+                startDate = published?.startDate,
+                endDate = published?.endDate,
+                chapters = totalChapters?.toIntOrNull()?.takeIf { it > 0 },
+                volumes = finalVolume?.toIntOrNull()?.takeIf { it > 0 },
+                publishers = publishers.orEmpty().mapNotNull { it.name }.distinct(),
+                links = links.orEmpty().mapNotNull { link ->
+                    val url = link.url?.takeIf { it.startsWith("https://") } ?: return@mapNotNull null
+                    if (link.type !in listOf("publisher", "webplatform")) return@mapNotNull null
+                    CatalogueExternalLink(link.displayName ?: link.name ?: url, url)
+                }.distinctBy { it.url },
+            ),
         )
     }
 
@@ -114,6 +139,7 @@ data class NetworkSeries(
             coverUrl = cover?.x350?.x1 ?: cover?.raw?.url,
             year = year,
             contentRating = CONTENT_RATINGS[contentRating],
+            type = SeriesType.entries.find { it.name.equals(type, ignoreCase = true) },
         )
     }
 
@@ -124,6 +150,23 @@ data class NetworkSeries(
         val title: String,
         @SerialName("is_primary")
         val isPrimary: Boolean = false,
+    )
+
+    @Serializable
+    data class PublicationDates(
+        @SerialName("start_date") val startDate: String? = null,
+        @SerialName("end_date") val endDate: String? = null,
+    )
+
+    @Serializable
+    data class Publisher(val name: String? = null)
+
+    @Serializable
+    data class ExternalLink(
+        val url: String? = null,
+        val name: String? = null,
+        @SerialName("name_display") val displayName: String? = null,
+        val type: String? = null,
     )
 
     @Serializable

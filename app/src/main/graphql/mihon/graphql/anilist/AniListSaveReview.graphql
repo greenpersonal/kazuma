@@ -1,0 +1,5 @@
+mutation AniListSaveReview($id: Int, $mediaId: Int!, $summary: String!, $body: String!, $score: Int!, $private: Boolean!) {
+  SaveReview(id: $id, mediaId: $mediaId, summary: $summary, body: $body, score: $score, private: $private) {
+    id
+  }
+}

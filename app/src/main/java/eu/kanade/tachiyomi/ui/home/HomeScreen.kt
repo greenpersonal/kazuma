@@ -23,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,8 +56,6 @@ import mihon.core.navigation.rememberPredictiveBackNavEntryDecorator
 import mihon.feature.discover.DiscoverTab
 import mihon.feature.recent.RecentPage
 import mihon.feature.recent.RecentTab
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.TravelExplore
 import mihon.presentation.core.util.isTabletUi
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
@@ -103,9 +100,11 @@ sealed interface TopLevelRoute : NavKey {
     data object Discover : TopLevelRoute {
         @Composable
         override fun options(isSelected: Boolean): TabOptions {
+            val enter = AnimatedImageVector.animatedVectorResource(R.drawable.animated_discover_enter)
+            val exit = AnimatedImageVector.animatedVectorResource(R.drawable.animated_discover_exit)
             return TabOptions(
                 title = stringResource(MR.strings.label_discover),
-                icon = rememberVectorPainter(MaterialSymbols.Rounded.TravelExplore),
+                icon = rememberAnimatedVectorPainter(enter, exit, isSelected),
             )
         }
     }

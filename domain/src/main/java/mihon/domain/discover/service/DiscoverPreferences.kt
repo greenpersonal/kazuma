@@ -5,11 +5,15 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.serialization.json.Json
 import mihon.domain.discover.model.CatalogueQuery
+import mihon.domain.discover.model.ChartFilter
+import mihon.domain.discover.model.PickFilter
 import mihon.domain.discover.model.SavedSearch
 import mihon.domain.discover.model.SeriesContentRating
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.preference.getEnumSet
+import tachiyomi.domain.library.model.LibraryDisplayMode
 
 @Inject
 @SingleIn(AppScope::class)
@@ -19,10 +23,66 @@ class DiscoverPreferences(
 ) {
 
     /** What may show up anywhere in Discover. */
-    val contentRatings: Preference<Set<SeriesContentRating>> = preferenceStore.getEnumSet(
+    private val globalContentRatings = preferenceStore.getEnumSet(
         "discover_content_ratings",
         SeriesContentRating.DEFAULT,
     )
+
+    val contentRatings: Preference<Set<SeriesContentRating>> = object :
+        Preference<Set<SeriesContentRating>> by globalContentRatings {
+        override fun set(value: Set<SeriesContentRating>) {
+            globalContentRatings.set(value)
+            clearUnavailableRatings(value)
+        }
+
+        override fun delete() {
+            globalContentRatings.delete()
+            clearUnavailableRatings(globalContentRatings.get())
+        }
+    }
+
+    val pickFilter: Preference<PickFilter> = preferenceStore.getObjectFromString(
+        "discover_pick_filter",
+        PickFilter(),
+        { json.encodeToString(it) },
+        { json.decodeFromString(it) },
+    )
+
+    val chartFilter: Preference<ChartFilter> = preferenceStore.getObjectFromString(
+        "discover_chart_filter",
+        ChartFilter(),
+        { json.encodeToString(it) },
+        { json.decodeFromString(it) },
+    )
+
+    init {
+        clearUnavailableRatings(contentRatings.get())
+    }
+
+    private fun clearUnavailableRatings(allowed: Set<SeriesContentRating>) {
+        val picks = pickFilter.get()
+        val charts = chartFilter.get()
+        val pickRatings = picks.contentRatings intersect allowed
+        val chartRatings = charts.contentRatings intersect allowed
+        if (pickRatings != picks.contentRatings) pickFilter.set(picks.copy(contentRatings = pickRatings))
+        if (chartRatings != charts.contentRatings) chartFilter.set(charts.copy(contentRatings = chartRatings))
+    }
+
+    /** How the catalogue and whole charts are laid out. */
+    val displayMode: Preference<LibraryDisplayMode> = preferenceStore.getObjectFromString(
+        "discover_display_mode",
+        LibraryDisplayMode.ComfortableGrid,
+        LibraryDisplayMode.Serializer::serialize,
+        LibraryDisplayMode.Serializer::deserialize,
+    )
+
+    fun cycleDisplayMode() = displayMode.getAndSet { mode ->
+        when (mode) {
+            LibraryDisplayMode.ComfortableGrid -> LibraryDisplayMode.CompactGrid
+            LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> LibraryDisplayMode.List
+            LibraryDisplayMode.List -> LibraryDisplayMode.ComfortableGrid
+        }
+    }
 
     val savedSearches: Preference<List<SavedSearch>> = preferenceStore.getObjectFromString(
         "discover_saved_searches",

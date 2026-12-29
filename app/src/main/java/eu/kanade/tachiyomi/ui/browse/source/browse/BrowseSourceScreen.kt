@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.BrowseSourceContent
@@ -41,6 +42,7 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import mihon.core.navigation.CategoryRoute
+import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalAssistUrl
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
@@ -65,6 +67,7 @@ import tachiyomi.source.local.LocalSource
 fun BrowseSourceScreen(
     sourceId: Long,
     listingQuery: String?,
+    mangaSelectionResultKey: String? = null,
 ) {
     val viewModel =
         assistedMetroViewModel<BrowseSourceViewModel, BrowseSourceViewModel.Factory> {
@@ -73,6 +76,7 @@ fun BrowseSourceScreen(
     val state by viewModel.state.collectAsState()
 
     val navigator = LocalNavigator.current
+    val resultEventBus = LocalResultEventBus.current
     val setAssistUrl = LocalAssistUrl.current
     val navigateUp: () -> Unit = {
         when {
@@ -199,6 +203,17 @@ fun BrowseSourceScreen(
                     }
                 }
 
+                if (mangaSelectionResultKey != null) {
+                    Text(
+                        text = stringResource(MR.strings.discover_choose_source_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            horizontal = MaterialTheme.padding.medium,
+                            vertical = MaterialTheme.padding.small,
+                        ),
+                    )
+                }
                 HorizontalDivider()
             }
         },
@@ -214,18 +229,30 @@ fun BrowseSourceScreen(
             onWebViewClick = onWebViewClick,
             onHelpClick = { uriHandler.openUri(Constants.URL_HELP) },
             onLocalSourceHelpClick = onHelpClick,
-            onMangaClick = { navigator.push(MangaRoute(it.id, true)) },
+            onMangaClick = { manga ->
+                if (mangaSelectionResultKey == null) {
+                    navigator.push(MangaRoute(manga.id, true))
+                } else {
+                    resultEventBus.sendResult(resultKey = mangaSelectionResultKey, result = manga.id)
+                    navigator.popTo { it is GlobalSearchRoute && it.mangaSelectionResultKey == mangaSelectionResultKey }
+                    navigator.pop()
+                }
+            },
             onMangaLongClick = { manga ->
-                scope.launch(Dispatchers.IO) {
-                    val duplicates = viewModel.getDuplicateLibraryManga(manga)
-                    when {
-                        manga.favorite -> viewModel.setDialog(BrowseSourceViewModel.Dialog.RemoveManga(manga))
-                        duplicates.isNotEmpty() -> viewModel.setDialog(
-                            BrowseSourceViewModel.Dialog.AddDuplicateManga(manga, duplicates),
-                        )
-                        else -> viewModel.addFavorite(manga)
+                if (mangaSelectionResultKey != null) {
+                    navigator.push(MangaRoute(manga.id, true))
+                } else {
+                    scope.launch(Dispatchers.IO) {
+                        val duplicates = viewModel.getDuplicateLibraryManga(manga)
+                        when {
+                            manga.favorite -> viewModel.setDialog(BrowseSourceViewModel.Dialog.RemoveManga(manga))
+                            duplicates.isNotEmpty() -> viewModel.setDialog(
+                                BrowseSourceViewModel.Dialog.AddDuplicateManga(manga, duplicates),
+                            )
+                            else -> viewModel.addFavorite(manga)
+                        }
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
             },
         )

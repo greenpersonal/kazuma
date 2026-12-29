@@ -18,10 +18,17 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import eu.kanade.presentation.browse.components.BrowseSourceLoadingItem
+import eu.kanade.presentation.browse.components.InLibraryBadge
 import eu.kanade.presentation.library.components.CommonMangaItemDefaults
+import eu.kanade.presentation.library.components.MangaComfortableGridItem
+import eu.kanade.presentation.library.components.MangaCompactGridItem
+import eu.kanade.presentation.library.components.MangaListItem
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Refresh
+import tachiyomi.domain.library.model.LibraryDisplayMode
+import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.Badge
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
@@ -37,9 +44,10 @@ import tachiyomi.presentation.core.util.plus
 internal fun <T : Any> PagedMangaGrid(
     entries: LazyPagingItems<T>,
     contentPadding: PaddingValues,
+    displayMode: LibraryDisplayMode,
     listKey: Any? = null,
     header: (@Composable () -> Unit)? = null,
-    itemContent: @Composable (T) -> Unit,
+    itemContent: @Composable (Int, T) -> Unit,
 ) {
     val gridState = rememberSaveable(listKey, saver = LazyGridState.Saver) { LazyGridState() }
     val refresh = entries.loadState.refresh
@@ -67,18 +75,19 @@ internal fun <T : Any> PagedMangaGrid(
         return
     }
 
+    val isList = displayMode == LibraryDisplayMode.List
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(COLUMN_WIDTH),
+        columns = if (isList) GridCells.Fixed(1) else GridCells.Adaptive(COLUMN_WIDTH),
         state = gridState,
-        contentPadding = contentPadding + PaddingValues(8.dp),
-        verticalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridVerticalSpacer),
+        contentPadding = contentPadding + if (isList) PaddingValues(vertical = 8.dp) else PaddingValues(8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isList) 0.dp else CommonMangaItemDefaults.GridVerticalSpacer),
         horizontalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridHorizontalSpacer),
     ) {
         if (header != null) {
             item(span = { GridItemSpan(maxLineSpan) }) { header() }
         }
         items(count = entries.itemCount) { index ->
-            entries[index]?.let { itemContent(it) }
+            entries[index]?.let { itemContent(index, it) }
         }
         when (entries.loadState.append) {
             is LoadState.Loading -> item(span = { GridItemSpan(maxLineSpan) }) { BrowseSourceLoadingItem() }
@@ -93,3 +102,46 @@ internal fun <T : Any> PagedMangaGrid(
 }
 
 internal val COLUMN_WIDTH = 112.dp
+
+/** A series in any of the ways that browsing a source can show one. */
+@Composable
+internal fun SeriesItem(
+    displayMode: LibraryDisplayMode,
+    title: String,
+    coverData: MangaCover,
+    isInLibrary: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    subtitle: String? = null,
+    badge: String? = null,
+) {
+    when (displayMode) {
+        LibraryDisplayMode.List -> MangaListItem(
+            title = title,
+            coverData = coverData,
+            badge = {
+                InLibraryBadge(enabled = isInLibrary)
+                if (badge != null) Badge(text = badge)
+            },
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+        LibraryDisplayMode.ComfortableGrid -> MangaComfortableGridItem(
+            title = title,
+            subtitle = subtitle,
+            coverData = coverData,
+            coverBadgeStart = { InLibraryBadge(enabled = isInLibrary) },
+            coverBadgeEnd = { if (badge != null) Badge(text = badge) },
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+        LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> MangaCompactGridItem(
+            title = title,
+            coverData = coverData,
+            coverBadgeStart = { InLibraryBadge(enabled = isInLibrary) },
+            coverBadgeEnd = { if (badge != null) Badge(text = badge) },
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+    }
+}

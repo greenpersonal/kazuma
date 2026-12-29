@@ -42,11 +42,13 @@ interface CatalogueRepository {
 
     /**
      * @param remoteIds at most 25 IDs on [tracker], which has to be one of [VOTING_TRACKERS]
+     * @param allPages fetch further pages where the tracker supports pagination
      * @return for each of them, the IDs of what readers recommend on that tracker with their votes
      */
     suspend fun getVotedRecommendations(
         tracker: MangaTracker,
         remoteIds: List<Long>,
+        allPages: Boolean = false,
     ): Map<Long, List<Pair<Long, Int>>>
 
     companion object {

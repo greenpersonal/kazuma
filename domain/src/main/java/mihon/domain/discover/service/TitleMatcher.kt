@@ -12,18 +12,28 @@ object TitleMatcher {
     private val notLetterOrDigit = Regex("""[^\p{L}\p{N}]+""")
     private val combiningMarks = Regex("""\p{Mn}+""")
 
+    // Decompose Latin characters once. Decomposing the whole string would split voiced kana.
+    private val latin = Array(0x250) { code ->
+        Normalizer.normalize(code.toChar().toString(), Normalizer.Form.NFD).replace(combiningMarks, "")
+    }
+
     fun normalize(title: String): String {
-        // Decomposing would also split the voiced marks off kana, so recompose what isn't an accent on a latin letter
-        val withoutAccents = Normalizer.normalize(title, Normalizer.Form.NFKC)
-            .map { char ->
-                if (char.code < 0x250) {
-                    Normalizer.normalize(char.toString(), Normalizer.Form.NFD).replace(combiningMarks, "")
-                } else {
-                    char.toString()
-                }
+        if (title.all { it.code < 128 }) {
+            return buildString(title.length) {
+                for (char in title) if (char.isLetterOrDigit()) append(char.lowercaseChar())
             }
-            .joinToString("")
-        return withoutAccents.lowercase().replace(notLetterOrDigit, "")
+        }
+        val text = Normalizer.normalize(title, Normalizer.Form.NFKC)
+        val folded = buildString(text.length) {
+            for (char in text) {
+                if (char.code < latin.size) append(latin[char.code]) else append(char)
+            }
+        }.lowercase()
+        if (folded.any { it.isSurrogate() }) return folded.replace(notLetterOrDigit, "")
+        return folded.filter {
+            it.isLetterOrDigit() || it.category == CharCategory.LETTER_NUMBER ||
+                it.category == CharCategory.OTHER_NUMBER
+        }
     }
 
     fun hasTitle(series: CatalogueSeries, title: String): Boolean {
@@ -38,8 +48,11 @@ object TitleMatcher {
      *
      * @return null when either side doesn't name anyone
      */
-    fun hasAuthor(series: CatalogueSeries, author: String?): Boolean? {
-        val known = (series.authors + series.artists).map(::nameWords).filter { it.isNotEmpty() }
+    fun hasAuthor(series: CatalogueSeries, author: String?): Boolean? =
+        hasAuthor(series.authors + series.artists, author)
+
+    fun hasAuthor(names: List<String>, author: String?): Boolean? {
+        val known = names.map(::nameWords).filter { it.isNotEmpty() }
         val words = nameWords(author.orEmpty())
         if (known.isEmpty() || words.isEmpty()) return null
         return known.any { words.containsAll(it) || it.containsAll(words) }

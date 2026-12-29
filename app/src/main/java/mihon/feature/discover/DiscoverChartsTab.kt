@@ -1,19 +1,17 @@
 package mihon.feature.discover
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +29,7 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
+import eu.kanade.presentation.browse.components.InLibraryBadge
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.library.components.MangaComfortableGridItem
@@ -41,6 +40,7 @@ import mihon.domain.discover.model.Chart
 import mihon.domain.discover.model.ChartEntry
 import mihon.domain.discover.model.ChartType
 import mihon.domain.discover.model.SeriesType
+import mihon.domain.discover.service.LibraryMatcher
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.domain.manga.model.Manga
@@ -53,38 +53,51 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /** Lists from the trackers, for looking around without the reader's taste coming into it. */
 @Composable
-internal fun discoverChartsTab(): TabContent {
+internal fun discoverChartsTab(searchAction: AppBar.Action): TabContent {
     val navigator = LocalNavigator.current
     val viewModel = metroViewModel<DiscoverChartsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var isFiltering by remember { mutableStateOf(false) }
 
     return TabContent(
         titleRes = MR.strings.discover_charts,
         actions = listOf(
-            AppBar.Action(
-                title = stringResource(MR.strings.action_webview_refresh),
-                icon = MaterialSymbols.Rounded.Refresh,
-                onClick = viewModel::refresh,
-            ),
+            searchAction,
+            filterAction(isFiltered = state.filter.isActive, onClick = { isFiltering = true }),
         ),
         content = { contentPadding, snackbarHostState ->
+            val library by viewModel.library.collectAsStateWithLifecycle(initialValue = null)
             val discoverViewModel = metroViewModel<DiscoverViewModel>()
             val feedbackHandler = rememberDiscoverFeedbackHandler(discoverViewModel, snackbarHostState)
             var preview by remember { mutableStateOf<SeriesPreview?>(null) }
-            DiscoverChartsContent(
-                state = state,
-                contentPadding = contentPadding,
-                onSelectTracker = viewModel::setTracker,
-                onSelectSeriesType = viewModel::setSeriesType,
-                onShowChart = viewModel::load,
-                onClickChart = {
-                    navigator.push(
-                        DiscoverChartRoute(it.tracker.name, it.type.name, it.seriesType?.name, it.randomSeed),
-                    )
-                },
-                onClickEntry = { navigator.push(DiscoverMangaRoute(it.remoteId, state.tracker.name)) },
-                onLongClickEntry = { preview = SeriesPreview(state.tracker, it.remoteId) },
-            )
+            tachiyomi.presentation.core.components.material.PullRefresh(
+                refreshing = false,
+                enabled = true,
+                onRefresh = viewModel::refresh,
+            ) {
+                DiscoverChartsContent(
+                    state = state,
+                    contentPadding = contentPadding,
+                    library = library,
+                    onShuffle = viewModel::shuffle,
+                    onShowChart = viewModel::load,
+                    onClickChart = {
+                        navigator.push(DiscoverChartRoute(it.type.name, it.randomSeed))
+                    },
+                    onClickEntry = { navigator.push(DiscoverMangaRoute(it.remoteId, state.filter.tracker.name)) },
+                    onLongClickEntry = { preview = SeriesPreview(state.filter.tracker, it.remoteId) },
+                )
+            }
+            if (isFiltering) {
+                ChartFilterSheet(
+                    filter = state.filter,
+                    allowedRatings = state.allowedRatings,
+                    trackers = viewModel.trackers,
+                    seriesTypes = listOf(null) + SeriesType.entries,
+                    onChange = viewModel::setFilter,
+                    onDismissRequest = { isFiltering = false },
+                )
+            }
             preview?.let {
                 SeriesPreviewSheet(it, discoverViewModel, feedbackHandler, onDismissRequest = { preview = null })
             }
@@ -94,32 +107,16 @@ internal fun discoverChartsTab(): TabContent {
 
 @Composable
 private fun DiscoverChartsContent(
+    library: LibraryMatcher?,
     state: DiscoverChartsViewModel.State,
     contentPadding: PaddingValues,
-    onSelectTracker: (MangaTracker) -> Unit,
-    onSelectSeriesType: (SeriesType?) -> Unit,
+    onShuffle: () -> Unit,
     onShowChart: (Chart) -> Unit,
     onClickChart: (Chart) -> Unit,
     onClickEntry: (ChartEntry) -> Unit,
     onLongClickEntry: (ChartEntry) -> Unit,
 ) {
     LazyColumn(contentPadding = contentPadding) {
-        item(key = "filters") {
-            Column(modifier = Modifier.padding(vertical = MaterialTheme.padding.small)) {
-                ChipRow(
-                    options = state.trackers,
-                    selected = state.tracker,
-                    label = { it.name },
-                    onSelect = onSelectTracker,
-                )
-                ChipRow(
-                    options = listOf(null) + SeriesType.entries,
-                    selected = state.seriesType,
-                    label = { stringResource(it.titleRes) },
-                    onSelect = onSelectSeriesType,
-                )
-            }
-        }
         items(
             items = state.charts,
             key = { it.type },
@@ -129,12 +126,25 @@ private fun DiscoverChartsContent(
                 title = stringResource(chart.type.titleRes),
                 subtitle = stringResource(chart.summaryRes),
                 onClick = { onClickChart(chart) },
+                actions = {
+                    if (chart.type == ChartType.Random) {
+                        IconButton(onClick = onShuffle) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Refresh,
+                                contentDescription = stringResource(MR.strings.action_webview_refresh),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                },
             ) {
                 when (val result = state.results[chart]) {
                     null -> GlobalSearchLoadingResultItem()
                     is DiscoverChartsViewModel.Result.Failed -> GlobalSearchErrorResultItem(result.error.message)
                     is DiscoverChartsViewModel.Result.Success -> EntryRow(
                         entries = result.entries,
+                        library = library,
+                        tracker = state.filter.tracker,
                         onClickEntry = onClickEntry,
                         onLongClickEntry = onLongClickEntry,
                     )
@@ -143,7 +153,7 @@ private fun DiscoverChartsContent(
         }
         item(key = "credit") {
             Text(
-                text = stringResource(MR.strings.discover_chart_credit, state.tracker.name),
+                text = stringResource(MR.strings.discover_chart_credit, state.filter.tracker.name),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(MaterialTheme.padding.medium),
@@ -156,31 +166,9 @@ private fun DiscoverChartsContent(
 }
 
 @Composable
-internal fun <T> ChipRow(
-    options: List<T>,
-    selected: T,
-    label: @Composable (T) -> String,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = MaterialTheme.padding.medium),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-    ) {
-        options.forEach { option ->
-            FilterChip(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                label = { Text(text = label(option)) },
-            )
-        }
-    }
-}
-
-@Composable
 private fun EntryRow(
+    library: LibraryMatcher?,
+    tracker: MangaTracker,
     entries: List<ChartEntry>,
     onClickEntry: (ChartEntry) -> Unit,
     onLongClickEntry: (ChartEntry) -> Unit,
@@ -195,6 +183,9 @@ private fun EntryRow(
                     title = entry.title,
                     titleMaxLines = 3,
                     coverData = entry.toMangaCover(),
+                    coverBadgeStart = {
+                        InLibraryBadge(enabled = remember(library, entry) { library?.has(tracker, entry) == true })
+                    },
                     onClick = { onClickEntry(entry) },
                     onLongClick = { onLongClickEntry(entry) },
                 )

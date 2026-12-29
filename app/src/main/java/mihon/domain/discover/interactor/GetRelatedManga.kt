@@ -2,7 +2,6 @@ package mihon.domain.discover.interactor
 
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.manga.model.toSManga
-import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.network.HttpException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -22,14 +21,12 @@ import mihon.domain.discover.model.DiscoverFeedback
 import mihon.domain.discover.model.RelatedManga
 import mihon.domain.discover.repository.CatalogueRepository
 import mihon.domain.discover.repository.DiscoverRepository
-import mihon.domain.discover.repository.getByTitle
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.source.service.SourceManager
-import tachiyomi.domain.track.interactor.GetTracks
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
@@ -39,8 +36,7 @@ class GetRelatedManga(
     private val catalogueRepository: CatalogueRepository,
     private val discoverRepository: DiscoverRepository,
     private val searchCatalogue: SearchCatalogue,
-    private val getTracks: GetTracks,
-    private val trackerManager: TrackerManager,
+    private val findMangaCatalogueEntry: FindMangaCatalogueEntry,
     private val sourceManager: SourceManager,
     private val networkToLocalManga: NetworkToLocalManga,
 ) {
@@ -52,7 +48,7 @@ class GetRelatedManga(
      */
     suspend fun fromCatalogue(manga: Manga, seriesId: Long?, isComplete: Boolean): RelatedManga = coroutineScope {
         val attempts = Attempts()
-        val entry = attempts.run { findEntry(manga, seriesId) }
+        val entry = attempts.run { findMangaCatalogueEntry.await(manga, seriesId) }
             ?: return@coroutineScope RelatedManga(hasFailed = attempts.hasFailed)
 
         val sameSeries = async {
@@ -63,29 +59,47 @@ class GetRelatedManga(
         }
         val recommended = async { getRecommended(entry, isComplete, attempts) }
         val creators = if (isComplete) {
-            (entry.series.authors + entry.series.artists).distinct().take(MAX_CREATORS)
+            (entry.series.authors + entry.series.artists).distinct()
         } else {
             emptyList()
         }
         val byCreators = creators.map { creator ->
             async {
-                attempts.run { searchCatalogue.await(CatalogueQuery(creator = creator), page = 1, randomSeed = 0f) }
-                    ?.entries
-                    .orEmpty()
+                val query = CatalogueQuery(creator = creator)
+                buildList {
+                    var page = 1
+                    do {
+                        val result = attempts.run { searchCatalogue.await(query, page, randomSeed = 0f) } ?: break
+                        addAll(result.entries)
+                        page++
+                    } while (result.hasNext)
+                }
             }
         }
 
-        val knownIds = entry.relatedIds + entry.id
         RelatedManga(
+            catalogueRating = entry.rating,
             sameSeries = sameSeries.await().map { (relation, related) -> relation to related.toListing() },
             recommended = recommended.await().map { it.toListing() },
             creators = creators,
             byCreators = byCreators.awaitAll().flatten()
-                .distinctBy { it.series.id }
-                .filter { it.series.id !in knownIds },
+                .distinctBy { it.series.id },
             hasFailed = attempts.hasFailed,
+            expandableRecommendationsId = entry.id.takeIf {
+                isComplete && CatalogueRepository.VOTING_TRACKERS.any { it in entry.trackerIds }
+            },
         )
     }
+
+    suspend fun expandedRecommendations(seriesId: Long): Recommendations {
+        val attempts = Attempts()
+        val entry = attempts.run { catalogueRepository.getById(seriesId) }
+            ?: return Recommendations(emptyList(), hasFailed = true)
+        val entries = getRecommended(entry, isComplete = true, attempts, allPages = true)
+        return Recommendations(entries.map { it.toListing() }, attempts.hasFailed)
+    }
+
+    data class Recommendations(val entries: List<CatalogueListing>, val hasFailed: Boolean)
 
     /** What the source of [manga] says is related, for the few that do. */
     suspend fun fromSource(manga: Manga): List<Manga> = withContext(Dispatchers.IO) {
@@ -117,26 +131,11 @@ class GetRelatedManga(
         }
     }
 
-    private suspend fun findEntry(manga: Manga, seriesId: Long?): CatalogueEntry? {
-        if (seriesId != null) return catalogueRepository.getById(seriesId)
-
-        val tracked = getTracks.await(manga.id).mapNotNull { track ->
-            trackerManager.catalogueTracker(track.trackerId)?.let { it to track.remoteId }
-        }
-        val toldBySource = manga.trackers
-            // Its IDs come in two kinds that can't be told apart
-            .filterKeys { it != MangaTracker.MangaUpdates }
-            .mapNotNull { (tracker, id) -> id.toLongOrNull()?.let { tracker to it } }
-        (tracked + toldBySource).distinct().forEach { (tracker, id) ->
-            catalogueRepository.getByTracker(tracker, id)?.let { return it }
-        }
-        return catalogueRepository.getByTitle(manga.title, manga.author)
-    }
-
     private suspend fun getRecommended(
         entry: CatalogueEntry,
         isComplete: Boolean,
         attempts: Attempts,
+        allPages: Boolean = false,
     ): List<CatalogueEntry> = coroutineScope {
         val fromCatalogue = listOf(
             async { attempts.run { catalogueRepository.getReadersAlsoLike(entry.id) }.orEmpty() },
@@ -147,7 +146,7 @@ class GetRelatedManga(
         val known = fromCatalogue.flatten().map { (candidate, _) -> candidate }
         val fromTrackers = if (isComplete) {
             CatalogueRepository.VOTING_TRACKERS
-                .map { tracker -> async { getVoted(entry, tracker, known, attempts) } }
+                .map { tracker -> async { getVoted(entry, tracker, known, attempts, allPages) } }
                 .awaitAll()
         } else {
             emptyList()
@@ -161,22 +160,23 @@ class GetRelatedManga(
         }
     }
 
-    /** What readers voted for on [tracker], where only a few that aren't [known] yet are worth a request each. */
+    /** Resolve only a few new titles for the preview, and all available titles for the expanded shelf. */
     private suspend fun getVoted(
         entry: CatalogueEntry,
         tracker: MangaTracker,
         known: List<CatalogueEntry>,
         attempts: Attempts,
+        allPages: Boolean,
     ): List<Pair<CatalogueEntry, Double>> {
         val remoteId = entry.trackerIds[tracker] ?: return emptyList()
         val byRemoteId = known.associateBy { it.trackerIds[tracker] }
         var lookupsLeft = MAX_VOTED_LOOKUPS
-        return attempts.run { catalogueRepository.getVotedRecommendations(tracker, listOf(remoteId)) }
+        return attempts.run { catalogueRepository.getVotedRecommendations(tracker, listOf(remoteId), allPages) }
             ?.get(remoteId)
             .orEmpty()
             .sortedByDescending { (_, votes) -> votes }
             .mapNotNull { (id, votes) ->
-                val recommended = byRemoteId[id] ?: if (lookupsLeft > 0) {
+                val recommended = byRemoteId[id] ?: if (allPages || lookupsLeft > 0) {
                     lookupsLeft--
                     attempts.run { catalogueRepository.getByTracker(tracker, id) }
                 } else {
@@ -211,7 +211,6 @@ class GetRelatedManga(
     }
 
     companion object {
-        private const val MAX_CREATORS = 2
         private const val MAX_VOTED_LOOKUPS = 4
         private val SOURCE_TIMEOUT = 30.seconds
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -44,6 +45,7 @@ fun TabbedDialog(
     modifier: Modifier = Modifier,
     tabOverflowMenuContent: (@Composable ColumnScope.(() -> Unit) -> Unit)? = null,
     pagerState: PagerState = rememberPagerState { tabTitles.size },
+    fillHeight: Boolean = false,
     content: @Composable (Int) -> Unit,
 ) {
     AdaptiveSheet(
@@ -52,7 +54,7 @@ fun TabbedDialog(
     ) {
         val scope = rememberCoroutineScope()
 
-        Column {
+        Column(modifier = if (fillHeight) Modifier.fillMaxHeight() else Modifier) {
             Row {
                 PrimaryTabRow(
                     modifier = Modifier.weight(1f),
@@ -73,7 +75,11 @@ fun TabbedDialog(
             }
 
             HorizontalPager(
-                modifier = if (LocalSheetOpened.current) Modifier.animateContentSize() else Modifier,
+                modifier = when {
+                    fillHeight -> Modifier.weight(1f)
+                    LocalSheetOpened.current -> Modifier.animateContentSize()
+                    else -> Modifier
+                },
                 state = pagerState,
                 verticalAlignment = Alignment.Top,
                 pageContent = { page -> content(page) },

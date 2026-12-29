@@ -13,64 +13,77 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.domain.discover.interactor.GetChart
 import mihon.domain.discover.model.Chart
 import mihon.domain.discover.model.ChartEntry
+import mihon.domain.discover.model.ChartFilter
 import mihon.domain.discover.model.SeriesContentRating
-import mihon.domain.discover.model.SeriesType
 import mihon.domain.discover.service.DiscoverPreferences
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.random.Random
 
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class DiscoverChartsViewModel(
+    getLibraryMatcher: mihon.domain.discover.interactor.GetLibraryMatcher,
     private val getChart: GetChart,
-    discoverPreferences: DiscoverPreferences,
+    private val discoverPreferences: DiscoverPreferences,
 ) : ViewModel() {
+    val library = getLibraryMatcher.subscribe()
 
     private val mutableState = MutableStateFlow(
         State(
-            trackers = getChart.available(null).keys.toList(),
-            contentRatings = discoverPreferences.contentRatings.get(),
+            filter = discoverPreferences.chartFilter.get(),
+            allowedRatings = discoverPreferences.contentRatings.get(),
         ).withCharts(),
     )
     val state: StateFlow<State> = mutableState.asStateFlow()
 
+    val trackers = getChart.available(null).keys.toList()
+
     private val jobs = HashMap<Chart, Job>()
 
     init {
-        discoverPreferences.contentRatings.changes()
-            .onEach { ratings -> if (ratings != state.value.contentRatings) show { it.copy(contentRatings = ratings) } }
+        combine(
+            discoverPreferences.chartFilter.changes(),
+            discoverPreferences.contentRatings.changes(),
+        ) { filter, allowedRatings ->
+            val allowedFilter = filter.copy(contentRatings = filter.contentRatings intersect allowedRatings)
+            if (allowedFilter != state.value.filter || allowedRatings != state.value.allowedRatings) {
+                show { it.copy(filter = allowedFilter, allowedRatings = allowedRatings) }
+            }
+        }
             .launchIn(viewModelScope)
     }
 
-    fun setTracker(tracker: MangaTracker) = show { it.copy(tracker = tracker) }
+    fun setFilter(filter: ChartFilter) = discoverPreferences.chartFilter.set(
+        filter.copy(contentRatings = filter.contentRatings intersect discoverPreferences.contentRatings.get()),
+    )
 
-    fun setSeriesType(seriesType: SeriesType?) = show { it.copy(seriesType = seriesType) }
+    /** Gets all of them again, as far as they aren't too new for that, and picks other random series. */
+    fun refresh() = show { it.copy(randomSeed = Random.nextFloat(), results = emptyMap()) }
 
-    /** Tries what failed again, and picks other random series. */
-    fun refresh() = show { it.copy(randomSeed = Random.nextFloat()) }
+    fun shuffle() = show { it.copy(randomSeed = Random.nextFloat()) }
 
     private fun show(change: (State) -> State) {
         // Nobody waits for the charts that go out of view
         jobs.values.forEach { it.cancel() }
         jobs.clear()
         mutableState.update { state ->
-            change(state).withCharts().copy(results = state.results.filterValues { it is Result.Success })
+            val changed = change(state)
+            changed.withCharts().copy(results = changed.results.filterValues { it is Result.Success })
         }
     }
 
     private fun State.withCharts(): State = copy(
-        charts = getChart.available(seriesType).getValue(tracker)
-            .map { Chart(tracker, it, seriesType, randomSeed, contentRatings) },
+        charts = getChart.available(filter.seriesType).getValue(filter.tracker)
+            .map { type -> filter.toChart(type, randomSeed, allowedRatings) },
     )
 
     /** Called for the charts that come into view, so that the others aren't asked for. */
@@ -91,10 +104,8 @@ class DiscoverChartsViewModel(
 
     @Immutable
     data class State(
-        val trackers: List<MangaTracker>,
-        val contentRatings: Set<SeriesContentRating>,
-        val tracker: MangaTracker = MangaTracker.MangaBaka,
-        val seriesType: SeriesType? = null,
+        val filter: ChartFilter,
+        val allowedRatings: Set<SeriesContentRating>,
         val randomSeed: Float = Random.nextFloat(),
         val charts: List<Chart> = emptyList(),
         val results: Map<Chart, Result> = emptyMap(),

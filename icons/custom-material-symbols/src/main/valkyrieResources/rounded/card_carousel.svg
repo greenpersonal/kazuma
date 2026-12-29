@@ -1,0 +1,6 @@
+<!--
+  Custom Material Symbols Rounded 'card_carousel'.
+  A card with the edges of the ones before and after it, drawn at the Material Symbols stroke weight.
+  SPDX-License-Identifier: Apache-2.0
+-->
+<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 -960 960 960" width="24"><path d="M360-160q-33 0-56.5-23.5T280-240v-480q0-33 23.5-56.5T360-800h240q33 0 56.5 23.5T680-720v480q0 33-23.5 56.5T600-160H360Zm0-80h240v-480H360v480ZM120-280q-17 0-28.5-11.5T80-320v-320q0-17 11.5-28.5T120-680q17 0 28.5 11.5T160-640v320q0 17-11.5 28.5T120-280Zm720 0q-17 0-28.5-11.5T800-320v-320q0-17 11.5-28.5T840-680q17 0 28.5 11.5T880-640v320q0 17-11.5 28.5T840-280Z"/></svg>

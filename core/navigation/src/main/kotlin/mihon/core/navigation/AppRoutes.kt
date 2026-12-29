@@ -30,18 +30,23 @@ data class MangaRoute(
 data class DiscoverRowRoute(val type: String, val subject: String?) : NavKey
 
 @Serializable
-data class DiscoverChartRoute(
-    val tracker: String,
-    val type: String,
-    val seriesType: String?,
-    val randomSeed: Float,
-) : NavKey
+data class DiscoverChartRoute(val type: String, val randomSeed: Float) : NavKey
+
+@Serializable
+data class MangaSeriesInfoRoute(val mangaId: Long) : NavKey
 
 @Serializable
 data class RelatedMangaRoute(val mangaId: Long) : NavKey
 
 @Serializable
 data object DiscoverQueueRoute : NavKey
+
+@Serializable
+data class DiscoverFilterRoute(
+    val term: String,
+    val creator: Boolean,
+    val fallbackToGlobalSearch: Boolean = true,
+) : NavKey
 
 /** A series by its ID on [tracker]. */
 @Serializable
@@ -58,6 +63,7 @@ data class TrackInfoDialogRoute(
 data class GlobalSearchRoute(
     val searchQuery: String = "",
     val extensionFilter: String? = null,
+    val mangaSelectionResultKey: String? = null,
 ) : NavKey
 
 @Serializable
@@ -67,6 +73,7 @@ data object UpcomingRoute : NavKey
 data class BrowseSourceRoute(
     val sourceId: Long,
     val listingQuery: String?,
+    val mangaSelectionResultKey: String? = null,
 ) : NavKey
 
 @Serializable

@@ -21,6 +21,8 @@ data class CatalogueSeries(
     val year: Int?,
     /** Null when it isn't known, such as for picks from before it was kept. */
     val contentRating: SeriesContentRating? = null,
+    /** Null when it isn't known, such as for picks from before it was kept. */
+    val type: SeriesType? = null,
 )
 
 /**

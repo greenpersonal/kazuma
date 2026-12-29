@@ -1,5 +1,10 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -32,6 +37,7 @@ fun TabbedScreen(
     titleRes: StringResource,
     tabs: List<TabContent>,
     state: PagerState = rememberPagerState { tabs.size },
+    searchPlaceholder: String? = null,
     searchQuery: String? = null,
     onChangeSearchQuery: (String?) -> Unit = {},
 ) {
@@ -46,9 +52,24 @@ fun TabbedScreen(
             SearchToolbar(
                 titleContent = { AppBarTitle(stringResource(titleRes)) },
                 searchEnabled = searchEnabled,
+                placeholderText = searchPlaceholder,
                 searchQuery = if (searchEnabled) searchQuery else null,
                 onChangeSearchQuery = onChangeSearchQuery,
-                actions = { AppBarActions(tab.actions) },
+                actions = {
+                    // The others stay where they are when it comes or goes
+                    Box {
+                        AnimatedContent(
+                            targetState = tab.leadingAction,
+                            transitionSpec = { (fadeIn() togetherWith fadeOut()).using(null) },
+                            contentKey = { it?.title },
+                            label = "Leading action",
+                        ) { action ->
+                            if (action != null) AppBarActions(listOf(action))
+                        }
+                        tab.leadingMenu()
+                    }
+                    AppBarActions(tab.actions)
+                },
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -92,6 +113,10 @@ data class TabContent(
     val titleRes: StringResource,
     val badgeNumber: Int? = null,
     val searchEnabled: Boolean = false,
+    /** One that other tabs don't have, before the [actions] that they do. */
+    val leadingAction: AppBar.Action? = null,
+    /** One that the [leadingAction] opens. */
+    val leadingMenu: @Composable () -> Unit = {},
     val actions: List<AppBar.AppBarAction> = listOf(),
     val content: @Composable (contentPadding: PaddingValues, snackbarHostState: SnackbarHostState) -> Unit,
 )

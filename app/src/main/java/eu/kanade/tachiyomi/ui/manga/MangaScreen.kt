@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
+import androidx.navigation3.runtime.result.ResultEffect
 import androidx.navigation3.runtime.result.ResultEventBus
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.domain.manga.model.toSManga
@@ -61,6 +62,7 @@ import mihon.core.navigation.MigrationConfigRoute
 import mihon.core.navigation.Navigator
 import mihon.core.navigation.TrackInfoDialogRoute
 import mihon.core.navigation.WebViewRoute
+import mihon.domain.discover.model.CatalogueSeries
 import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.core.common.util.system.logcat
@@ -73,6 +75,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 fun MangaScreen(
     mangaId: Long,
     fromSource: Boolean,
+    onWrongMangaOrSource: ((CatalogueSeries) -> Unit)? = null,
 ) {
     val navigator = LocalNavigator.current
     val resultEventBus = LocalResultEventBus.current
@@ -86,6 +89,16 @@ fun MangaScreen(
         }
 
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val selectionKey = "discover-source-manga-$mangaId"
+    if (onWrongMangaOrSource == null) {
+        ResultEffect<Long>(resultKey = selectionKey) { targetId ->
+            viewModel.replaceLinkedSeries(targetId) {
+                if (navigator.current == MangaRoute(mangaId, fromSource)) {
+                    navigator.replace(MangaRoute(targetId, true))
+                }
+            }
+        }
+    }
 
     if (state is MangaViewModel.State.Loading) {
         LoadingScreen()
@@ -168,7 +181,17 @@ fun MangaScreen(
         onMigrateClicked = {
             navigator.push(MigrationConfigRoute(successState.manga.id))
         }.takeIf { successState.manga.favorite },
-        onUnlinkClicked = viewModel::unlinkSeries.takeIf { successState.linkedSeries != null },
+        onUnlinkClicked = successState.linkedSeries?.let { series ->
+            {
+                if (onWrongMangaOrSource != null) {
+                    onWrongMangaOrSource(series)
+                } else {
+                    navigator.push(
+                        GlobalSearchRoute(searchQuery = series.title, mangaSelectionResultKey = selectionKey),
+                    )
+                }
+            }
+        },
         onEditNotesClicked = { navigator.push(MangaNotesRoute(mangaId = successState.manga.id)) },
         onMultiBookmarkClicked = viewModel::bookmarkChapters,
         onMultiMarkAsReadClicked = viewModel::markChaptersRead,

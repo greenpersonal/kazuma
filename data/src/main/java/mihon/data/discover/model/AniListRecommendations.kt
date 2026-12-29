@@ -25,7 +25,11 @@ data class AniListRecommendations(
     @Serializable
     data class Recommendations(
         val nodes: List<Recommendation>,
+        val pageInfo: PageInfo? = null,
     )
+
+    @Serializable
+    data class PageInfo(val hasNextPage: Boolean)
 
     @Serializable
     data class Recommendation(

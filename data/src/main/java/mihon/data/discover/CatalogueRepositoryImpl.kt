@@ -248,9 +248,10 @@ class CatalogueRepositoryImpl(
     override suspend fun getVotedRecommendations(
         tracker: MangaTracker,
         remoteIds: List<Long>,
+        allPages: Boolean,
     ): Map<Long, List<Pair<Long, Int>>> {
         return when (tracker) {
-            MangaTracker.AniList -> getAniListRecommendations(remoteIds)
+            MangaTracker.AniList -> getAniListRecommendations(remoteIds, allPages)
             MangaTracker.MyAnimeList -> remoteIds.associateWith { getMyAnimeListRecommendations(it) }
             MangaTracker.MangaUpdates -> remoteIds.associateWith { getMangaUpdatesRecommendations(it) }
             else -> throw IllegalArgumentException("$tracker doesn't tell what its readers recommend")
@@ -275,28 +276,48 @@ class CatalogueRepositoryImpl(
             .map { it.seriesId to it.weight }
     }
 
-    private suspend fun getAniListRecommendations(aniListIds: List<Long>): Map<Long, List<Pair<Long, Int>>> {
-        if (aniListIds.isEmpty()) return emptyMap()
+    private suspend fun getAniListRecommendations(
+        aniListIds: List<Long>,
+        allPages: Boolean,
+    ): Map<Long, List<Pair<Long, Int>>> {
+        val recommendations = mutableMapOf<Long, MutableList<Pair<Long, Int>>>()
+        var remaining = aniListIds
+        var page = 1
+        while (remaining.isNotEmpty()) {
+            val media = getAniListRecommendationsPage(remaining, page)
+            media.forEach { entry ->
+                val votes = entry.recommendations?.nodes.orEmpty().mapNotNull { node ->
+                    val recommended = node.mediaRecommendation ?: return@mapNotNull null
+                    val rating = node.rating ?: 0
+                    val isManga = recommended.type == "MANGA" && recommended.format != "NOVEL"
+                    (recommended.id to rating).takeIf { isManga && rating > 0 }
+                }
+                recommendations.getOrPut(entry.id, ::mutableListOf).addAll(votes)
+            }
+            if (!allPages) break
+            remaining = media.filter { it.recommendations?.pageInfo?.hasNextPage == true }.map { it.id }
+            page++
+        }
+        return recommendations.mapValues { (_, votes) -> votes.distinctBy { it.first } }
+    }
+
+    private suspend fun getAniListRecommendationsPage(
+        aniListIds: List<Long>,
+        page: Int,
+    ): List<AniListRecommendations.Media> {
         val body = buildJsonObject {
             put("query", RECOMMENDATIONS_QUERY)
             putJsonObject("variables") {
                 put("ids", buildJsonArray { aniListIds.forEach { add(JsonPrimitive(it)) } })
+                put("page", page)
             }
         }
             .toString()
             .toRequestBody("application/json".toMediaType())
         return catalogueClient.execute<AniListRecommendations>(
-            catalogueClient.client,
+            if (page == 1) catalogueClient.client else catalogueClient.searchClient,
             POST(ANILIST_URL, body = body),
         ).data.Page.media
-            .associate { media ->
-                media.id to media.recommendations?.nodes.orEmpty().mapNotNull { node ->
-                    val recommended = node.mediaRecommendation ?: return@mapNotNull null
-                    val votes = node.rating ?: 0
-                    val isManga = recommended.type == "MANGA" && recommended.format != "NOVEL"
-                    (recommended.id to votes).takeIf { isManga && votes > 0 }
-                }
-            }
     }
 
     private fun List<NetworkSeries>.toEntries(): List<CatalogueEntry> {
@@ -313,11 +334,12 @@ class CatalogueRepositoryImpl(
         private const val MAX_SEARCH_RESULTS = 12_000
 
         private val RECOMMENDATIONS_QUERY = $$"""
-            query($ids: [Int]) {
+            query($ids: [Int], $page: Int) {
                 Page(perPage: 25) {
                     media(id_in: $ids, type: MANGA) {
                         id
-                        recommendations(perPage: 20, sort: RATING_DESC) {
+                        recommendations(page: $page, perPage: 20, sort: RATING_DESC) {
+                            pageInfo { hasNextPage }
                             nodes { rating mediaRecommendation { id type format } }
                         }
                     }

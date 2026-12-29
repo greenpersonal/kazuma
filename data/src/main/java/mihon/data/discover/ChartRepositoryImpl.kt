@@ -102,8 +102,17 @@ class ChartRepositoryImpl(
         )
         return ChartPage(
             entries = result.data.filter { it.state == "active" }
-                .map { it.toListing().series }
-                .map { ChartEntry(it.id, it.title, it.coverUrl) },
+                .map { it.toListing() }
+                .map { (series, _, trackerIds) ->
+                    ChartEntry(
+                        remoteId = series.id,
+                        title = series.title,
+                        coverUrl = series.coverUrl,
+                        altTitles = series.altTitles,
+                        authors = series.authors + series.artists,
+                        trackerIds = trackerIds,
+                    )
+                },
             hasNext = result.pagination.next != null,
         )
     }
@@ -144,7 +153,14 @@ class ChartRepositoryImpl(
         ).data.Page
         return ChartPage(
             entries = result.media.map {
-                ChartEntry(it.id, it.title.english ?: it.title.userPreferred, it.coverImage?.large)
+                ChartEntry(
+                    remoteId = it.id,
+                    title = it.title.english ?: it.title.userPreferred,
+                    coverUrl = it.coverImage?.large,
+                    altTitles = listOfNotNull(it.title.userPreferred, it.title.romaji, it.title.native) + it.synonyms,
+                    authors = it.staff?.nodes.orEmpty().mapNotNull { person -> person.name?.full },
+                    trackerIds = it.idMal?.let { id -> mapOf(MangaTracker.MyAnimeList to id) }.orEmpty(),
+                )
             },
             hasNext = result.pageInfo.hasNextPage,
         )
@@ -158,7 +174,7 @@ class ChartRepositoryImpl(
         }
         val url = "$MY_ANIME_LIST_URL/manga/ranking".toHttpUrl().newBuilder()
             .addQueryParameter("ranking_type", ranking)
-            .addQueryParameter("fields", "media_type,alternative_titles,nsfw")
+            .addQueryParameter("fields", "media_type,alternative_titles,nsfw,authors{first_name,last_name}")
             .addQueryParameter("nsfw", "${chart.allowsAdult}")
             .addQueryParameter("limit", "$PAGE_SIZE")
             .addQueryParameter("offset", "${(page - 1) * PAGE_SIZE}")
@@ -178,6 +194,9 @@ class ChartRepositoryImpl(
                         remoteId = it.id,
                         title = it.alternativeTitles?.en?.ifBlank { null } ?: it.title,
                         coverUrl = it.cover?.large ?: it.cover?.medium,
+                        altTitles = listOfNotNull(it.title, it.alternativeTitles?.ja) +
+                            it.alternativeTitles?.synonyms.orEmpty(),
+                        authors = it.authors.map { (person) -> "${person.firstName} ${person.lastName}" },
                     )
                 },
             hasNext = result.paging?.next != null,
@@ -243,7 +262,10 @@ class ChartRepositoryImpl(
                         countryOfOrigin: $country, startDate_greater: $startedAfter, startDate_lesser: $startedBefore
                     ) {
                         id
-                        title { english userPreferred }
+                        idMal
+                        title { english userPreferred romaji native }
+                        synonyms
+                        staff(perPage: 5, sort: RELEVANCE) { nodes { name { full } } }
                         coverImage { large }
                     }
                 }

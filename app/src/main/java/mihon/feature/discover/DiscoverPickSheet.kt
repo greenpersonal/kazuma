@@ -1,5 +1,7 @@
 package mihon.feature.discover
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.TabbedDialogPaddings
@@ -96,12 +100,18 @@ internal data class SeriesPreview(
 )
 
 @Composable
-private fun SeriesSheet(
+internal fun SeriesSheet(
     series: CatalogueSeries,
     onDismissRequest: () -> Unit,
-    onFeedback: (DiscoverFeedback) -> Unit,
+    onFeedback: ((DiscoverFeedback) -> Unit)?,
     reason: String? = null,
 ) {
+    val navigator = mihon.core.navigation.LocalNavigator.current
+    val open = {
+        onDismissRequest()
+        navigator.push(mihon.core.navigation.DiscoverMangaRoute(series.id))
+        Unit
+    }
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         Column(
             modifier = Modifier
@@ -110,7 +120,7 @@ private fun SeriesSheet(
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
         ) {
             Row(
-                modifier = Modifier.padding(
+                modifier = Modifier.clickable(onClick = open).padding(
                     start = TabbedDialogPaddings.Horizontal,
                     top = MaterialTheme.padding.medium,
                     end = TabbedDialogPaddings.Horizontal,
@@ -132,24 +142,67 @@ private fun SeriesSheet(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    if (reason != null) {
-                        Text(text = reason, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (reason != null) {
+                Text(
+                    text = reason,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal),
+                )
+            }
+            series.description?.let { description ->
+                val expanded = androidx.compose.runtime.remember(series.id) {
+                    androidx.compose.runtime.mutableStateOf(false)
+                }
+                val overflow = androidx.compose.runtime.remember(description) {
+                    androidx.compose.runtime.mutableStateOf(false)
+                }
+                val scroll = rememberScrollState()
+                val fade = MaterialTheme.colorScheme.surfaceContainerHigh
+                Box(
+                    modifier = Modifier.weight(1f, fill = false)
+                        .padding(horizontal = TabbedDialogPaddings.Horizontal),
+                ) {
+                    if (expanded.value) {
+                        MarkdownRender(
+                            content = description.replace(Regex("(?m)^ *- +"), "\n- "),
+                            modifier = Modifier.verticalScroll(scroll),
+                            loadImages = false,
+                        )
+                    } else {
+                        Text(
+                            text = description.replace(Regex("[*_]{1,3}"), "").trim(),
+                            maxLines = 6,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            onTextLayout = { overflow.value = it.hasVisualOverflow },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (if (expanded.value) scroll.canScrollForward else overflow.value) {
+                        Box(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(20.dp)
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, fade))),
+                        )
+                    }
+                }
+                if (overflow.value) {
+                    androidx.compose.material3.TextButton(
+                        modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal),
+                        onClick = { expanded.value = !expanded.value },
+                    ) {
+                        Text(stringResource(if (expanded.value) MR.strings.discover_less else MR.strings.discover_more))
+                        ExpansionArrow(expanded.value)
                     }
                 }
             }
-            series.description?.let {
-                MarkdownRender(
-                    content = it,
-                    // Only the description scrolls, so that a long one leaves the actions in view
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = TabbedDialogPaddings.Horizontal)
-                        .secondaryItemAlpha(),
-                    loadImages = false,
-                )
-            }
             Column(modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal)) {
+                androidx.compose.material3.Button(onClick = open, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(MR.strings.discover_open))
+                }
+                if (onFeedback == null) return@Column
                 HorizontalDivider()
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.discover_not_for_me),

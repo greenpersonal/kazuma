@@ -11,6 +11,13 @@ import tachiyomi.domain.manga.model.MangaStatus
 class TitleMatcherTest {
 
     @Test
+    fun `Catalogue matching handles mixed scripts and compatibility characters`() {
+        TitleMatcher.normalize("ＶＥＩＬ ③ – カフェ / café!") shouldBe "veil3カフェcafe"
+        TitleMatcher.normalize("20th Century Boys!") shouldBe "20thcenturyboys"
+        TitleMatcher.normalize("𠮷 — ば") shouldBe "𠮷ば"
+    }
+
+    @Test
     fun `Ignores case, punctuation and accents`() {
         TitleMatcher.normalize("Pokémon: Adventures!") shouldBe TitleMatcher.normalize("POKEMON Adventures")
     }

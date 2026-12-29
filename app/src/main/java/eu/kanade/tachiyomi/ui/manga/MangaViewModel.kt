@@ -1108,8 +1108,12 @@ class MangaViewModel(
         dialog.value = Dialog.Migrate(target = manga, current = duplicate)
     }
 
-    fun unlinkSeries() {
-        viewModelScope.launch { setLinkedSeries.await(mangaId, series = null) }
+    fun replaceLinkedSeries(targetId: Long, onComplete: () -> Unit) {
+        viewModelScope.launch {
+            val series = getLinkedSeries.subscribe(mangaId).first() ?: return@launch
+            setLinkedSeries.await(targetId, series, previousMangaId = mangaId)
+            onComplete()
+        }
     }
 
     fun setExcludedScanlators(excludedScanlators: Set<String>) {

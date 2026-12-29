@@ -36,10 +36,13 @@ import mihon.domain.discover.model.CatalogueListing
 import mihon.domain.discover.model.CataloguePage
 import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.CatalogueSeries
+import mihon.domain.discover.model.ReadingStatus
 import mihon.domain.discover.repository.OfflineCatalogueRepository
 import mihon.domain.discover.repository.OfflineCatalogueRepository.Info
 import mihon.domain.discover.repository.OfflineCatalogueRepository.NotEnoughSpaceException
 import mihon.domain.discover.repository.OfflineCatalogueRepository.Step
+import mihon.domain.discover.service.LibraryMatcher
+import mihon.domain.discover.service.ReadingStatuses
 import okio.BufferedSource
 import okio.HashingSource
 import okio.IOException
@@ -50,6 +53,7 @@ import okio.sink
 import okio.source
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.MangaStatus
+import tachiyomi.domain.manga.model.MangaTracker
 import java.io.File
 import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration
@@ -66,6 +70,11 @@ class OfflineCatalogueRepositoryImpl(
 
     private val directory = File(context.noBackupFilesDir, "catalogue")
     private val database = File(directory, "catalogue.db")
+    private val matchesFile = File(directory, "library-matches.json")
+
+    @Serializable
+    private data class Matches(val key: String, val ids: Set<Long>)
+
     private val infoFile = File(directory, "catalogue.json")
     private val temporaryDirectory = context.cacheDir
 
@@ -133,6 +142,91 @@ class OfflineCatalogueRepositoryImpl(
             hasNext = offset + found.size < total && found.isNotEmpty(),
         )
             .also { logcat { "Found $total offline in ${start.elapsedNow()}" } }
+    }
+
+    override suspend fun visibleCount(query: CatalogueQuery, excluded: Set<Long>): Int? = read { connection ->
+        val request = OfflineCatalogueQuery(query, 0f)
+        connection.query(request.countSql(excluded), request.countArguments) { it.getLong(0).toInt() }.single()
+    }
+
+    // Keep the title scan off the paging connection. Only possible title matches need author verification.
+    override suspend fun hiddenIds(
+        library: LibraryMatcher?,
+        statuses: ReadingStatuses,
+        hidden: Set<ReadingStatus>,
+    ): Set<Long>? = withContext(Dispatchers.IO) {
+        if (library == null && hidden.isEmpty()) return@withContext emptySet()
+        val snapshot = info.value ?: return@withContext null
+        val key = if (library != null && hidden.isEmpty()) {
+            "1:" + snapshot.date + ":" + library.cacheKey
+        } else {
+            null
+        }
+        if (key != null && matchesFile.exists()) {
+            val cached = runCatching { json.decodeFromString<Matches>(matchesFile.readText()) }.getOrNull()
+            if (cached?.key == key) return@withContext cached.ids
+        }
+        val context = coroutineContext
+        val db = lock.withLock {
+            if (info.value == null) return@withContext null
+            BundledSQLiteDriver().open(database.path)
+        }
+        db.use { connection ->
+            connection.execSQL("PRAGMA query_only = 1")
+            val ids = mutableSetOf<Long>()
+            fun matches(tracker: MangaTracker, id: Long): Boolean =
+                library?.has(tracker, id) == true || statuses.matches(tracker, id, hidden)
+            val sql = "SELECT id, anilist_id, my_anime_list_id, manga_updates_id, kitsu_id FROM detail"
+            connection.prepare(sql).use { row ->
+                val sites = listOf(
+                    MangaTracker.AniList,
+                    MangaTracker.MyAnimeList,
+                    MangaTracker.MangaUpdates,
+                    MangaTracker.Kitsu,
+                )
+                while (row.step()) {
+                    context.ensureActive()
+                    val id = row.getLong(0)
+                    if (matches(MangaTracker.MangaBaka, id) || sites.indices.any { index ->
+                            val column = index + 1
+                            val radix = if (sites[index] == MangaTracker.MangaUpdates) 36 else 10
+                            !row.isNull(column) && row.getText(column).toLongOrNull(radix)
+                                ?.let { matches(sites[index], it) } == true
+                        }
+                    ) {
+                        ids.add(id)
+                    }
+                }
+            }
+            if (library != null) {
+                val candidates = mutableSetOf<Long>()
+                connection.prepare("SELECT entry_id, title FROM title").use { row ->
+                    while (row.step()) {
+                        context.ensureActive()
+                        val id = row.getLong(0)
+                        if (id !in ids && id !in candidates && library.mayMatchTitle(row.getText(1))) candidates.add(id)
+                    }
+                }
+                candidates.chunked(100).forEach { chunk ->
+                    context.ensureActive()
+                    connection.getListings(chunk).filter { library.has(it) }.forEach { ids.add(it.series.id) }
+                }
+            }
+            if (key != null) {
+                lock.withLock {
+                    if (info.value === snapshot) {
+                        try {
+                            val temp = File(directory, "library-matches.tmp")
+                            temp.writeText(json.encodeToString(Matches(key, ids)))
+                            temp.renameTo(matchesFile)
+                        } catch (e: IOException) {
+                            logcat(LogPriority.WARN, e) { "Could not cache library matches" }
+                        }
+                    }
+                }
+            }
+            ids
+        }
     }
 
     override suspend fun getSeries(id: Long): CatalogueListing? = read { connection ->
@@ -235,7 +329,7 @@ class OfflineCatalogueRepositoryImpl(
         val archive = File(directory, file.name)
         directory.listFiles().orEmpty()
             // What's left of earlier ones that were never finished
-            .filter { it !in setOf(archive, database, infoFile) }
+            .filter { it !in setOf(archive, database, infoFile, matchesFile) }
             .forEach { it.delete() }
 
         val needed = file.size * NEEDED_SPACE_RATIO - archive.length()
@@ -357,6 +451,7 @@ class OfflineCatalogueRepositoryImpl(
 
     private suspend fun replace(new: File, stored: StoredInfo) = lock.withLock {
         close()
+        matchesFile.delete()
         infoFile.delete()
         if (!new.renameTo(database)) throw IOException("Couldn't replace the catalogue")
         infoFile.writeText(json.encodeToString(stored))

@@ -119,21 +119,26 @@ class DiscoverRepositoryImpl(
         return database.discoverQueries.getLinkedMangaId(seriesId).awaitAsOneOrNull()
     }
 
-    override suspend fun linkSeries(mangaId: Long, series: CatalogueSeries) {
-        database.discoverQueries.linkSeries(
-            mangaId = mangaId,
-            seriesId = series.id,
-            title = series.title,
-            altTitles = series.altTitles,
-            authors = series.authors,
-            artists = series.artists,
-            description = series.description,
-            genres = series.genres,
-            status = series.status,
-            cover = series.coverUrl,
-            year = series.year?.toLong(),
-            linkedAt = Clock.System.now(),
-        )
+    override suspend fun linkSeries(mangaId: Long, series: CatalogueSeries, previousMangaId: Long?) {
+        database.transaction {
+            database.discoverQueries.linkSeries(
+                mangaId = mangaId,
+                seriesId = series.id,
+                title = series.title,
+                altTitles = series.altTitles,
+                authors = series.authors,
+                artists = series.artists,
+                description = series.description,
+                genres = series.genres,
+                status = series.status,
+                cover = series.coverUrl,
+                year = series.year?.toLong(),
+                linkedAt = Clock.System.now(),
+            )
+            if (previousMangaId != null && previousMangaId != mangaId) {
+                database.discoverQueries.unlinkMatchingSeries(previousMangaId, series.id)
+            }
+        }
     }
 
     override suspend fun unlinkSeries(mangaId: Long) {

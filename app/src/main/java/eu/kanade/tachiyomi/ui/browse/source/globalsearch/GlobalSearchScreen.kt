@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.GlobalSearchScreen
 import mihon.core.navigation.BrowseSourceRoute
@@ -18,16 +19,31 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 fun GlobalSearchScreen(
     searchQuery: String,
     extensionFilter: String?,
+    mangaSelectionResultKey: String? = null,
 ) {
     val navigator = LocalNavigator.current
+    val resultEventBus = LocalResultEventBus.current
 
     val viewModel =
         assistedMetroViewModel<GlobalSearchViewModel, GlobalSearchViewModel.Factory> {
-            create(initialQuery = searchQuery, initialExtensionFilter = extensionFilter)
+            create(
+                initialQuery = searchQuery,
+                initialExtensionFilter = extensionFilter,
+                initialSourceFilter = if (mangaSelectionResultKey ==
+                    null
+                ) {
+                    SourceFilter.PinnedOnly
+                } else {
+                    SourceFilter.All
+                },
+            )
         }
     val state by viewModel.state.collectAsState()
     var showSingleLoadingScreen by remember {
-        mutableStateOf(searchQuery.isNotEmpty() && !extensionFilter.isNullOrEmpty() && state.total == 1)
+        mutableStateOf(
+            mangaSelectionResultKey == null && searchQuery.isNotEmpty() &&
+                !extensionFilter.isNullOrEmpty() && state.total == 1,
+        )
     }
 
     if (showSingleLoadingScreen) {
@@ -57,10 +73,18 @@ fun GlobalSearchScreen(
             getManga = { viewModel.getManga(it) },
             onChangeSearchFilter = viewModel::setSourceFilter,
             onToggleResults = viewModel::toggleFilterResults,
+            isSelectingManga = mangaSelectionResultKey != null,
             onClickSource = {
-                navigator.push(BrowseSourceRoute(it.id, state.searchQuery))
+                navigator.push(BrowseSourceRoute(it.id, state.searchQuery, mangaSelectionResultKey))
             },
-            onClickItem = { navigator.push(MangaRoute(it.id, true)) },
+            onClickItem = {
+                if (mangaSelectionResultKey == null) {
+                    navigator.push(MangaRoute(it.id, true))
+                } else {
+                    resultEventBus.sendResult(resultKey = mangaSelectionResultKey, result = it.id)
+                    navigator.pop()
+                }
+            },
             onLongClickItem = { navigator.push(MangaRoute(it.id, true)) },
         )
     }

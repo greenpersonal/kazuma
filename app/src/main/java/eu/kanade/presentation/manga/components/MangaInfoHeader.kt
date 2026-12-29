@@ -262,6 +262,7 @@ fun ExpandableMangaDescription(
     onCopyTagToClipboard: (tag: String) -> Unit,
     onEditNotes: () -> Unit,
     modifier: Modifier = Modifier,
+    onDiscoverTagSearch: ((String) -> Unit)? = null,
 ) {
     Column(modifier = modifier) {
         val (expanded, onExpanded) = rememberSaveable {
@@ -302,6 +303,15 @@ fun ExpandableMangaDescription(
                             showMenu = false
                         },
                     )
+                    if (onDiscoverTagSearch != null) {
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(MR.strings.discover_search_tag)) },
+                            onClick = {
+                                showMenu = false
+                                onDiscoverTagSearch(tagSelected)
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(text = stringResource(MR.strings.action_copy_to_clipboard)) },
                         onClick = {

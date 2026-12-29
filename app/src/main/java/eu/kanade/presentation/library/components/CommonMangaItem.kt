@@ -190,6 +190,7 @@ fun MangaComfortableGridItem(
     coverAlpha: Float = 1f,
     coverBadgeStart: (@Composable RowScope.() -> Unit)? = null,
     coverBadgeEnd: (@Composable RowScope.() -> Unit)? = null,
+    coverBadgeBottomStart: (@Composable RowScope.() -> Unit)? = null,
     onClickContinueReading: (() -> Unit)? = null,
 ) {
     GridItemSelectable(
@@ -209,6 +210,7 @@ fun MangaComfortableGridItem(
                 },
                 badgesStart = coverBadgeStart,
                 badgesEnd = coverBadgeEnd,
+                badgesBottomStart = coverBadgeBottomStart,
                 content = {
                     if (onClickContinueReading != null) {
                         ContinueReadingButton(
@@ -226,7 +228,8 @@ fun MangaComfortableGridItem(
                 modifier = Modifier.padding(4.dp),
                 title = title,
                 style = MaterialTheme.typography.titleSmall,
-                minLines = if (subtitle == null) 2 else 1,
+                // Lazy rows measure only visible covers. Reserve the full title slot as they scroll.
+                minLines = titleMaxLines,
                 maxLines = titleMaxLines,
             )
             if (subtitle != null) {
@@ -253,6 +256,7 @@ private fun MangaGridCover(
     cover: @Composable BoxScope.() -> Unit = {},
     badgesStart: (@Composable RowScope.() -> Unit)? = null,
     badgesEnd: (@Composable RowScope.() -> Unit)? = null,
+    badgesBottomStart: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable (BoxScope.() -> Unit)? = null,
 ) {
     Box(
@@ -277,6 +281,15 @@ private fun MangaGridCover(
                     .padding(4.dp)
                     .align(Alignment.TopEnd),
                 content = badgesEnd,
+            )
+        }
+
+        if (badgesBottomStart != null) {
+            BadgeGroup(
+                modifier = Modifier
+                    .padding(4.dp)
+                    .align(Alignment.BottomStart),
+                content = badgesBottomStart,
             )
         }
     }

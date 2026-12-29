@@ -1,6 +1,5 @@
 package mihon.core.navigation
 
-import androidx.compose.ui.platform.LocalContext
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import eu.kanade.presentation.more.settings.screen.SettingsAdvancedScreen
@@ -44,15 +43,13 @@ import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.stats.StatsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
-import mihon.app.di.appGraph
-import mihon.domain.discover.model.Chart
 import mihon.domain.discover.model.ChartType
 import mihon.domain.discover.model.DiscoverRow
-import mihon.domain.discover.model.SeriesType
 import mihon.feature.discover.DiscoverChartScreen
 import mihon.feature.discover.DiscoverMangaScreen
 import mihon.feature.discover.DiscoverQueueScreen
 import mihon.feature.discover.DiscoverRowScreen
+import mihon.feature.discover.MangaSeriesInfoScreen
 import mihon.feature.discover.RelatedMangaScreen
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.feature.migration.list.MigrationListScreen
@@ -85,8 +82,14 @@ fun EntryProviderScope<NavKey>.appEntries() {
     entry<DiscoverRowRoute> { route ->
         DiscoverRowScreen(DiscoverRow.Type.valueOf(route.type), route.subject)
     }
+    entry<DiscoverFilterRoute> { route ->
+        mihon.feature.discover.FilteredCatalogue(route)
+    }
     entry<DiscoverMangaRoute> { route ->
         DiscoverMangaScreen(MangaTracker.valueOf(route.tracker), route.remoteId)
+    }
+    entry<MangaSeriesInfoRoute> { route ->
+        MangaSeriesInfoScreen(route.mangaId)
     }
     entry<RelatedMangaRoute> { route ->
         RelatedMangaScreen(route.mangaId)
@@ -95,15 +98,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
         DiscoverQueueScreen()
     }
     entry<DiscoverChartRoute> { route ->
-        DiscoverChartScreen(
-            Chart(
-                tracker = MangaTracker.valueOf(route.tracker),
-                type = ChartType.valueOf(route.type),
-                seriesType = route.seriesType?.let(SeriesType::valueOf),
-                randomSeed = route.randomSeed,
-                contentRatings = LocalContext.current.appGraph.discoverPreferences.contentRatings.get(),
-            ),
-        )
+        DiscoverChartScreen(ChartType.valueOf(route.type), route.randomSeed)
     }
     entry<TrackInfoDialogRoute>(metadata = OverlaySheetScene.overlaySheet()) { route ->
         val navigator = LocalNavigator.current
@@ -116,7 +111,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
 
     entry<GlobalSearchRoute> { route ->
-        GlobalSearchScreen(route.searchQuery, route.extensionFilter)
+        GlobalSearchScreen(route.searchQuery, route.extensionFilter, route.mangaSelectionResultKey)
     }
 
     entry<UpcomingRoute> {
@@ -125,7 +120,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
 
     entry<BrowseSourceRoute> { route ->
         LocalAssistContentManager.current.Provide(route) {
-            BrowseSourceScreen(route.sourceId, route.listingQuery)
+            BrowseSourceScreen(route.sourceId, route.listingQuery, route.mangaSelectionResultKey)
         }
     }
     entry<ExtensionDetailsRoute> { route ->

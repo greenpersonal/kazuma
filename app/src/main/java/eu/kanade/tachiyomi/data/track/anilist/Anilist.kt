@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.serialization.json.Json
+import mihon.domain.discover.model.OwnSeriesReview
 import mihon.domain.discover.model.TrackerListEntry
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
@@ -172,6 +173,19 @@ class Anilist(
         }
 
         return api.updateLibManga(track)
+    }
+
+    suspend fun getOwnReview(mediaId: Long): OwnSeriesReview? {
+        check(isLoggedIn)
+        return api.getOwnReview(mediaId.toInt(), getUsername().toInt())
+    }
+
+    suspend fun saveReview(mediaId: Long, review: OwnSeriesReview) {
+        check(isLoggedIn)
+        require(review.summary.trim().length in 20..120)
+        require(review.body.trim().length >= 2600)
+        require(review.score in 0..100)
+        check(api.saveReview(mediaId.toInt(), review) > 0)
     }
 
     override suspend fun getList(): List<TrackerListEntry> = api.getList(getUsername().toInt())

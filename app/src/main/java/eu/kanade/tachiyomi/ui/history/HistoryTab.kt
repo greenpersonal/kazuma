@@ -1,15 +1,12 @@
 package eu.kanade.tachiyomi.ui.history
 
 import android.content.Context
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.ResultEffect
-import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.history.HistoryScreen
 import eu.kanade.presentation.history.components.HistoryDeleteAllDialog
@@ -28,24 +25,26 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.i18n.MR
 
 @Composable
-fun HistoryTab(pageSwitch: @Composable () -> Unit) {
-    val navigator = LocalNavigator.current
+internal fun HistoryTab(
+    contentPadding: PaddingValues,
+    active: Boolean,
+    viewModel: HistoryViewModel,
+    state: HistoryViewModel.State,
+    snackbarHostState: SnackbarHostState,
+) {
     val context = LocalContext.current
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    val viewModel = metroViewModel<HistoryViewModel>()
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalNavigator.current
 
     HistoryScreen(
         state = state,
-        pageSwitch = pageSwitch,
-        snackbarHostState = snackbarHostState,
-        onSearchQueryChange = viewModel::updateSearchQuery,
+        contentPadding = contentPadding,
         onClickCover = { navigator.push(MangaRoute(it)) },
         onClickResume = viewModel::getNextChapterForManga,
         onDialogChange = viewModel::setDialog,
         onClickFavorite = viewModel::addFavorite,
     )
+
+    if (!active) return
 
     val onDismissRequest = { viewModel.setDialog(null) }
     when (val dialog = state.dialog) {

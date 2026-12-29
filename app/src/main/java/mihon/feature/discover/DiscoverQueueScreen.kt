@@ -103,7 +103,7 @@ fun DiscoverQueueScreen() {
                         pick = pick,
                         appBarPadding = 0.dp,
                         expandDescription = true,
-                        onGlobalSearch = { navigator.push(GlobalSearchRoute(it)) },
+                        onGlobalSearch = { navigator.browseTerm(pick.series, it) },
                         onFeedback = { feedbackHandler.give(pick.series, it) },
                         onOpen = { navigator.push(DiscoverMangaRoute(pick.series.id)) },
                     )

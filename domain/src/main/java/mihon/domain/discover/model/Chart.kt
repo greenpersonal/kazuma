@@ -39,4 +39,10 @@ data class ChartEntry(
     val remoteId: Long,
     val title: String,
     val coverUrl: String?,
+    /** What else it's called, for finding it in the library. */
+    val altTitles: List<String> = emptyList(),
+    /** Its authors and artists, empty when the chart doesn't say. */
+    val authors: List<String> = emptyList(),
+    /** Its IDs on other trackers. */
+    val trackerIds: Map<MangaTracker, Long> = emptyMap(),
 )

@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.number
+import mihon.domain.discover.model.OwnSeriesReview
 import mihon.domain.discover.model.ReadingStatus
 import mihon.domain.discover.model.TrackerListEntry
 import mihon.graphql.anilist.AniListAddMangaMutation
@@ -21,6 +22,8 @@ import mihon.graphql.anilist.AniListGetCurrentUserQuery
 import mihon.graphql.anilist.AniListGetLibMangaQuery
 import mihon.graphql.anilist.AniListGetListQuery
 import mihon.graphql.anilist.AniListGetMangaDetailsQuery
+import mihon.graphql.anilist.AniListGetOwnReviewQuery
+import mihon.graphql.anilist.AniListSaveReviewMutation
 import mihon.graphql.anilist.AniListSearchMangaQuery
 import mihon.graphql.anilist.AniListUpdateMangaMutation
 import mihon.graphql.anilist.type.FuzzyDateInput
@@ -52,6 +55,30 @@ class AnilistApi(
             // required to log the error body in dataOrElse, which also properly closes it
             .httpExposeErrorBody(true)
             .build()
+    }
+
+    suspend fun getOwnReview(mediaId: Int, userId: Int): OwnSeriesReview? {
+        val response = graphQlClient.query(AniListGetOwnReviewQuery(mediaId, userId)).execute()
+        val page = response.data?.Page?.takeUnless { response.hasErrors() }
+            ?: throw IllegalStateException("Could not load AniList review")
+        return page.reviews.orEmpty().filterNotNull().firstOrNull()?.let {
+            OwnSeriesReview(it.id, it.summary.orEmpty(), it.body.orEmpty(), it.score ?: 0, it.private == true)
+        }
+    }
+
+    suspend fun saveReview(mediaId: Int, review: OwnSeriesReview): Int {
+        val response = graphQlClient.mutation(
+            AniListSaveReviewMutation(
+                id = Optional.presentIfNotNull(review.id),
+                mediaId = mediaId,
+                summary = review.summary,
+                body = review.body,
+                score = review.score,
+                private = review.isPrivate,
+            ),
+        ).execute()
+        return response.data?.SaveReview?.id?.takeUnless { response.hasErrors() }
+            ?: throw IllegalStateException("Could not save AniList review")
     }
 
     suspend fun addLibManga(track: Track): Track {

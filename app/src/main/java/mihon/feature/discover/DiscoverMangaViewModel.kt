@@ -12,12 +12,11 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
@@ -26,12 +25,9 @@ import mihon.domain.discover.interactor.GetCatalogueSeries
 import mihon.domain.discover.interactor.GetDiscoverFeed
 import mihon.domain.discover.interactor.GetLibraryMatcher
 import mihon.domain.discover.interactor.GetLinkedSeries
-import mihon.domain.discover.interactor.SetDiscoverFeedback
 import mihon.domain.discover.interactor.SetLinkedSeries
-import mihon.domain.discover.interactor.SourceMatch
 import mihon.domain.discover.model.CatalogueListing
 import mihon.domain.discover.model.CatalogueSeries
-import mihon.domain.discover.model.DiscoverFeedback
 import mihon.domain.discover.model.DiscoverPick
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -46,7 +42,6 @@ class DiscoverMangaViewModel(
     private val getLinkedSeries: GetLinkedSeries,
     private val getLibraryMatcher: GetLibraryMatcher,
     private val setLinkedSeries: SetLinkedSeries,
-    private val setDiscoverFeedback: SetDiscoverFeedback,
     private val findSeriesOnSources: FindSeriesOnSources,
     private val networkToLocalManga: NetworkToLocalManga,
 ) : ViewModel() {
@@ -64,6 +59,11 @@ class DiscoverMangaViewModel(
     private var searchJob: Job? = null
 
     init {
+        load()
+    }
+
+    fun load() {
+        mutableState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
             val knownId = remoteId.takeIf { tracker == MangaTracker.MangaBaka }
             val listing = try {
@@ -88,65 +88,51 @@ class DiscoverMangaViewModel(
             mutableState.update {
                 it.copy(pick = pick, series = series, mangaId = linkedMangaId ?: ownMangaId, isLoading = false)
             }
-            if (linkedMangaId != null) {
-                showChoicesWhenUnlinked(linkedMangaId)
-            } else if (ownMangaId == null) {
-                findSource(openCertainMatch = true)
+            if (linkedMangaId == null && ownMangaId == null) findSource()
+        }
+    }
+
+    private fun findSource() {
+        val series = state.value.series ?: return
+        searchJob?.cancel()
+        mutableState.update { it.copy(isSearching = true, sourcePickerRequested = false) }
+        searchJob = viewModelScope.launch {
+            val (pinned, others) = findSeriesOnSources.getSourceGroups()
+            val match = findSeriesOnSources.byTitles(series, pinned.ifEmpty { others })
+                .firstOrNull { matches -> matches.any { it.isCertain } }
+                ?.firstOrNull { it.isCertain }
+            if (match != null) {
+                val manga = networkToLocalManga(match.manga)
+                link(manga.id)
+            } else {
+                mutableState.update { it.copy(isSearching = false, sourcePickerRequested = true) }
             }
         }
     }
 
-    fun findSource(openCertainMatch: Boolean) {
-        val series = state.value.series ?: return
-        search(findSeriesOnSources.byTitles(series), openCertainMatch)
+    fun sourcePickerOpened() {
+        mutableState.update { it.copy(sourcePickerRequested = false) }
     }
 
-    fun findSource(query: String) {
-        if (query.isBlank()) return
-        search(findSeriesOnSources.byQuery(query.trim()), openCertainMatch = false)
+    fun prepareRematch(series: CatalogueSeries) {
+        mutableState.update { it.copy(series = series) }
     }
 
-    private fun search(results: Flow<List<SourceMatch>>, openCertainMatch: Boolean) {
+    fun choose(mangaId: Long) {
         searchJob?.cancel()
-        searchJob = viewModelScope.launch {
-            mutableState.update { it.copy(matches = emptyList(), isSearching = true) }
-            results
-                .takeWhile { state.value.mangaId == null }
-                .collect { found ->
-                    val certain = found.firstOrNull { it.isCertain }
-                    if (openCertainMatch && certain != null) {
-                        link(certain)
-                    } else {
-                        mutableState.update { it.copy(matches = (it.matches + found).sortedWith(bestFirst)) }
-                    }
-                }
-            mutableState.update { it.copy(isSearching = false) }
+        mutableState.update { it.copy(sourcePickerRequested = false) }
+        viewModelScope.launch {
+            state.first { !it.isLoading }
+            searchJob?.cancel()
+            link(mangaId)
         }
     }
 
-    fun choose(match: SourceMatch) {
-        searchJob?.cancel()
-        viewModelScope.launch { link(match) }
-    }
-
-    private suspend fun link(match: SourceMatch) {
-        val series = state.value.series ?: return
-        val manga = networkToLocalManga(match.manga)
-        setLinkedSeries.await(manga.id, series)
-        mutableState.update { it.copy(mangaId = manga.id, isSearching = false) }
-        viewModelScope.launch { showChoicesWhenUnlinked(manga.id) }
-    }
-
-    /** When the match turns out to be wrong, opening the same one again would be no help. */
-    private suspend fun showChoicesWhenUnlinked(mangaId: Long) {
-        getLinkedSeries.subscribe(mangaId).first { it == null }
-        mutableState.update { it.copy(mangaId = null) }
-        findSource(openCertainMatch = false)
-    }
-
-    fun setFeedback(feedback: DiscoverFeedback) {
-        val seriesId = state.value.series?.id ?: return
-        viewModelScope.launch { setDiscoverFeedback.await(seriesId, feedback) }
+    private suspend fun link(mangaId: Long) {
+        val current = state.value
+        val series = current.series ?: current.mangaId?.let { getLinkedSeries.subscribe(it).first() } ?: return
+        setLinkedSeries.await(mangaId, series, previousMangaId = current.mangaId)
+        mutableState.update { it.copy(mangaId = mangaId, isSearching = false, sourcePickerRequested = false) }
     }
 
     @Immutable
@@ -157,10 +143,6 @@ class DiscoverMangaViewModel(
         /** The manga it was found as on a source. */
         val mangaId: Long? = null,
         val isSearching: Boolean = false,
-        val matches: List<SourceMatch> = emptyList(),
+        val sourcePickerRequested: Boolean = false,
     )
-
-    companion object {
-        private val bestFirst = compareByDescending<SourceMatch> { it.isCertain }.thenByDescending { it.similarity }
-    }
 }

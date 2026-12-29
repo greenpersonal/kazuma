@@ -3,6 +3,10 @@ package mihon.domain.discover.repository
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.LocalDate
 import mihon.domain.discover.model.CatalogueListing
+import mihon.domain.discover.model.CatalogueQuery
+import mihon.domain.discover.model.ReadingStatus
+import mihon.domain.discover.service.LibraryMatcher
+import mihon.domain.discover.service.ReadingStatuses
 
 /** The whole catalogue on the device, for whoever downloads it. */
 interface OfflineCatalogueRepository {
@@ -12,6 +16,14 @@ interface OfflineCatalogueRepository {
 
     /** @return null when it isn't in there, or there's no catalogue */
     suspend fun getSeries(id: Long): CatalogueListing?
+
+    suspend fun hiddenIds(
+        library: LibraryMatcher?,
+        statuses: ReadingStatuses,
+        hidden: Set<ReadingStatus>,
+    ): Set<Long>?
+
+    suspend fun visibleCount(query: CatalogueQuery, excluded: Set<Long>): Int?
 
     /**
      * Gets the latest one, which replaces the one that's there once it's ready. Goes on where an earlier try stopped.

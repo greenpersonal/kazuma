@@ -1,11 +1,10 @@
 package eu.kanade.tachiyomi.ui.updates
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
@@ -21,41 +20,38 @@ import kotlinx.coroutines.flow.collectLatest
 import mihon.core.navigation.DownloadQueueRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
-import mihon.core.navigation.UpcomingRoute
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 
 @Composable
-fun UpdatesTab(pageSwitch: @Composable () -> Unit) {
+internal fun UpdatesTab(
+    contentPadding: PaddingValues,
+    active: Boolean,
+    viewModel: UpdatesViewModel,
+    state: UpdatesViewModel.State,
+) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val resultBus = LocalResultEventBus.current
-    val viewModel = metroViewModel<UpdatesViewModel>()
     val settingsViewModel = metroViewModel<UpdatesSettingsViewModel>()
-    val state by viewModel.state.collectAsStateWithLifecycle()
 
     UpdateScreen(
         state = state,
-        pageSwitch = pageSwitch,
-        snackbarHostState = viewModel.snackbarHostState,
+        contentPadding = contentPadding,
         lastUpdated = viewModel.lastUpdated,
         onClickCover = { item -> navigator.push(MangaRoute(item.update.mangaId)) },
         onSelectAll = viewModel::toggleAllSelection,
-        onInvertSelection = viewModel::invertSelection,
         onUpdateLibrary = viewModel::updateLibrary,
         onDownloadChapter = viewModel::downloadChapters,
-        onMultiBookmarkClicked = viewModel::bookmarkUpdates,
-        onMultiMarkAsReadClicked = viewModel::markUpdatesRead,
-        onMultiDeleteClicked = viewModel::showConfirmDeleteChapters,
         onUpdateSelected = viewModel::toggleSelection,
         onOpenChapter = {
             val intent = ReaderActivity.newIntent(context, it.update.mangaId, it.update.chapterId)
             context.startActivity(intent)
         },
-        onCalendarClicked = { navigator.push(UpcomingRoute) },
-        onFilterClicked = viewModel::showFilterDialog,
         hasActiveFilters = state.hasActiveFilters,
     )
+
+    if (!active) return
 
     val onDismissDialog = { viewModel.setDialog(null) }
     when (val dialog = state.dialog) {

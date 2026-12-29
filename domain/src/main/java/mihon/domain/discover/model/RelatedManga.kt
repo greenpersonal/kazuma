@@ -26,4 +26,6 @@ data class RelatedManga(
     val creators: List<String> = emptyList(),
     val byCreators: List<CatalogueListing> = emptyList(),
     val hasFailed: Boolean = false,
+    val expandableRecommendationsId: Long? = null,
+    val catalogueRating: Double? = null,
 )

@@ -73,7 +73,12 @@ internal class OfflineCatalogueQuery(private val query: CatalogueQuery, private 
         return "SELECT e.id FROM entry e ${whereClause()} ORDER BY $order LIMIT $limit OFFSET $offset"
     }
 
-    fun countSql(): String = "SELECT count(*) FROM entry e ${whereClause()}"
+    fun countSql(excluded: Set<Long> = emptySet()): String {
+        val sql = "SELECT count(*) FROM entry e " + whereClause()
+        if (excluded.isEmpty()) return sql
+        val join = if (conditions.isEmpty()) "WHERE" else "AND"
+        return sql + " " + join + " e.id NOT IN (" + excluded.joinToString(",") + ")"
+    }
 
     private fun whereClause(): String {
         return if (conditions.isEmpty()) "" else conditions.joinToString(" AND ", prefix = "WHERE ")

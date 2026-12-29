@@ -15,6 +15,7 @@ data class CatalogueEntry(
     val isRecommendable: Boolean,
     /** The IDs it has on the trackers that the catalogue links to. */
     val trackerIds: Map<MangaTracker, Long>,
+    val publication: CataloguePublication = CataloguePublication(),
 ) {
     val id: Long
         get() = series.id
@@ -26,6 +27,17 @@ data class CatalogueEntry(
 
     fun toListing() = CatalogueListing(series, rating, trackerIds)
 }
+
+data class CataloguePublication(
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val chapters: Int? = null,
+    val volumes: Int? = null,
+    val publishers: List<String> = emptyList(),
+    val links: List<CatalogueExternalLink> = emptyList(),
+)
+
+data class CatalogueExternalLink(val name: String, val url: String)
 
 data class CatalogueTag(
     val id: Long,

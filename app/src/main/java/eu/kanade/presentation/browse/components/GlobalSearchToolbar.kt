@@ -47,6 +47,7 @@ fun GlobalSearchToolbar(
     onlyShowHasResults: Boolean,
     onToggleResults: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior,
+    isSelectingManga: Boolean = false,
 ) {
     Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
         Box {
@@ -128,6 +129,17 @@ fun GlobalSearchToolbar(
             )
         }
 
+        if (isSelectingManga) {
+            Text(
+                text = stringResource(MR.strings.discover_choose_source_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(
+                    horizontal = MaterialTheme.padding.medium,
+                    vertical = MaterialTheme.padding.small,
+                ),
+            )
+        }
         HorizontalDivider()
     }
 }

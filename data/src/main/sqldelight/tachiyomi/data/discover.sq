@@ -53,6 +53,10 @@ unlinkSeries:
 DELETE FROM manga_catalogue
 WHERE manga_id = :mangaId;
 
+unlinkMatchingSeries:
+DELETE FROM manga_catalogue
+WHERE manga_id = :mangaId AND series_id = :seriesId;
+
 getFeedback:
 SELECT series_id, feedback
 FROM discover_feedback;

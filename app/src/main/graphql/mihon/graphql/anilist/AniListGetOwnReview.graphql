@@ -1,0 +1,11 @@
+query AniListGetOwnReview($mediaId: Int!, $userId: Int!) {
+  Page(perPage: 1) {
+    reviews(mediaId: $mediaId, userId: $userId, mediaType: MANGA) {
+      id
+      summary
+      body
+      score
+      private
+    }
+  }
+}

@@ -60,6 +60,15 @@ class OfflineCatalogueTest {
     }
 
     @Test
+    fun `counts only matching titles outside the union of exclusions`() {
+        val all = OfflineCatalogueQuery(CatalogueQuery(), 0f)
+        select(all.countSql(setOf(1, 3, 9)), all.countArguments) shouldBe listOf(2L)
+        val query = OfflineCatalogueQuery(CatalogueQuery(text = "sword sto"), 0f)
+        select(query.countSql(setOf(1, 4)), query.countArguments) shouldBe listOf(1L)
+        select(query.countSql(setOf(1, 2)), query.countArguments) shouldBe listOf(0L)
+    }
+
+    @Test
     fun `novels are left out and the most popular comes first`() {
         find(CatalogueQuery()) shouldContainExactly listOf(1, 2, 3, 4)
         find(CatalogueQuery(sort = Sort(Sort.By.Popularity, isDescending = false))) shouldContainExactly

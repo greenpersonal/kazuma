@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -17,12 +18,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
+import eu.kanade.presentation.browse.components.InLibraryBadge
 import eu.kanade.presentation.library.components.MangaComfortableGridItem
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.DiscoverPick
@@ -53,7 +56,17 @@ fun DiscoverScreen(
 ) {
     val refresh = state.refresh
     val rows = state.rows.orEmpty()
-    Box {
+    // Another filter can bring back rows above the first one it shows
+    val listState = rememberSaveable(state.filter, saver = LazyListState.Saver) { LazyListState() }
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (refresh is DiscoverViewModel.Refresh.Running && rows.isNotEmpty()) {
+            RefreshProgress(
+                progress = refresh.progress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+            )
+        }
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
             rows.isNotEmpty() -> PullRefresh(
@@ -63,7 +76,16 @@ fun DiscoverScreen(
                 onRefresh = onRefresh,
                 indicatorPadding = contentPadding,
             ) {
-                DiscoverRows(rows, contentPadding, onClickPick, onLongClickPick, onClickRow, onPickSeen)
+                DiscoverRows(
+                    rows = rows,
+                    libraryIds = state.libraryIds,
+                    listState = listState,
+                    contentPadding = contentPadding,
+                    onClickPick = onClickPick,
+                    onLongClickPick = onLongClickPick,
+                    onClickRow = onClickRow,
+                    onPickSeen = onPickSeen,
+                )
             }
             refresh is DiscoverViewModel.Refresh.Running -> MakingPicks(
                 progress = refresh.progress,
@@ -79,12 +101,9 @@ fun DiscoverScreen(
             // Nothing was made yet, and the first refresh is about to start
             state.rows == null -> LoadingScreen(Modifier.padding(contentPadding))
             else -> EmptyScreen(
-                stringRes = MR.strings.discover_empty,
+                stringRes = if (state.filter.isActive) MR.strings.no_results_found else MR.strings.discover_empty,
                 modifier = Modifier.padding(contentPadding),
             )
-        }
-        if (refresh is DiscoverViewModel.Refresh.Running && rows.isNotEmpty()) {
-            RefreshProgress(progress = refresh.progress, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -120,13 +139,15 @@ private fun MakingPicks(progress: Float?, modifier: Modifier = Modifier) {
 @Composable
 private fun DiscoverRows(
     rows: List<DiscoverRow>,
+    libraryIds: Set<Long>,
+    listState: LazyListState,
     contentPadding: PaddingValues,
     onClickPick: (DiscoverPick) -> Unit,
     onLongClickPick: (DiscoverPick) -> Unit,
     onClickRow: (DiscoverRow) -> Unit,
     onPickSeen: (DiscoverPick) -> Unit,
 ) {
-    LazyColumn(contentPadding = contentPadding) {
+    LazyColumn(state = listState, contentPadding = contentPadding) {
         items(
             items = rows,
             key = { "${it.type}-${it.subject}" },
@@ -161,6 +182,7 @@ private fun DiscoverRows(
                                 title = pick.series.title,
                                 titleMaxLines = 3,
                                 coverData = pick.series.toMangaCover(),
+                                coverBadgeStart = { InLibraryBadge(enabled = pick.series.id in libraryIds) },
                                 onClick = { onClickPick(pick) },
                                 onLongClick = { onLongClickPick(pick) },
                             )
@@ -196,7 +218,7 @@ internal fun DiscoverPick.reason(): String {
     return if (sharedTags.isEmpty()) {
         stringResource(MR.strings.discover_reason_untagged, seedTitle)
     } else {
-        stringResource(MR.strings.discover_reason, seedTitle, sharedTags.joinToString())
+        stringResource(MR.strings.discover_reason, seedTitle, sharedTags.take(2).joinToString())
     }
 }
 
@@ -214,6 +236,7 @@ internal fun rowTitle(type: DiscoverRow.Type, subject: String?): String {
 
 @Composable
 private fun rowSubtitle(type: DiscoverRow.Type): String {
+    if (type == DiscoverRow.Type.ForYou || type == DiscoverRow.Type.BecauseOf) return ""
     return stringResource(
         when (type) {
             DiscoverRow.Type.ForYou -> MR.strings.discover_row_for_you_summary

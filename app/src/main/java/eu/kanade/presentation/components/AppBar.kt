@@ -287,14 +287,28 @@ fun SearchToolbar(
     val currentOnChangeSearchQuery by rememberUpdatedState(onChangeSearchQuery)
     val searchOpen by rememberUpdatedState(searchQuery != null)
 
+    // A query echoed by the view model may already be behind the editor.
+    val submitted = remember(searchFieldState) { ArrayDeque<String>() }
     LaunchedEffect(searchFieldState) {
         snapshotFlow { searchFieldState.text.toString() }
             .drop(1)
-            .collect { if (searchOpen) currentOnChangeSearchQuery(it) }
+            .collect { text ->
+                if (searchOpen) {
+                    if (submitted.size >= 32) submitted.removeFirst()
+                    submitted.addLast(text)
+                    currentOnChangeSearchQuery(text)
+                }
+            }
     }
     LaunchedEffect(searchQuery) {
         when {
-            searchQuery == null -> searchFieldState.clearText()
+            searchQuery == null -> {
+                submitted.clear()
+                searchFieldState.clearText()
+            }
+            searchQuery in submitted -> {
+                repeat(submitted.lastIndexOf(searchQuery) + 1) { submitted.removeFirst() }
+            }
             searchQuery != searchFieldState.text.toString() -> {
                 searchFieldState.setTextAndPlaceCursorAtEnd(searchQuery)
             }

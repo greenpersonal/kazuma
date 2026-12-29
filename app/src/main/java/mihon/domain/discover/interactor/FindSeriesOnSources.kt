@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import logcat.LogPriority
 import mihon.domain.discover.model.CatalogueSeries
@@ -36,10 +37,11 @@ class FindSeriesOnSources(
 ) {
     private val levenshtein = NormalizedLevenshtein()
 
-    /**
-     * Searches for the titles of [series] on the pinned sources, or on all of them when none is pinned.
-     */
-    fun byTitles(series: CatalogueSeries): Flow<List<SourceMatch>> = searchEach(pinnedOnly = true) { source ->
+    /** Searches for the known titles of [series] on the chosen sources. */
+    fun byTitles(
+        series: CatalogueSeries,
+        sources: List<Source>,
+    ): Flow<List<SourceMatch>> = searchEach(sources) { source ->
         val queries = (listOf(series.title) + series.altTitles.take(MAX_ALT_TITLES))
             .distinctBy(TitleMatcher::normalize)
 
@@ -57,19 +59,12 @@ class FindSeriesOnSources(
             .map { confirm(series, it) }
     }
 
-    /** Searches for what the reader typed on every source. */
-    fun byQuery(query: String): Flow<List<SourceMatch>> = searchEach(pinnedOnly = false) { source ->
-        search(source, query)
-            .take(MAX_MATCHES_PER_SOURCE)
-            .map { SourceMatch(it, source, levenshtein.similarity(query.lowercase(), it.title.lowercase())) }
-    }
-
     private fun searchEach(
-        pinnedOnly: Boolean,
+        sources: List<Source>,
         search: suspend (Source) -> List<SourceMatch>,
     ): Flow<List<SourceMatch>> = channelFlow {
         val semaphore = Semaphore(5)
-        getSources(pinnedOnly).forEach { source ->
+        sources.forEach { source ->
             launch {
                 val matches = semaphore.withPermit {
                     try {
@@ -91,13 +86,13 @@ class FindSeriesOnSources(
     }
         .flowOn(Dispatchers.IO)
 
-    private suspend fun getSources(pinnedOnly: Boolean): List<Source> {
+    suspend fun getSourceGroups(): Pair<List<Source>, List<Source>> = withContext(Dispatchers.IO) {
         val languages = sourcePreferences.enabledLanguages.get()
         val disabled = sourcePreferences.disabledSources.get()
         val pinned = sourcePreferences.pinnedSources.get()
         val enabled = sourceManager.getAll()
             .filter { (it.legacyLang in languages || it.isLocal()) && "${it.id}" !in disabled }
-        return enabled.filter { pinnedOnly && "${it.id}" in pinned }.ifEmpty { enabled }
+        enabled.partition { "${it.id}" in pinned }
     }
 
     private suspend fun search(source: Source, query: String): List<Manga> {

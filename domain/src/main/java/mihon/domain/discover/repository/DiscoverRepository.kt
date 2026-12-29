@@ -29,7 +29,7 @@ interface DiscoverRepository {
 
     suspend fun getLinkedMangaId(seriesId: Long): Long?
 
-    suspend fun linkSeries(mangaId: Long, series: CatalogueSeries)
+    suspend fun linkSeries(mangaId: Long, series: CatalogueSeries, previousMangaId: Long? = null)
 
     suspend fun unlinkSeries(mangaId: Long)
 }

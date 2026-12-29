@@ -9,27 +9,34 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.domain.discover.interactor.GetCatalogueSeries
 import mihon.domain.discover.interactor.GetDiscoverFeed
 import mihon.domain.discover.interactor.GetDiscoverFeedback
+import mihon.domain.discover.interactor.GetLibraryMatcher
 import mihon.domain.discover.interactor.RefreshDiscoverFeed
 import mihon.domain.discover.interactor.RefreshTrackerLists
 import mihon.domain.discover.interactor.SetDiscoverFeedback
 import mihon.domain.discover.interactor.SetPicksSeen
+import mihon.domain.discover.model.CatalogueListing
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.DiscoverFeedback
 import mihon.domain.discover.model.DiscoverRow
+import mihon.domain.discover.model.PickFilter
 import mihon.domain.discover.model.SeriesContentRating
 import mihon.domain.discover.service.DiscoverPreferences
+import mihon.domain.discover.service.LibraryMatcher
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.time.Clock
@@ -44,6 +51,7 @@ class DiscoverViewModel(
     private val getCatalogueSeries: GetCatalogueSeries,
     private val setDiscoverFeedback: SetDiscoverFeedback,
     getDiscoverFeedback: GetDiscoverFeedback,
+    getLibraryMatcher: GetLibraryMatcher,
     private val refreshDiscoverFeed: RefreshDiscoverFeed,
     private val refreshTrackerLists: RefreshTrackerLists,
     private val setPicksSeen: SetPicksSeen,
@@ -59,23 +67,36 @@ class DiscoverViewModel(
         getDiscoverFeed.subscribe(),
         getDiscoverFeedback.subscribe(),
         discoverPreferences.contentRatings.changes(),
+        discoverPreferences.pickFilter.changes(),
         refresh,
-    ) { feed, feedback, contentRatings, refresh ->
+    ) { feed, feedback, contentRatings, filter, refresh ->
         State(
             isLoading = false,
             rows = feed?.rows
                 ?.map { row ->
                     row.copy(
                         picks = row.picks.filter {
-                            it.series.id !in feedback &&
-                                (it.series.contentRating ?: SeriesContentRating.Suggestive) in contentRatings
+                            it.series.id !in feedback && filter.accepts(it.series, contentRatings)
                         },
                     )
                 }
                 ?.filter { it.picks.isNotEmpty() },
             refresh = refresh,
+            filter = filter.copy(contentRatings = filter.contentRatings intersect contentRatings),
+            allowedRatings = contentRatings,
         )
     }
+        // The picks don't have to wait for it
+        .combine(getLibraryMatcher.subscribe().onStart<LibraryMatcher?> { emit(null) }) { state, library ->
+            if (library == null) return@combine state
+            val series = state.rows.orEmpty().flatMap { it.picks }.map { it.series }
+            state.copy(
+                libraryIds = series
+                    .filter { library.has(CatalogueListing(it, rating = null, trackerIds = emptyMap())) }
+                    .mapTo(HashSet()) { it.id },
+            )
+        }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, State())
 
     /** Makes new picks once a day, or when what they're made from or limited to changes, once the reader looks at them. */
@@ -84,6 +105,8 @@ class DiscoverViewModel(
             val feed = getDiscoverFeed.await()
             val isOld = feed == null ||
                 feed.rows.isEmpty() ||
+                // Made before the type was kept, which leaves nothing to filter by
+                feed.rows.all { row -> row.picks.all { it.series.type == null } } ||
                 feed.contentRatings != discoverPreferences.contentRatings.get() ||
                 feed.trackers != refreshTrackerLists.getTrackers().keys ||
                 Clock.System.now() - feed.createdAt > MAX_FEED_AGE
@@ -121,6 +144,10 @@ class DiscoverViewModel(
         }
     }
 
+    fun setFilter(filter: PickFilter) = discoverPreferences.pickFilter.set(
+        filter.copy(contentRatings = filter.contentRatings intersect discoverPreferences.contentRatings.get()),
+    )
+
     fun setFeedback(seriesId: Long, feedback: DiscoverFeedback) {
         viewModelScope.launch { setDiscoverFeedback.await(seriesId, feedback) }
     }
@@ -148,6 +175,10 @@ class DiscoverViewModel(
         /** Null until the first picks are made. */
         val rows: List<DiscoverRow>? = null,
         val refresh: Refresh = Refresh.Idle,
+        val filter: PickFilter = PickFilter(),
+        val allowedRatings: Set<SeriesContentRating> = emptySet(),
+        /** The picks that were added to the library since they were made. */
+        val libraryIds: Set<Long> = emptySet(),
     )
 
     sealed interface Refresh {

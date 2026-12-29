@@ -63,6 +63,9 @@ import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.datetime.LocalDate
+import mihon.core.navigation.DiscoverFilterRoute
+import mihon.core.navigation.LocalNavigator
+import mihon.feature.discover.MangaSeriesInfoRow
 import mihon.feature.discover.RelatedMangaRow
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
@@ -405,18 +408,23 @@ private fun MangaScreenSmallImpl(
                             onEditIntervalClicked = onEditIntervalClicked,
                             onEditCategory = onEditCategoryClicked,
                         )
+                        MangaSeriesInfoRow(state.manga.id)
                     }
 
                     item(
                         key = MangaScreenItem.DESCRIPTION_WITH_TAG,
                         contentType = MangaScreenItem.DESCRIPTION_WITH_TAG,
                     ) {
+                        val navigator = LocalNavigator.current
                         ExpandableMangaDescription(
                             defaultExpandState = state.isFromSource,
                             description = state.displayedManga.description,
                             tagsProvider = { state.displayedManga.genre },
                             notes = state.manga.notes,
                             onTagSearch = onTagSearch,
+                            onDiscoverTagSearch = {
+                                navigator.push(DiscoverFilterRoute(it, creator = false, fallbackToGlobalSearch = false))
+                            },
                             onCopyTagToClipboard = onCopyTagToClipboard,
                             onEditNotes = onEditNotesClicked,
                         )
@@ -634,12 +642,17 @@ fun MangaScreenLargeImpl(
                             onEditIntervalClicked = onEditIntervalClicked,
                             onEditCategory = onEditCategoryClicked,
                         )
+                        MangaSeriesInfoRow(state.manga.id)
+                        val navigator = LocalNavigator.current
                         ExpandableMangaDescription(
                             defaultExpandState = true,
                             description = state.displayedManga.description,
                             tagsProvider = { state.displayedManga.genre },
                             notes = state.manga.notes,
                             onTagSearch = onTagSearch,
+                            onDiscoverTagSearch = {
+                                navigator.push(DiscoverFilterRoute(it, creator = false, fallbackToGlobalSearch = false))
+                            },
                             onCopyTagToClipboard = onCopyTagToClipboard,
                             onEditNotes = onEditNotesClicked,
                         )

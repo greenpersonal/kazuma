@@ -60,12 +60,15 @@ class RelatedMangaViewModel(
 
     private val fromCatalogue = MutableStateFlow<RelatedManga?>(null)
     private val fromSource = MutableStateFlow<SourceManga?>(null)
+    private val recommendationLoad = MutableStateFlow(RecommendationLoad.Idle)
     private var loadJob: Job? = null
+    private var recommendationJob: Job? = null
 
     val state: StateFlow<State> = combine(
         fromCatalogue,
         fromSource,
         getLibraryMatcher.subscribe(),
+        recommendationLoad,
         ::createState,
     )
         .stateIn(viewModelScope, SharingStarted.Eagerly, State())
@@ -76,6 +79,7 @@ class RelatedMangaViewModel(
 
     fun load() {
         loadJob?.cancel()
+        resetRecommendations()
         fromCatalogue.value = null
         fromSource.value = null
         if (!isComplete && basePreferences.downloadedOnly.get()) {
@@ -97,15 +101,41 @@ class RelatedMangaViewModel(
                 .map { it?.id }
                 .distinctUntilChanged()
                 .collectLatest { seriesId ->
+                    resetRecommendations()
                     fromCatalogue.value = null
                     fromCatalogue.value = getRelatedManga.fromCatalogue(manga, seriesId, isComplete)
                 }
         }
     }
 
-    private fun createState(related: RelatedManga?, source: SourceManga?, libraryMatcher: LibraryMatcher): State {
+    private fun resetRecommendations() {
+        recommendationJob?.cancel()
+        recommendationLoad.value = RecommendationLoad.Idle
+    }
+
+    fun loadExpandedRecommendations() {
+        val related = fromCatalogue.value ?: return
+        val seriesId = related.expandableRecommendationsId ?: return
+        if (recommendationLoad.value !in listOf(RecommendationLoad.Idle, RecommendationLoad.Failed)) return
+
+        recommendationLoad.value = RecommendationLoad.Loading
+        recommendationJob = viewModelScope.launch {
+            val result = getRelatedManga.expandedRecommendations(seriesId)
+            fromCatalogue.value = related.copy(
+                recommended = (related.recommended + result.entries).distinctBy { it.series.id },
+            )
+            recommendationLoad.value = if (result.hasFailed) RecommendationLoad.Failed else RecommendationLoad.Loaded
+        }
+    }
+
+    private fun createState(
+        related: RelatedManga?,
+        source: SourceManga?,
+        libraryMatcher: LibraryMatcher,
+        recommendationLoad: RecommendationLoad,
+    ): State {
         fun CatalogueListing.toItem(relation: SeriesRelation? = null) =
-            RelatedItem.InCatalogue(series, relation, isInLibrary = libraryMatcher.has(this))
+            RelatedItem.InCatalogue(series, relation, rating, isInLibrary = libraryMatcher.has(this))
 
         return State(
             isLoading = related == null || (isComplete && source == null),
@@ -116,6 +146,9 @@ class RelatedMangaViewModel(
             byCreators = related?.byCreators.orEmpty().map { it.toItem() },
             sourceName = source?.sourceName.orEmpty(),
             fromSource = source?.entries.orEmpty().map { RelatedItem.OnSource(it) },
+            catalogueRating = related?.catalogueRating,
+            canExpandRecommendations = related?.expandableRecommendationsId != null,
+            recommendationLoad = recommendationLoad,
         )
     }
 
@@ -134,9 +167,13 @@ class RelatedMangaViewModel(
         val byCreators: List<RelatedItem> = emptyList(),
         val sourceName: String = "",
         val fromSource: List<RelatedItem> = emptyList(),
+        val catalogueRating: Double? = null,
+        val canExpandRecommendations: Boolean = false,
+        val recommendationLoad: RecommendationLoad = RecommendationLoad.Idle,
     ) {
         val isEmpty: Boolean
-            get() = sameSeries.isEmpty() && recommended.isEmpty() && byCreators.isEmpty() && fromSource.isEmpty()
+            get() = sameSeries.isEmpty() && recommended.isEmpty() && byCreators.isEmpty() && fromSource.isEmpty() &&
+                !canExpandRecommendations
 
         /** Some of each, as a series with dozens of side stories would otherwise leave no room for anything else. */
         val preview: List<RelatedItem> by lazy {
@@ -144,6 +181,8 @@ class RelatedMangaViewModel(
                 .distinctBy { item -> TitleMatcher.normalize(item.title).ifEmpty { item.title } }
         }
     }
+
+    enum class RecommendationLoad { Idle, Loading, Loaded, Failed }
 
     companion object {
         private const val MAX_SAME_SERIES = 6
@@ -160,6 +199,7 @@ sealed interface RelatedItem {
     data class InCatalogue(
         val series: CatalogueSeries,
         val relation: SeriesRelation?,
+        val rating: Double?,
         override val isInLibrary: Boolean,
     ) : RelatedItem {
         override val title = series.title

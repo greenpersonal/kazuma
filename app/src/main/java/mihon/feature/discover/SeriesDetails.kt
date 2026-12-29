@@ -27,7 +27,6 @@ import mihon.presentation.core.util.isTabletUi
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -56,7 +55,7 @@ internal fun SeriesDetails(
             doSearch = { query, _ -> onGlobalSearch(query) },
         )
         Row(modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
-            val color = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
+            val color = MaterialTheme.colorScheme.onSurfaceVariant
             MangaActionButton(
                 title = stringResource(MR.strings.discover_not_for_me),
                 icon = MaterialSymbols.Rounded.Block,
@@ -81,6 +80,7 @@ internal fun SeriesDetails(
         if (pick != null) {
             Text(
                 text = pick.reason(),
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(
                     horizontal = MaterialTheme.padding.medium,
                     vertical = MaterialTheme.padding.small,
@@ -88,16 +88,44 @@ internal fun SeriesDetails(
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+        val parts = remember(manga.description) { splitSynopsis(manga.description) }
         ExpandableMangaDescription(
             defaultExpandState = expandDescription,
-            description = manga.description,
+            description = parts.first,
             tagsProvider = { manga.genre },
             notes = "",
             onTagSearch = onGlobalSearch,
             onCopyTagToClipboard = { context.copyToClipboard(it, it) },
             onEditNotes = {},
         )
+        parts.second?.let { notes ->
+            val expanded = remember(series.id) { androidx.compose.runtime.mutableStateOf(false) }
+            androidx.compose.material3.TextButton(
+                onClick = { expanded.value = !expanded.value },
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.small),
+            ) {
+                Text(stringResource(MR.strings.discover_details))
+                ExpansionArrow(expanded.value)
+            }
+            if (expanded.value) {
+                Text(
+                    text = notes,
+                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
 private const val CATALOGUE_NAME = "MangaBaka"
+
+private val supplementary = Regex("""(?im)^[ *_(]*(?:source|notes?|awards?)\s*:""")
+
+internal fun splitSynopsis(description: String?): Pair<String?, String?> {
+    val boundary = description?.let { supplementary.find(it) }?.range?.first ?: return description to null
+    val synopsis = description.take(boundary).trimEnd()
+    if (synopsis.isBlank()) return description to null
+    return synopsis to description.drop(boundary).replace("*", "").trim()
+}

@@ -26,14 +26,34 @@ data class AniListChart(
     @Serializable
     data class Media(
         val id: Long,
+        val idMal: Long? = null,
         val title: Title,
+        val synonyms: List<String> = emptyList(),
+        val staff: Staff? = null,
         val coverImage: Cover? = null,
+    )
+
+    @Serializable
+    data class Staff(
+        val nodes: List<Person> = emptyList(),
+    )
+
+    @Serializable
+    data class Person(
+        val name: Name? = null,
+    )
+
+    @Serializable
+    data class Name(
+        val full: String? = null,
     )
 
     @Serializable
     data class Title(
         val english: String? = null,
         val userPreferred: String,
+        val romaji: String? = null,
+        val native: String? = null,
     )
 
     @Serializable
@@ -64,6 +84,20 @@ data class MyAnimeListChart(
         val nsfw: String? = null,
         @SerialName("alternative_titles")
         val alternativeTitles: AlternativeTitles? = null,
+        val authors: List<Author> = emptyList(),
+    )
+
+    @Serializable
+    data class Author(
+        val node: Person,
+    )
+
+    @Serializable
+    data class Person(
+        @SerialName("first_name")
+        val firstName: String = "",
+        @SerialName("last_name")
+        val lastName: String = "",
     )
 
     @Serializable
@@ -75,6 +109,8 @@ data class MyAnimeListChart(
     @Serializable
     data class AlternativeTitles(
         val en: String? = null,
+        val ja: String? = null,
+        val synonyms: List<String> = emptyList(),
     )
 
     @Serializable

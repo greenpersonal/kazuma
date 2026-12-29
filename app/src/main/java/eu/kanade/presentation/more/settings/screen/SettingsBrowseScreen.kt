@@ -49,6 +49,13 @@ data object SettingsBrowseScreen : SearchableSettings {
 
         val scope = rememberCoroutineScope()
         val offlineCatalogue = remember { context.appGraph.offlineCatalogueRepository }
+        val deleting = remember { androidx.compose.runtime.mutableStateOf(false) }
+        if (deleting.value) {
+            mihon.feature.discover.ConfirmRemoval(
+                stringResource(MR.strings.discover_download_delete),
+                { deleting.value = false },
+            ) { scope.launch { offlineCatalogue.delete() } }
+        }
         val catalogue by offlineCatalogue.info.collectAsState()
         val catalogueProgress by remember { CatalogueDownloadWorker.progressFlow(context) }.collectAsState(null)
 
@@ -110,7 +117,7 @@ data object SettingsBrowseScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.discover_download_delete),
                         visible = catalogue != null && catalogueProgress == null,
-                        onClick = { scope.launch { offlineCatalogue.delete() } },
+                        onClick = { deleting.value = true },
                     ),
                     Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.discover_download_credit)),
                 ),

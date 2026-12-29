@@ -17,14 +17,16 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import kotlinx.coroutines.launch
 import mihon.core.navigation.DiscoverMangaRoute
 import mihon.core.navigation.DiscoverQueueRoute
 import mihon.core.navigation.DiscoverRowRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.discover.model.DiscoverPick
+import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
+import mihon.icons.custommaterialsymbols.rounded.CardCarousel
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Explore
-import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -35,9 +37,32 @@ fun DiscoverTab() {
     // Hoisted for the catalogue's search bar
     val catalogueViewModel = metroViewModel<DiscoverCatalogueViewModel>()
     val catalogueState by catalogueViewModel.state.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val pager = androidx.compose.foundation.pager.rememberPagerState { 3 }
+    androidx.navigation3.runtime.result.ResultEffect<Unit>(
+        resultKey = eu.kanade.tachiyomi.ui.home.TopLevelRoute.Discover.reselectEventKey,
+    ) {
+        catalogueViewModel.search(null)
+        scope.launch { pager.animateScrollToPage(0) }
+    }
+    // It's the catalogue that's searched, wherever the reader starts
+    val searchAction = AppBar.Action(
+        title = stringResource(MR.strings.action_search),
+        icon = MaterialSymbols.Rounded.Search,
+        onClick = {
+            if (catalogueState.searchText == null) catalogueViewModel.search("")
+            scope.launch { pager.animateScrollToPage(CATALOGUE_PAGE) }
+        },
+    )
     TabbedScreen(
+        state = pager,
         titleRes = MR.strings.label_discover,
-        tabs = listOf(discoverForYouTab(), discoverCatalogueTab(catalogueViewModel), discoverChartsTab()),
+        tabs = listOf(
+            discoverForYouTab(searchAction),
+            discoverCatalogueTab(catalogueViewModel, searchAction),
+            discoverChartsTab(searchAction),
+        ),
+        searchPlaceholder = stringResource(MR.strings.discover_search_hint),
         searchQuery = catalogueState.searchText,
         onChangeSearchQuery = catalogueViewModel::search,
     )
@@ -48,28 +73,35 @@ fun DiscoverTab() {
 }
 
 @Composable
-private fun discoverForYouTab(): TabContent {
+private fun discoverForYouTab(searchAction: AppBar.Action): TabContent {
     val navigator = LocalNavigator.current
     val viewModel = metroViewModel<DiscoverViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var isFiltering by remember { mutableStateOf(false) }
 
     return TabContent(
         titleRes = MR.strings.discover_for_you,
-        actions = listOfNotNull(
-            AppBar.Action(
-                title = stringResource(MR.strings.discover_queue),
-                icon = MaterialSymbols.Rounded.Explore,
-                onClick = { navigator.push(DiscoverQueueRoute) },
-            )
-                .takeIf { !state.rows.isNullOrEmpty() },
-            AppBar.Action(
-                title = stringResource(MR.strings.action_webview_refresh),
-                icon = MaterialSymbols.Rounded.Refresh,
-                onClick = viewModel::refresh,
-            ),
+        leadingAction = AppBar.Action(
+            title = stringResource(MR.strings.discover_queue),
+            icon = CustomMaterialSymbols.Rounded.CardCarousel,
+            onClick = { navigator.push(DiscoverQueueRoute) },
+        )
+            .takeIf { !state.rows.isNullOrEmpty() },
+        actions = listOf(
+            searchAction,
+            filterAction(isFiltered = state.filter.isActive, onClick = { isFiltering = true }),
         ),
         content = { contentPadding, snackbarHostState ->
             ForYouContent(viewModel, state, contentPadding, snackbarHostState)
+            if (isFiltering) {
+                PickFilterSheet(
+                    state = state,
+                    // A pick is only in one row
+                    count = state.rows.orEmpty().sumOf { it.picks.size },
+                    onChange = viewModel::setFilter,
+                    onDismissRequest = { isFiltering = false },
+                )
+            }
         },
     )
 }
@@ -124,3 +156,5 @@ private fun ForYouContent(
         }
     }
 }
+
+private const val CATALOGUE_PAGE = 1

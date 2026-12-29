@@ -10,9 +10,9 @@ class SetLinkedSeries(
 ) {
 
     /** @param series null to show the source's own details again */
-    suspend fun await(mangaId: Long, series: CatalogueSeries?) {
+    suspend fun await(mangaId: Long, series: CatalogueSeries?, previousMangaId: Long? = null) {
         if (series != null) {
-            discoverRepository.linkSeries(mangaId, series)
+            discoverRepository.linkSeries(mangaId, series, previousMangaId)
         } else {
             discoverRepository.unlinkSeries(mangaId)
         }

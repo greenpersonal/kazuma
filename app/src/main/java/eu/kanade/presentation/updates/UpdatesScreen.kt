@@ -2,13 +2,12 @@ package eu.kanade.presentation.updates
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +38,6 @@ import mihon.icons.materialsymbols.rounded.SelectAll
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.material.PullRefresh
-import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
@@ -49,21 +47,14 @@ import kotlin.time.Duration.Companion.seconds
 @Composable
 fun UpdateScreen(
     state: UpdatesViewModel.State,
-    pageSwitch: @Composable () -> Unit,
-    snackbarHostState: SnackbarHostState,
+    contentPadding: PaddingValues,
     lastUpdated: Long,
     onClickCover: (UpdatesItem) -> Unit,
     onSelectAll: (Boolean) -> Unit,
-    onInvertSelection: () -> Unit,
-    onCalendarClicked: () -> Unit,
     onUpdateLibrary: suspend () -> Boolean,
     onDownloadChapter: (List<UpdatesItem>, ChapterDownloadAction) -> Unit,
-    onMultiBookmarkClicked: (List<UpdatesItem>, bookmark: Boolean) -> Unit,
-    onMultiMarkAsReadClicked: (List<UpdatesItem>, read: Boolean) -> Unit,
-    onMultiDeleteClicked: (List<UpdatesItem>) -> Unit,
     onUpdateSelected: (UpdatesItem, Boolean, Boolean) -> Unit,
     onOpenChapter: (UpdatesItem) -> Unit,
-    onFilterClicked: () -> Unit,
     hasActiveFilters: Boolean,
 ) {
     BackHandler(enabled = state.selectionMode) {
@@ -72,84 +63,56 @@ fun UpdateScreen(
 
     val scope = rememberCoroutineScope()
 
-    Scaffold(
-        topBar = {
-            Column {
-                UpdatesAppBar(
-                    onCalendarClicked = { onCalendarClicked() },
-                    onUpdateLibrary = { scope.launch { val _ = onUpdateLibrary() } },
-                    onFilterClicked = { onFilterClicked() },
-                    hasFilters = hasActiveFilters,
-                    actionModeCounter = state.selected.size,
-                    onSelectAll = { onSelectAll(true) },
-                    onInvertSelection = { onInvertSelection() },
-                    onCancelActionMode = { onSelectAll(false) },
-                )
-                if (!state.selectionMode) pageSwitch()
-            }
-        },
-        bottomBar = {
-            UpdatesBottomBar(
-                selected = state.selected,
-                onDownloadChapter = onDownloadChapter,
-                onMultiBookmarkClicked = onMultiBookmarkClicked,
-                onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
-                onMultiDeleteClicked = onMultiDeleteClicked,
-            )
-        },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-    ) { contentPadding ->
-        when {
-            state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
-            else -> {
-                var isRefreshing by remember { mutableStateOf(false) }
+    when {
+        state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
+        else -> {
+            var isRefreshing by remember { mutableStateOf(false) }
 
-                PullRefresh(
-                    refreshing = isRefreshing,
-                    onRefresh = {
-                        scope.launch {
-                            if (!onUpdateLibrary()) return@launch
-                            // Fake refresh status but hide it after a second as it's a long running task
-                            isRefreshing = true
-                            delay(1.seconds)
-                            isRefreshing = false
-                        }
-                    },
-                    enabled = !state.selectionMode,
-                    indicatorPadding = contentPadding,
-                ) {
-                    if (state.items.isEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .padding(contentPadding)
-                                .fillMaxSize(),
-                        ) {
-                            UpdatesLastUpdatedHeader(lastUpdated = lastUpdated)
-                            EmptyScreen(
-                                stringRes = if (hasActiveFilters) {
-                                    MR.strings.error_no_match
-                                } else {
-                                    MR.strings.information_no_recent
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    } else {
-                        val timeZone = LocalContext.current.appGraph.timeZoneContext.currentTimeZone()
-                        FastScrollLazyColumn(
-                            contentPadding = contentPadding,
-                        ) {
-                            updatesLastUpdatedItem(lastUpdated)
+            PullRefresh(
+                refreshing = isRefreshing,
+                onRefresh = {
+                    scope.launch {
+                        if (!onUpdateLibrary()) return@launch
+                        // Fake refresh status but hide it after a second as it's a long running task
+                        isRefreshing = true
+                        delay(1.seconds)
+                        isRefreshing = false
+                    }
+                },
+                enabled = !state.selectionMode,
+                indicatorPadding = contentPadding,
+            ) {
+                if (state.items.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .padding(contentPadding)
+                            .fillMaxSize(),
+                    ) {
+                        UpdatesLastUpdatedHeader(lastUpdated = lastUpdated)
+                        EmptyScreen(
+                            stringRes = if (hasActiveFilters) {
+                                MR.strings.error_no_match
+                            } else {
+                                MR.strings.information_no_recent
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    val timeZone = LocalContext.current.appGraph.timeZoneContext.currentTimeZone()
+                    FastScrollLazyColumn(
+                        contentPadding = contentPadding,
+                    ) {
+                        updatesLastUpdatedItem(lastUpdated)
 
-                            updatesUiItems(
-                                uiModels = state.getUiModel(timeZone),
-                                selectionMode = state.selectionMode,
-                                onUpdateSelected = onUpdateSelected,
-                                onClickCover = onClickCover,
-                                onClickUpdate = onOpenChapter,
-                                onDownloadChapter = onDownloadChapter,
-                            )
-                        }
+                        updatesUiItems(
+                            uiModels = state.getUiModel(timeZone),
+                            selectionMode = state.selectionMode,
+                            onUpdateSelected = onUpdateSelected,
+                            onClickCover = onClickCover,
+                            onClickUpdate = onOpenChapter,
+                            onDownloadChapter = onDownloadChapter,
+                        )
                     }
                 }
             }
@@ -158,45 +121,45 @@ fun UpdateScreen(
 }
 
 @Composable
-private fun UpdatesAppBar(
+internal fun UpdatesActions(
     onCalendarClicked: () -> Unit,
     onUpdateLibrary: () -> Unit,
     onFilterClicked: () -> Unit,
     hasFilters: Boolean,
-    // For action mode
-    actionModeCounter: Int,
+) {
+    AppBarActions(
+        listOf(
+            AppBar.Action(
+                title = stringResource(MR.strings.action_filter),
+                icon = MaterialSymbols.Rounded.FilterList,
+                iconTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current,
+                onClick = onFilterClicked,
+            ),
+            AppBar.Action(
+                title = stringResource(MR.strings.action_view_upcoming),
+                icon = MaterialSymbols.Rounded.CalendarMonth,
+                onClick = onCalendarClicked,
+            ),
+            AppBar.Action(
+                title = stringResource(MR.strings.action_update_library),
+                icon = MaterialSymbols.Rounded.Refresh,
+                onClick = onUpdateLibrary,
+            ),
+        ),
+    )
+}
+
+@Composable
+internal fun UpdatesSelectionAppBar(
+    selectedCount: Int,
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
-    onCancelActionMode: () -> Unit,
-    modifier: Modifier = Modifier,
+    onCancel: () -> Unit,
 ) {
     AppBar(
-        modifier = modifier,
-        title = stringResource(MR.strings.label_recent),
-        actions = {
-            AppBarActions(
-                listOf(
-                    AppBar.Action(
-                        title = stringResource(MR.strings.action_filter),
-                        icon = MaterialSymbols.Rounded.FilterList,
-                        iconTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current,
-                        onClick = onFilterClicked,
-                    ),
-                    AppBar.Action(
-                        title = stringResource(MR.strings.action_view_upcoming),
-                        icon = MaterialSymbols.Rounded.CalendarMonth,
-                        onClick = onCalendarClicked,
-                    ),
-                    AppBar.Action(
-                        title = stringResource(MR.strings.action_update_library),
-                        icon = MaterialSymbols.Rounded.Refresh,
-                        onClick = onUpdateLibrary,
-                    ),
-                ),
-            )
-        },
-        actionModeCounter = actionModeCounter,
-        onCancelActionMode = onCancelActionMode,
+        title = null,
+        actionModeCounter = selectedCount,
+        onCancelActionMode = onCancel,
         actionModeActions = {
             AppBarActions(
                 listOf(
@@ -217,7 +180,7 @@ private fun UpdatesAppBar(
 }
 
 @Composable
-private fun UpdatesBottomBar(
+internal fun UpdatesBottomBar(
     selected: List<UpdatesItem>,
     onDownloadChapter: (List<UpdatesItem>, ChapterDownloadAction) -> Unit,
     onMultiBookmarkClicked: (List<UpdatesItem>, bookmark: Boolean) -> Unit,
