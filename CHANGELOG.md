@@ -12,6 +12,10 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+### Added
+- Move reading progress to a selected chapter and update linked trackers.
+
+
 ### Removed
 - Global tracker score sorting until catalogue matching is more reliable.
 
