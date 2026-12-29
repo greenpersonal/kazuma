@@ -31,6 +31,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,13 +42,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.reader.components.AutoScrollControls
 import eu.kanade.presentation.reader.components.ChapterNavigator
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderBarAction
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
-import mihon.presentation.core.util.isTabletUi
+import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.stringResource
 
 private val readerBarsSlideAnimationSpec = tween<IntOffset>(200)
 private val readerBarsFadeAnimationSpec = tween<Float>(150)
@@ -74,10 +79,12 @@ fun ReaderAppBars(
     onPageIndexChange: (Int) -> Unit,
     onPageIndexChangeFinished: () -> Unit,
 
-    showAutoScrollControls: Boolean,
-    onAutoScrollFaster: () -> Unit,
+    bottomBarActions: Set<ReaderBarAction>,
+    bottomBarOrder: List<ReaderBarAction>,
+    autoScrollEnabled: Boolean,
+    autoScrollInterval: Int,
+    onAutoScrollIntervalChange: (Int) -> Unit,
     onStartAutoScroll: () -> Unit,
-    onAutoScrollSlower: () -> Unit,
 
     readingMode: ReadingMode,
     onClickReadingMode: () -> Unit,
@@ -87,6 +94,7 @@ fun ReaderAppBars(
     onClickCropBorder: () -> Unit,
     onClickSettings: () -> Unit,
 ) {
+    var showAutoScrollDialog by rememberSaveable { mutableStateOf(false) }
     val backgroundColor = MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
         .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
@@ -105,11 +113,26 @@ fun ReaderAppBars(
                 mangaTitle = mangaTitle,
                 chapterTitle = chapterTitle,
                 navigateUp = navigateUp,
+                showBookmark = ReaderBarAction.BOOKMARK !in bottomBarActions,
                 bookmarked = bookmarked,
                 onToggleBookmarked = onToggleBookmarked,
-                onOpenInWebView = onOpenInWebView,
-                onOpenInBrowser = onOpenInBrowser,
-                onShare = onShare,
+                onOpenInWebView = onOpenInWebView.takeUnless { ReaderBarAction.WEB_VIEW in bottomBarActions },
+                onOpenInBrowser = onOpenInBrowser.takeUnless { ReaderBarAction.BROWSER in bottomBarActions },
+                onShare = onShare.takeUnless { ReaderBarAction.SHARE in bottomBarActions },
+                extraActions = buildList {
+                    if (!bottomBarActions.contains(ReaderBarAction.READING_MODE)) {
+                        add(stringResource(MR.strings.viewer) to onClickReadingMode)
+                    }
+                    if (!bottomBarActions.contains(ReaderBarAction.ORIENTATION)) {
+                        add(stringResource(MR.strings.rotation_type) to onClickOrientation)
+                    }
+                    if (!bottomBarActions.contains(ReaderBarAction.CROP)) {
+                        add(stringResource(MR.strings.pref_crop_borders) to onClickCropBorder)
+                    }
+                    if (autoScrollEnabled && ReaderBarAction.AUTO_SCROLL !in bottomBarActions) {
+                        add(stringResource(MR.strings.pref_auto_scroll) to { showAutoScrollDialog = true })
+                    }
+                },
             )
         }
 
@@ -152,26 +175,6 @@ fun ReaderAppBars(
                             }
                         }
                     }
-                    // Across from the navigator rather than in the bottom bar, which would lift its bottom off the bar
-                    AnimatedVisibility(
-                        visible = visible && showAutoScrollControls,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        enter = slideInVertically(readerBarsSlideAnimationSpec) { it } +
-                            fadeIn(readerBarsFadeAnimationSpec),
-                        exit = slideOutVertically(readerBarsSlideAnimationSpec) { it } +
-                            fadeOut(readerBarsFadeAnimationSpec),
-                    ) {
-                        Box(contentAlignment = Alignment.BottomEnd) {
-                            AutoScrollControls(
-                                onFaster = onAutoScrollFaster,
-                                onStart = onStartAutoScroll,
-                                onSlower = onAutoScrollSlower,
-                                modifier = Modifier.padding(bottom = if (isTabletUi()) 24.dp else 8.dp),
-                            )
-                        }
-                    }
                 }
             }
         } else {
@@ -184,16 +187,6 @@ fun ReaderAppBars(
             exit = slideOutVertically(readerBarsSlideAnimationSpec) { it } + fadeOut(readerBarsFadeAnimationSpec),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
-                if (showAutoScrollControls && chapterNavigatorType.isHorizontal()) {
-                    AutoScrollControls(
-                        onFaster = onAutoScrollFaster,
-                        onStart = onStartAutoScroll,
-                        onSlower = onAutoScrollSlower,
-                        modifier = Modifier
-                            .align(AbsoluteAlignment.Right)
-                            .windowInsetsPadding(navigatorInsets.only(WindowInsetsSides.Right)),
-                    )
-                }
                 if (chapterNavigatorType.isHorizontal()) {
                     ChapterNavigator(
                         modifier = Modifier.windowInsetsPadding(navigatorInsets.only(WindowInsetsSides.Horizontal)),
@@ -214,6 +207,15 @@ fun ReaderAppBars(
                         .background(backgroundColor)
                         .padding(horizontal = MaterialTheme.padding.small)
                         .windowInsetsPadding(WindowInsets.navigationBars),
+                    actions = bottomBarOrder.filter {
+                        it in bottomBarActions && (it != ReaderBarAction.AUTO_SCROLL || autoScrollEnabled)
+                    },
+                    onAutoScroll = { showAutoScrollDialog = true },
+                    bookmarked = bookmarked,
+                    onToggleBookmarked = onToggleBookmarked,
+                    onOpenInWebView = onOpenInWebView,
+                    onOpenInBrowser = onOpenInBrowser,
+                    onShare = onShare,
                     readingMode = readingMode,
                     onClickReadingMode = onClickReadingMode,
                     orientation = orientation,
@@ -224,5 +226,16 @@ fun ReaderAppBars(
                 )
             }
         }
+    }
+    if (showAutoScrollDialog && autoScrollEnabled) {
+        ReaderAutoScrollDialog(
+            interval = autoScrollInterval,
+            onIntervalChange = onAutoScrollIntervalChange,
+            onStart = {
+                showAutoScrollDialog = false
+                onStartAutoScroll()
+            },
+            onDismiss = { showAutoScrollDialog = false },
+        )
     }
 }

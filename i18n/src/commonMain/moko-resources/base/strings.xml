@@ -423,9 +423,14 @@
     <string name="pref_fullscreen">Fullscreen</string>
     <string name="pref_show_navigation_mode">Show tap zones overlay</string>
     <string name="pref_show_navigation_mode_summary">Briefly show when reader is opened</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+    <string name="pref_reader_bottom_bar">Reader bottom bar</string>
+    <string name="pref_reader_bottom_bar_summary">Choose and reorder actions. Settings always stays last.</string>
+    <string name="pref_auto_scroll_interval">Time per page or screen</string>
     <string name="pref_auto_scroll">Auto scroll</string>
-    <string name="pref_auto_scroll_controls">Show controls in the reader menu</string>
-    <string name="pref_auto_scroll_controls_summary">Scroll or turn pages on their own, until you touch the screen</string>
+    <string name="pref_auto_scroll_controls">Enable auto scroll</string>
+    <string name="pref_auto_scroll_controls_summary">Show auto scroll in the reader controls</string>
     <string name="pref_dual_page_split">Split wide pages</string>
     <string name="pref_dual_page_invert">Invert split page placement</string>
     <string name="pref_dual_page_invert_summary">If the placement of the split wide pages don\'t match reading direction</string>

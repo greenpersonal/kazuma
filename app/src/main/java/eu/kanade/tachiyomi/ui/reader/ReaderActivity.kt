@@ -100,6 +100,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.setting.readerBarActionOrder
 import eu.kanade.tachiyomi.ui.reader.viewer.LocalPageColorFilter
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerEasing
@@ -127,7 +128,6 @@ import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.Constants
-import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
@@ -566,19 +566,6 @@ class ReaderActivity : BaseActivity() {
         hideMenu()
     }
 
-    private fun changeAutoScrollInterval(by: Int) {
-        val interval = (readerPreferences.autoScrollInterval.get() + by)
-            .coerceIn(ReaderPreferences.AUTO_SCROLL_INTERVALS)
-        readerPreferences.autoScrollInterval.set(interval)
-        val text = if (viewer?.isScrollable == true) {
-            MR.plurals.auto_scroll_interval
-        } else {
-            MR.plurals.auto_flip_interval
-        }
-        menuToggleToast?.cancel()
-        menuToggleToast = toast(pluralStringResource(text, interval, interval))
-    }
-
     /**
      * Handles a key [event] before anything else in the reader. Movement happens on key up, eased in by [easing] on
      * [scope]'s frames in a long strip.
@@ -688,6 +675,9 @@ class ReaderActivity : BaseActivity() {
         val verticalNavigatorOnLeft by readerPreferences.verticalNavigatorOnLeft.collectAsState()
         val verticalNavigatorHeight by readerPreferences.verticalNavigatorHeight.collectAsState()
         val autoScroll by readerPreferences.autoScroll.collectAsState()
+        val bottomBarActions by readerPreferences.bottomBarActions.collectAsState()
+        val bottomBarOrder by readerPreferences.bottomBarOrder.collectAsState()
+        val autoScrollInterval by readerPreferences.autoScrollInterval.collectAsState()
 
         ReaderAppBars(
             visible = state.menuVisible,
@@ -730,10 +720,12 @@ class ReaderActivity : BaseActivity() {
                 isScrollingThroughPages = false
             },
 
-            showAutoScrollControls = autoScroll,
-            onAutoScrollFaster = { changeAutoScrollInterval(-1) },
+            bottomBarActions = bottomBarActions,
+            bottomBarOrder = readerBarActionOrder(bottomBarOrder),
+            autoScrollEnabled = autoScroll,
+            autoScrollInterval = autoScrollInterval,
+            onAutoScrollIntervalChange = { readerPreferences.autoScrollInterval.set(it) },
             onStartAutoScroll = ::startAutoScroll,
-            onAutoScrollSlower = { changeAutoScrollInterval(1) },
 
             readingMode = ReadingMode.fromPreference(
                 viewModel.getMangaReadingMode(resolveDefault = false),

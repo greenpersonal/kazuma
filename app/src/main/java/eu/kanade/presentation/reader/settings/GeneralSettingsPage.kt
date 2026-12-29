@@ -5,8 +5,12 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
@@ -34,6 +38,14 @@ private val flashColors = listOf(
 
 @Composable
 internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
+    var showBottomBarDialog by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { showBottomBarDialog = true }) {
+        Text(stringResource(MR.strings.pref_reader_bottom_bar))
+    }
+    if (showBottomBarDialog) {
+        ReaderBarActionsDialog(viewModel.preferences) { showBottomBarDialog = false }
+    }
+
     val readerTheme by viewModel.preferences.readerTheme.collectAsState()
 
     val flashPageState by viewModel.preferences.flashOnPageChange.collectAsState()

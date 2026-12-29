@@ -16,11 +16,13 @@ fun ReaderTopBar(
     mangaTitle: String?,
     chapterTitle: String?,
     navigateUp: () -> Unit,
+    showBookmark: Boolean,
     bookmarked: Boolean,
     onToggleBookmarked: () -> Unit,
     onOpenInWebView: (() -> Unit)?,
     onOpenInBrowser: (() -> Unit)?,
     onShare: (() -> Unit)?,
+    extraActions: List<Pair<String, () -> Unit>>,
     modifier: Modifier = Modifier,
 ) {
     AppBar(
@@ -32,23 +34,28 @@ fun ReaderTopBar(
         actions = {
             AppBarActions(
                 actions = buildList {
-                    add(
-                        AppBar.Action(
-                            title = stringResource(
-                                if (bookmarked) {
-                                    MR.strings.action_remove_bookmark
+                    if (showBookmark) {
+                        add(
+                            AppBar.Action(
+                                title = stringResource(
+                                    if (bookmarked) {
+                                        MR.strings.action_remove_bookmark
+                                    } else {
+                                        MR.strings.action_bookmark
+                                    },
+                                ),
+                                icon = if (bookmarked) {
+                                    MaterialSymbols.RoundedFilled.Bookmark
                                 } else {
-                                    MR.strings.action_bookmark
+                                    MaterialSymbols.Rounded.Bookmark
                                 },
+                                onClick = onToggleBookmarked,
                             ),
-                            icon = if (bookmarked) {
-                                MaterialSymbols.RoundedFilled.Bookmark
-                            } else {
-                                MaterialSymbols.Rounded.Bookmark
-                            },
-                            onClick = onToggleBookmarked,
-                        ),
-                    )
+                        )
+                    }
+                    extraActions.forEach { (title, action) ->
+                        add(AppBar.OverflowAction(title = title, onClick = action))
+                    }
                     onOpenInWebView?.let {
                         add(
                             AppBar.OverflowAction(

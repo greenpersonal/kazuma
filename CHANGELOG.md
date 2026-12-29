@@ -13,6 +13,9 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ## [Unreleased]
 
 ### Added
+- Customize reader bottom bar actions. Remaining actions appear in the reader menu, with auto scroll controls available when enabled.
+
+### Added
 - Group chapter updates from the same manga and day into expandable rows.
 
 

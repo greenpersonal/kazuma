@@ -204,6 +204,13 @@ class ReaderPreferences(
         false,
     )
 
+    val bottomBarOrder: Preference<String> = preferenceStore.getString("pref_reader_bottom_bar_order", "")
+
+    val bottomBarActions: Preference<Set<ReaderBarAction>> = preferenceStore.getEnumSet(
+        "pref_reader_bottom_bar_actions",
+        setOf(ReaderBarAction.READING_MODE, ReaderBarAction.ORIENTATION, ReaderBarAction.CROP),
+    )
+
     val autoScroll: Preference<Boolean> = preferenceStore.getBoolean("pref_reader_auto_scroll", false)
 
     val autoScrollInterval: Preference<Int> = preferenceStore.getInt("pref_reader_auto_scroll_interval", 8)
@@ -459,4 +466,20 @@ class ReaderPreferences(
             }
         }
     }
+}
+
+enum class ReaderBarAction(val titleRes: dev.icerock.moko.resources.StringResource) {
+    READING_MODE(MR.strings.viewer),
+    ORIENTATION(MR.strings.rotation_type),
+    CROP(MR.strings.pref_crop_borders),
+    AUTO_SCROLL(MR.strings.pref_auto_scroll),
+    BOOKMARK(MR.strings.action_bookmark),
+    WEB_VIEW(MR.strings.action_open_in_web_view),
+    BROWSER(MR.strings.action_open_in_browser),
+    SHARE(MR.strings.action_share),
+}
+
+fun readerBarActionOrder(value: String): List<ReaderBarAction> {
+    val saved = value.split(",").mapNotNull { name -> ReaderBarAction.entries.find { it.name == name } }
+    return (saved + ReaderBarAction.entries).distinct()
 }

@@ -1,25 +1,43 @@
 package eu.kanade.presentation.reader.appbars
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderBarAction
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
 import mihon.icons.custommaterialsymbols.rounded.CropOff
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Bookmark
 import mihon.icons.materialsymbols.rounded.Crop
+import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Settings
+import mihon.icons.materialsymbols.rounded.Share
+import mihon.icons.materialsymbols.rounded.TravelExplore
+import mihon.icons.materialsymbols.roundedfilled.Bookmark
+import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun ReaderBottomBar(
+    actions: List<ReaderBarAction>,
+    onAutoScroll: () -> Unit,
+    bookmarked: Boolean,
+    onToggleBookmarked: () -> Unit,
+    onOpenInWebView: (() -> Unit)?,
+    onOpenInBrowser: (() -> Unit)?,
+    onShare: (() -> Unit)?,
     readingMode: ReadingMode,
     onClickReadingMode: () -> Unit,
     orientation: ReaderOrientation,
@@ -29,38 +47,72 @@ fun ReaderBottomBar(
     onClickSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .pointerInput(Unit) {},
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onClickReadingMode) {
-            Icon(
-                imageVector = readingMode.icon,
-                contentDescription = stringResource(MR.strings.viewer),
-            )
+    val visibleActions = actions.filter {
+        when (it) {
+            ReaderBarAction.WEB_VIEW -> onOpenInWebView != null
+            ReaderBarAction.BROWSER -> onOpenInBrowser != null
+            ReaderBarAction.SHARE -> onShare != null
+            else -> true
         }
-
-        IconButton(onClick = onClickOrientation) {
-            Icon(
-                imageVector = orientation.icon,
-                contentDescription = stringResource(MR.strings.rotation_type),
-            )
-        }
-
-        IconButton(onClick = onClickCropBorder) {
-            Icon(
-                imageVector = if (cropEnabled) MaterialSymbols.Rounded.Crop else CustomMaterialSymbols.Rounded.CropOff,
-                contentDescription = stringResource(MR.strings.pref_crop_borders),
-            )
-        }
-
-        IconButton(onClick = onClickSettings) {
-            Icon(
-                imageVector = MaterialSymbols.Rounded.Settings,
-                contentDescription = stringResource(MR.strings.action_settings),
-            )
+    }
+    val items = visibleActions + listOf(null)
+    BoxWithConstraints(modifier = modifier.pointerInput(Unit) {}) {
+        val barWidth = maxOf(maxWidth, items.size.times(48).dp)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()).width(barWidth),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEach { action ->
+                val (icon, title, onClick) = when (action) {
+                    null -> Triple(MaterialSymbols.Rounded.Settings, MR.strings.action_settings, onClickSettings)
+                    ReaderBarAction.READING_MODE -> Triple(readingMode.icon, MR.strings.viewer, onClickReadingMode)
+                    ReaderBarAction.ORIENTATION -> Triple(
+                        orientation.icon,
+                        MR.strings.rotation_type,
+                        onClickOrientation,
+                    )
+                    ReaderBarAction.CROP -> {
+                        val icon = if (cropEnabled) {
+                            MaterialSymbols.Rounded.Crop
+                        } else {
+                            CustomMaterialSymbols.Rounded.CropOff
+                        }
+                        Triple(icon, MR.strings.pref_crop_borders, onClickCropBorder)
+                    }
+                    ReaderBarAction.AUTO_SCROLL -> Triple(
+                        MaterialSymbols.RoundedFilled.PlayArrow,
+                        MR.strings.pref_auto_scroll,
+                        onAutoScroll,
+                    )
+                    ReaderBarAction.BOOKMARK -> {
+                        val icon = if (bookmarked) {
+                            MaterialSymbols.RoundedFilled.Bookmark
+                        } else {
+                            MaterialSymbols.Rounded.Bookmark
+                        }
+                        val title = if (bookmarked) MR.strings.action_remove_bookmark else MR.strings.action_bookmark
+                        Triple(icon, title, onToggleBookmarked)
+                    }
+                    ReaderBarAction.WEB_VIEW -> Triple(
+                        MaterialSymbols.Rounded.Public,
+                        MR.strings.action_open_in_web_view,
+                        onOpenInWebView ?: {},
+                    )
+                    ReaderBarAction.BROWSER -> Triple(
+                        MaterialSymbols.Rounded.TravelExplore,
+                        MR.strings.action_open_in_browser,
+                        onOpenInBrowser ?: {},
+                    )
+                    ReaderBarAction.SHARE -> Triple(
+                        MaterialSymbols.Rounded.Share,
+                        MR.strings.action_share,
+                        onShare ?: {},
+                    )
+                }
+                IconButton(onClick = onClick, modifier = Modifier.weight(1f)) {
+                    Icon(icon, stringResource(title))
+                }
+            }
         }
     }
 }
