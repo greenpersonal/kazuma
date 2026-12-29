@@ -1,6 +1,7 @@
 package eu.kanade.presentation.history.components
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -37,6 +38,7 @@ import java.time.format.FormatStyle
 
 private val HistoryItemHeight = 96.dp
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HistoryItem(
     history: HistoryWithRelations,
@@ -47,10 +49,12 @@ fun HistoryItem(
     onClickDelete: () -> Unit,
     onClickFavorite: () -> Unit,
     modifier: Modifier = Modifier,
+    selectionMode: Boolean = false,
+    onLongClick: () -> Unit = {},
 ) {
     Row(
         modifier = modifier
-            .clickable(onClick = onClickResume)
+            .combinedClickable(onClick = onClickResume, onLongClick = onLongClick)
             .height(HistoryItemHeight)
             .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
         verticalAlignment = Alignment.CenterVertically,
@@ -58,7 +62,7 @@ fun HistoryItem(
         MangaCover.Book(
             modifier = Modifier.fillMaxHeight(),
             data = history.coverData,
-            onClick = onClickCover,
+            onClick = if (selectionMode) onClickResume else onClickCover,
         )
         Column(
             modifier = Modifier
@@ -91,7 +95,7 @@ fun HistoryItem(
             )
         }
 
-        if (!history.coverData.isMangaFavorite) {
+        if (!selectionMode && !history.coverData.isMangaFavorite) {
             IconButton(onClick = onClickFavorite) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.Favorite,
@@ -101,12 +105,14 @@ fun HistoryItem(
             }
         }
 
-        IconButton(onClick = onClickDelete) {
-            Icon(
-                imageVector = MaterialSymbols.Rounded.Delete,
-                contentDescription = stringResource(MR.strings.action_delete),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
+        if (!selectionMode) {
+            IconButton(onClick = onClickDelete) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Delete,
+                    contentDescription = stringResource(MR.strings.action_delete),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }

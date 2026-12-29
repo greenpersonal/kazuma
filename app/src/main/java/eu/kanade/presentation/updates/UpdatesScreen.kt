@@ -31,6 +31,7 @@ import kotlinx.datetime.LocalDate
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.CalendarMonth
+import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.FlipToBack
 import mihon.icons.materialsymbols.rounded.Refresh
@@ -155,6 +156,7 @@ internal fun UpdatesSelectionAppBar(
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
     onCancel: () -> Unit,
+    onDelete: (() -> Unit)? = null,
 ) {
     AppBar(
         title = null,
@@ -162,7 +164,7 @@ internal fun UpdatesSelectionAppBar(
         onCancelActionMode = onCancel,
         actionModeActions = {
             AppBarActions(
-                listOf(
+                listOfNotNull(
                     AppBar.Action(
                         title = stringResource(MR.strings.action_select_all),
                         icon = MaterialSymbols.Rounded.SelectAll,
@@ -173,6 +175,13 @@ internal fun UpdatesSelectionAppBar(
                         icon = MaterialSymbols.Rounded.FlipToBack,
                         onClick = onInvertSelection,
                     ),
+                    onDelete?.let {
+                        AppBar.Action(
+                            title = stringResource(MR.strings.action_remove),
+                            icon = MaterialSymbols.Rounded.Delete,
+                            onClick = it,
+                        )
+                    },
                 ),
             )
         },

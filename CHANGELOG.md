@@ -12,6 +12,11 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+### Added
+- Show the series description in Series info and reviews, with an expandable preview.
+- Add select all and inverse selection to History and the migration list.
+- Add an incognito mode toggle to the manga page menu.
+
 ## [v1.0.0] - 2026-12-29
 The first release of Kazuma, based on Mihon v0.21.3 and the changes made to Mihon after it, up to 2026-12-26.
 

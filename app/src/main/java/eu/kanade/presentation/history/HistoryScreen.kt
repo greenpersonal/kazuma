@@ -1,9 +1,13 @@
 package eu.kanade.presentation.history
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -67,6 +71,7 @@ fun HistoryScreen(
     onClickResume: (mangaId: Long, chapterId: Long) -> Unit,
     onClickFavorite: (mangaId: Long) -> Unit,
     onDialogChange: (HistoryViewModel.Dialog?) -> Unit,
+    onToggleSelection: (Long) -> Unit,
 ) {
     state.list.let {
         if (it == null) {
@@ -84,6 +89,8 @@ fun HistoryScreen(
         } else {
             HistoryScreenContent(
                 history = it,
+                selectedIds = state.selectedIds,
+                onToggleSelection = onToggleSelection,
                 contentPadding = contentPadding,
                 onClickCover = { history -> onClickCover(history.mangaId) },
                 onClickResume = { history -> onClickResume(history.mangaId, history.chapterId) },
@@ -95,8 +102,11 @@ fun HistoryScreen(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun HistoryScreenContent(
     history: List<HistoryUiModel>,
+    selectedIds: Set<Long>,
+    onToggleSelection: (Long) -> Unit,
     contentPadding: PaddingValues,
     onClickCover: (HistoryWithRelations) -> Unit,
     onClickResume: (HistoryWithRelations) -> Unit,
@@ -134,13 +144,25 @@ private fun HistoryScreenContent(
                 }
                 is HistoryUiModel.Item -> {
                     val value = item.item
+                    val background by animateColorAsState(
+                        targetValue = if (value.id in selectedIds) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            androidx.compose.ui.graphics.Color.Transparent
+                        },
+                        label = "History selection",
+                    )
                     HistoryItem(
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem().background(background),
+                        selectionMode = selectedIds.isNotEmpty(),
+                        onLongClick = { onToggleSelection(value.id) },
                         history = value,
                         timeFormatter = timeFormatter,
                         timeZone = timeZone,
                         onClickCover = { onClickCover(value) },
-                        onClickResume = { onClickResume(value) },
+                        onClickResume = {
+                            if (selectedIds.isEmpty()) onClickResume(value) else onToggleSelection(value.id)
+                        },
                         onClickDelete = { onClickDelete(value) },
                         onClickFavorite = { onClickFavorite(value) },
                     )
@@ -175,6 +197,7 @@ internal fun HistoryScreenPreviews(
             onClickCover = {},
             onClickResume = { _, _ -> run {} },
             onDialogChange = {},
+            onToggleSelection = {},
             onClickFavorite = {},
         )
     }

@@ -1,5 +1,7 @@
 package mihon.feature.discover
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,6 +77,7 @@ import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.manga.components.MarkdownRender
 import eu.kanade.presentation.more.stats.components.StatsOverviewItem
 import eu.kanade.tachiyomi.R
 import kotlinx.coroutines.launch
@@ -279,6 +282,37 @@ private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+        }
+    }
+    val description = series?.description?.takeIf { it.isNotBlank() }
+        ?: manga.description?.takeIf { it.isNotBlank() }
+    if (description != null) {
+        item(key = "description") {
+            var expanded by rememberSaveable(description) { mutableStateOf(false) }
+            SectionCard {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .animateContentSize(animationSpec = spring())
+                        .clickable { expanded = !expanded },
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (expanded) {
+                        MarkdownRender(content = description)
+                    } else {
+                        Text(
+                            text = description.replace(Regex("<[^>]*>"), "").trim(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        stringResource(if (expanded) MR.strings.manga_info_collapse else MR.strings.manga_info_expand),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             }
         }

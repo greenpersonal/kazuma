@@ -2,7 +2,10 @@ package eu.kanade.tachiyomi.ui.history
 
 import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
@@ -41,9 +44,29 @@ internal fun HistoryTab(
         onClickCover = { navigator.push(MangaRoute(it)) },
         onClickResume = viewModel::getNextChapterForManga,
         onDialogChange = viewModel::setDialog,
+        onToggleSelection = viewModel::toggleSelection,
         onClickFavorite = viewModel::addFavorite,
     )
 
+    if (active && state.dialog == HistoryViewModel.Dialog.DeleteSelected && state.selectedIds.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { viewModel.setDialog(null) },
+            title = { Text(tachiyomi.presentation.core.i18n.stringResource(MR.strings.action_remove)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setDialog(null)
+                    viewModel.removeSelected()
+                }) {
+                    Text(tachiyomi.presentation.core.i18n.stringResource(MR.strings.action_remove))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.setDialog(null) }) {
+                    Text(tachiyomi.presentation.core.i18n.stringResource(MR.strings.action_cancel))
+                }
+            },
+        )
+    }
     if (!active) return
 
     val onDismissRequest = { viewModel.setDialog(null) }
@@ -94,6 +117,7 @@ internal fun HistoryTab(
                 onDismissRequest = onDismissRequest,
             )
         }
+        HistoryViewModel.Dialog.DeleteSelected -> Unit
         null -> {}
     }
 

@@ -1,6 +1,7 @@
 package mihon.feature.recent
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -71,7 +72,13 @@ fun RecentTab() {
     val historyState by history.state.collectAsStateWithLifecycle()
     val historyMessages = remember { SnackbarHostState() }
     val current = RecentPage.entries[pager.currentPage]
-    val selecting = current == RecentPage.Updates && updateState.selectionMode
+    val selecting = when (current) {
+        RecentPage.Updates -> updateState.selectionMode
+        RecentPage.History -> historyState.selectedIds.isNotEmpty()
+    }
+    BackHandler(enabled = current == RecentPage.History && historyState.selectedIds.isNotEmpty()) {
+        history.clearSelection()
+    }
     LaunchedEffect(pager.settledPage) {
         prefs.edit().putBoolean("history", pager.settledPage == RecentPage.History.ordinal).apply()
     }
@@ -82,12 +89,22 @@ fun RecentTab() {
         topBar = {
             Column {
                 if (selecting) {
-                    UpdatesSelectionAppBar(
-                        selectedCount = updateState.selected.size,
-                        onSelectAll = { updates.toggleAllSelection(true) },
-                        onInvertSelection = updates::invertSelection,
-                        onCancel = { updates.toggleAllSelection(false) },
-                    )
+                    if (current == RecentPage.Updates) {
+                        UpdatesSelectionAppBar(
+                            selectedCount = updateState.selected.size,
+                            onSelectAll = { updates.toggleAllSelection(true) },
+                            onInvertSelection = updates::invertSelection,
+                            onCancel = { updates.toggleAllSelection(false) },
+                        )
+                    } else {
+                        UpdatesSelectionAppBar(
+                            selectedCount = historyState.selectedIds.size,
+                            onSelectAll = history::selectAll,
+                            onInvertSelection = history::invertSelection,
+                            onCancel = history::clearSelection,
+                            onDelete = { history.setDialog(HistoryViewModel.Dialog.DeleteSelected) },
+                        )
+                    }
                 } else {
                     val searchQuery = historyState.searchQuery.takeIf { current == RecentPage.History }
                     SearchToolbar(
@@ -121,9 +138,9 @@ fun RecentTab() {
                             }
                         },
                     )
-                    RecentPageSwitch(current) { target ->
-                        scope.launch { pager.animateScrollToPage(target.ordinal) }
-                    }
+                }
+                RecentPageSwitch(current, enabled = !selecting) { target ->
+                    scope.launch { pager.animateScrollToPage(target.ordinal) }
                 }
             }
         },
@@ -167,12 +184,14 @@ fun RecentTab() {
 @Composable
 private fun RecentPageSwitch(
     page: RecentPage,
+    enabled: Boolean,
     onChange: (RecentPage) -> Unit,
 ) {
     PrimaryTabRow(selectedTabIndex = page.ordinal) {
         RecentPage.entries.fastForEach {
             Tab(
                 selected = it == page,
+                enabled = enabled,
                 onClick = { onChange(it) },
                 text = { TabText(text = stringResource(it.titleRes)) },
                 unselectedContentColor = MaterialTheme.colorScheme.onSurface,

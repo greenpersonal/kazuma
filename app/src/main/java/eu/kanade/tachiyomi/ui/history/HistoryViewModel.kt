@@ -84,6 +84,7 @@ class HistoryViewModel(
     private val searchQuery = MutableStateFlow<String?>(null)
 
     private val dialog = MutableStateFlow<Dialog?>(null)
+    private val selectedIds = MutableStateFlow<Set<Long>>(emptySet())
 
     private val history = searchQuery
         .flatMapLatest { query ->
@@ -102,8 +103,9 @@ class HistoryViewModel(
         searchQuery,
         history,
         dialog,
-    ) { searchQuery, history, dialog ->
-        State(searchQuery = searchQuery, list = history, dialog = dialog)
+        selectedIds,
+    ) { searchQuery, history, dialog, selected ->
+        State(searchQuery = searchQuery, list = history, dialog = dialog, selectedIds = selected)
     }
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State())
 
@@ -156,7 +158,32 @@ class HistoryViewModel(
         }
     }
 
+    fun toggleSelection(id: Long) {
+        selectedIds.update { if (id in it) it - id else it + id }
+    }
+
+    fun selectAll() {
+        selectedIds.value = history.value.filterIsInstance<HistoryUiModel.Item>().map { it.item.id }.toSet()
+    }
+
+    fun invertSelection() {
+        val ids = history.value.filterIsInstance<HistoryUiModel.Item>().map { it.item.id }.toSet()
+        selectedIds.update { ids - it }
+    }
+
+    fun clearSelection() {
+        selectedIds.value = emptySet()
+    }
+
+    fun removeSelected() {
+        val selected = history.value.filterIsInstance<HistoryUiModel.Item>()
+            .map { it.item }.filter { it.id in selectedIds.value }
+        clearSelection()
+        viewModelScope.launch { selected.forEach { removeHistory.await(it) } }
+    }
+
     fun updateSearchQuery(query: String?) {
+        clearSelection()
         searchQuery.update { query }
     }
 
@@ -265,9 +292,11 @@ class HistoryViewModel(
         val searchQuery: String? = null,
         val list: List<HistoryUiModel>? = null,
         val dialog: Dialog? = null,
+        val selectedIds: Set<Long> = emptySet(),
     )
 
     sealed interface Dialog {
+        data object DeleteSelected : Dialog
         data object DeleteAll : Dialog
         data class Delete(val history: HistoryWithRelations) : Dialog
         data class DuplicateManga(val manga: Manga, val duplicates: List<MangaWithChapterCount>) : Dialog
