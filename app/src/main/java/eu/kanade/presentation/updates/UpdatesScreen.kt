@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +56,7 @@ fun UpdateScreen(
     onUpdateLibrary: suspend () -> Boolean,
     onDownloadChapter: (List<UpdatesItem>, ChapterDownloadAction) -> Unit,
     onUpdateSelected: (UpdatesItem, Boolean, Boolean) -> Unit,
+    onSelectGroup: (List<UpdatesItem>) -> Unit,
     onOpenChapter: (UpdatesItem) -> Unit,
     hasActiveFilters: Boolean,
 ) {
@@ -63,6 +65,7 @@ fun UpdateScreen(
     }
 
     val scope = rememberCoroutineScope()
+    var expanded by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
 
     when {
         state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
@@ -101,13 +104,24 @@ fun UpdateScreen(
                     }
                 } else {
                     val timeZone = LocalContext.current.appGraph.timeZoneContext.currentTimeZone()
+                    val uiModels = remember(state.items, timeZone, expanded) {
+                        state.getUiModel(timeZone, expanded.toSet())
+                    }
                     FastScrollLazyColumn(
                         contentPadding = contentPadding,
                     ) {
                         updatesLastUpdatedItem(lastUpdated)
 
                         updatesUiItems(
-                            uiModels = state.getUiModel(timeZone),
+                            uiModels = uiModels,
+                            onToggleGroup = { key ->
+                                expanded = if (key in expanded) {
+                                    ArrayList(expanded - key)
+                                } else {
+                                    ArrayList(expanded + key)
+                                }
+                            },
+                            onSelectGroup = onSelectGroup,
                             selectionMode = state.selectionMode,
                             onUpdateSelected = onUpdateSelected,
                             onClickCover = onClickCover,
@@ -224,5 +238,6 @@ internal fun UpdatesBottomBar(
 
 sealed interface UpdatesUiModel {
     data class Header(val date: LocalDate) : UpdatesUiModel
-    data class Item(val item: UpdatesItem) : UpdatesUiModel
+    data class Item(val item: UpdatesItem, val indented: Boolean = false) : UpdatesUiModel
+    data class Group(val key: String, val items: List<UpdatesItem>, val expanded: Boolean) : UpdatesUiModel
 }

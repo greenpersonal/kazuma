@@ -15,7 +15,6 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.core.preference.asState
 import eu.kanade.core.util.addOrRemove
-import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.updates.UpdatesUiModel
@@ -431,6 +430,15 @@ class UpdatesViewModel(
         selectedChapterIds.update { newSelection }
     }
 
+    fun toggleGroupSelection(items: List<UpdatesItem>) {
+        val ids = items.mapTo(mutableSetOf()) { it.update.chapterId }
+        selectedChapterIds.update { current ->
+            if (current.containsAll(ids)) current - ids else current + ids
+        }
+        selectedPositions[0] = -1
+        selectedPositions[1] = -1
+    }
+
     fun toggleAllSelection(selected: Boolean) {
         val ids = if (selected) state.value.items.map { it.update.chapterId }.toSet() else emptySet()
         selectedChapterIds.update { ids }
@@ -507,18 +515,21 @@ class UpdatesViewModel(
         val selected = items.filter { it.selected }
         val selectionMode = selected.isNotEmpty()
 
-        fun getUiModel(timeZone: TimeZone): List<UpdatesUiModel> {
-            return items
-                .map { UpdatesUiModel.Item(it) }
-                .insertSeparators { before, after ->
-                    val beforeDate = before?.item?.update?.dateFetch?.toLocalDate(timeZone)
-                    val afterDate = after?.item?.update?.dateFetch?.toLocalDate(timeZone)
-                    when {
-                        beforeDate != afterDate && afterDate != null -> UpdatesUiModel.Header(afterDate)
-                        // Return null to avoid adding a separator between two items.
-                        else -> null
+        fun getUiModel(timeZone: TimeZone, expanded: Set<String>): List<UpdatesUiModel> = buildList {
+            val byDate = items.groupBy { it.update.dateFetch.toLocalDate(timeZone) }
+            for ((date, datedItems) in byDate) {
+                add(UpdatesUiModel.Header(date))
+                for ((mangaId, chapters) in datedItems.groupBy { it.update.mangaId }) {
+                    if (chapters.size == 1) {
+                        add(UpdatesUiModel.Item(chapters.single()))
+                    } else {
+                        val key = "$date-$mangaId"
+                        val isExpanded = key in expanded
+                        add(UpdatesUiModel.Group(key, chapters, isExpanded))
+                        if (isExpanded) chapters.forEach { add(UpdatesUiModel.Item(it, indented = true)) }
                     }
                 }
+            }
         }
     }
 

@@ -13,6 +13,10 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ## [Unreleased]
 
 ### Added
+- Group chapter updates from the same manga and day into expandable rows.
+
+
+### Added
 - Move reading progress to a selected chapter and update linked trackers.
 
 

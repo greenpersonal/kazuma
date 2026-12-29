@@ -44,6 +44,7 @@ internal fun UpdatesTab(
         onUpdateLibrary = viewModel::updateLibrary,
         onDownloadChapter = viewModel::downloadChapters,
         onUpdateSelected = viewModel::toggleSelection,
+        onSelectGroup = viewModel::toggleGroupSelection,
         onOpenChapter = {
             val intent = ReaderActivity.newIntent(context, it.update.mangaId, it.update.chapterId)
             context.startActivity(intent)

@@ -84,6 +84,8 @@
     <string name="move_progress_confirmation">Mark earlier chapters as read and this chapter and later chapters as unread? Linked trackers will also be updated.</string>
     <string name="move_progress_tracker_failed">Chapter progress moved, but some trackers could not be updated.</string>
     <string name="move_progress_failed">Could not move chapter progress.</string>
+    <string name="updates_expand_group">Expand chapter updates</string>
+    <string name="updates_collapse_group">Collapse chapter updates</string>
     <string name="action_mark_previous_as_read">Mark previous as read</string>
     <string name="action_download">Download</string>
     <string name="action_bookmark">Bookmark chapter</string>
