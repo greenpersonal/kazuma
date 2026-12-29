@@ -3,18 +3,27 @@ package eu.kanade.presentation.library
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
 import eu.kanade.tachiyomi.ui.library.LibrarySettingsViewModel
@@ -161,6 +170,33 @@ private fun ColumnScope.SortPage(
     val trackers by viewModel.trackersFlow.collectAsState()
     val sortingMode = category.sort.type
     val sortDescending = !category.sort.isAscending
+    var choosingTags by rememberSaveable { mutableStateOf(false) }
+
+    if (choosingTags) {
+        val manga by viewModel.libraryManga.collectAsState()
+        val savedTags by viewModel.libraryPreferences.sortTags.collectAsState()
+        val available = remember(manga) {
+            manga.asSequence()
+                .flatMap { it.manga.genre.orEmpty().asSequence() }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .sortedWith(String.CASE_INSENSITIVE_ORDER)
+                .toList()
+        }
+        OrderedSortTagsDialog(
+            available = available,
+            initial = viewModel.libraryPreferences.orderedSortTags(savedTags),
+            onDismiss = { choosingTags = false },
+            onConfirm = { tags ->
+                viewModel.libraryPreferences.setSortTags(tags)
+                if (sortingMode != LibrarySort.Type.Tags && tags.isNotEmpty()) {
+                    viewModel.setSort(category, LibrarySort.Type.Tags, LibrarySort.Direction.Ascending)
+                }
+                choosingTags = false
+            },
+        )
+    }
 
     val options = remember(trackers.isEmpty()) {
         val trackerMeanPair = if (trackers.isNotEmpty()) {
@@ -170,6 +206,8 @@ private fun ColumnScope.SortPage(
         }
         listOfNotNull(
             MR.strings.action_sort_alpha to LibrarySort.Type.Alphabetical,
+            MR.strings.action_sort_tags to LibrarySort.Type.Tags,
+            MR.strings.action_sort_preferences to LibrarySort.Type.Preferences,
             MR.strings.action_sort_total to LibrarySort.Type.TotalChapters,
             MR.strings.action_sort_last_read to LibrarySort.Type.LastRead,
             MR.strings.action_sort_last_manga_update to LibrarySort.Type.LastUpdate,
@@ -198,6 +236,10 @@ private fun ColumnScope.SortPage(
             label = stringResource(titleRes),
             sortDescending = sortDescending.takeIf { sortingMode == mode },
             onClick = {
+                if (mode == LibrarySort.Type.Tags && viewModel.libraryPreferences.orderedSortTags().isEmpty()) {
+                    choosingTags = true
+                    return@SortItem
+                }
                 val isTogglingDirection = sortingMode == mode
                 val direction = when {
                     isTogglingDirection -> if (sortDescending) {
@@ -214,7 +256,79 @@ private fun ColumnScope.SortPage(
                 viewModel.setSort(category, mode, direction)
             },
         )
+        if (mode == LibrarySort.Type.Tags && sortingMode == mode) {
+            TextButton(onClick = { choosingTags = true }) {
+                Text(stringResource(MR.strings.action_choose_sort_tags))
+            }
+        }
     }
+}
+
+@Composable
+private fun OrderedSortTagsDialog(
+    available: List<String>,
+    initial: List<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (List<String>) -> Unit,
+) {
+    var tags by remember { mutableStateOf(initial) }
+    var input by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(MR.strings.action_choose_sort_tags)) },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    singleLine = true,
+                    label = { Text(stringResource(MR.strings.action_add)) },
+                )
+                TextButton(
+                    enabled = input.isNotBlank() && input.trim() !in tags,
+                    onClick = {
+                        tags = tags + input.trim()
+                        input = ""
+                    },
+                ) { Text(stringResource(MR.strings.action_add)) }
+                tags.forEachIndexed { index, tag ->
+                    Text(tag)
+                    Row {
+                        TextButton(
+                            enabled = index > 0,
+                            onClick = {
+                                tags = tags.toMutableList().apply { add(index - 1, removeAt(index)) }
+                            },
+                        ) { Text("↑") }
+                        TextButton(
+                            enabled = index < tags.lastIndex,
+                            onClick = {
+                                tags = tags.toMutableList().apply { add(index + 1, removeAt(index)) }
+                            },
+                        ) { Text("↓") }
+                        TextButton(onClick = { tags = tags - tag }) { Text(stringResource(MR.strings.action_remove)) }
+                    }
+                }
+                if (input.isNotBlank()) {
+                    available.asSequence()
+                        .filter { it !in tags && it.contains(input.trim(), ignoreCase = true) }
+                        .take(20)
+                        .forEach { tag ->
+                            TextButton(onClick = {
+                                tags = tags + tag
+                                input = ""
+                            }) { Text(tag) }
+                        }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(tags) }) { Text(stringResource(MR.strings.action_ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }
+        },
+    )
 }
 
 private val displayModes = listOf(

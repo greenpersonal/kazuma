@@ -59,6 +59,9 @@
     <string name="action_filter_interval_custom">Customized update frequency</string>
     <!-- reserved for #4048 -->
     <string name="action_sort_alpha">Alphabetically</string>
+    <string name="action_sort_tags">Tags</string>
+    <string name="action_sort_preferences">Your preferences</string>
+    <string name="action_choose_sort_tags">Choose tags</string>
     <string name="action_sort_count">Total entries</string>
     <string name="action_sort_total">Total chapters</string>
     <string name="action_sort_last_read">Last read</string>

@@ -9,6 +9,7 @@ import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibrarySort
+import tachiyomi.domain.library.model.SortTagOrder
 import tachiyomi.domain.manga.model.Manga
 
 @Inject
@@ -30,6 +31,22 @@ class LibraryPreferences(
         LibrarySort.Serializer::serialize,
         LibrarySort.Serializer::deserialize,
     )
+
+    // Komikku stores the priority order as indexed strings in a string set.
+    val sortTags = preferenceStore.getStringSet("sort_tags_for_library", emptySet())
+
+    init {
+        val previous = preferenceStore.getStringSet("library_sort_tags").get()
+        if (!sortTags.isSet() && previous.isNotEmpty()) {
+            setSortTags(SortTagOrder.fromLegacy(previous))
+        }
+    }
+
+    fun setSortTags(tags: List<String>) {
+        sortTags.set(SortTagOrder.encode(tags))
+    }
+
+    fun orderedSortTags(values: Set<String> = sortTags.get()): List<String> = SortTagOrder.decode(values)
 
     val randomSortSeed: Preference<Int> = preferenceStore.getInt("library_random_sort_seed", 0)
 

@@ -21,6 +21,7 @@ import tachiyomi.core.common.preference.plusAssign
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.library.model.SortTagOrder
 import tachiyomi.domain.library.service.LibraryPreferences
 
 @Inject
@@ -38,6 +39,13 @@ class PreferenceRestorer(
             preferenceStore,
             backupCategories,
         )
+
+        // Older Kazuma backups stored unordered selections per category.
+        val legacy = preferences.firstOrNull { it.key == "library_sort_tags" }?.value as? StringSetPreferenceValue
+        if (legacy != null && preferences.none { it.key == "sort_tags_for_library" }) {
+            preferenceStore.getStringSet("sort_tags_for_library")
+                .set(SortTagOrder.encode(SortTagOrder.fromLegacy(legacy.value)))
+        }
 
         LibraryUpdateWorker.setupTask(context)
         BackupCreateWorker.setupTask(context)

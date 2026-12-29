@@ -13,6 +13,9 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ## [Unreleased]
 
 ### Added
+- Sort library manga by ordered tags or reading preferences. Share ordered tag priorities with Komikku through app settings backups.
+
+### Added
 - Show the series description in Series info and reviews, with an expandable preview.
 - Add select all and inverse selection to History and the migration list.
 - Add an incognito mode toggle to the manga page menu.

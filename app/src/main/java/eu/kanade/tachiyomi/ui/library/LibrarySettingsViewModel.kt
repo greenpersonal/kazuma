@@ -20,6 +20,7 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.manga.interactor.GetLibraryManga
 import kotlin.time.Duration.Companion.seconds
 
 @Inject
@@ -31,7 +32,11 @@ class LibrarySettingsViewModel(
     private val setDisplayMode: SetDisplayMode,
     private val setSortModeForCategory: SetSortModeForCategory,
     trackerManager: TrackerManager,
+    getLibraryManga: GetLibraryManga,
 ) : ViewModel() {
+
+    val libraryManga = getLibraryManga.subscribe()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds.inWholeMilliseconds), emptyList())
 
     val trackersFlow = trackerManager.loggedInTrackersFlow()
         .stateIn(

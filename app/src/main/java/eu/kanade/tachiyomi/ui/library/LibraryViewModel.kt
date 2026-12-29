@@ -47,6 +47,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZoneContext
 import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
+import mihon.domain.discover.model.ReadingSignals
+import mihon.domain.discover.service.TasteWeigher
 import mihon.domain.library.model.search.QueryNode
 import mihon.feature.library.matches
 import tachiyomi.core.common.preference.CheckboxState
@@ -64,6 +66,7 @@ import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.library.model.LibrarySort
+import tachiyomi.domain.library.model.SortTagOrder
 import tachiyomi.domain.library.model.sort
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetLibraryManga
@@ -77,6 +80,7 @@ import tachiyomi.domain.track.interactor.GetTracksPerManga
 import tachiyomi.domain.track.model.Track
 import tachiyomi.source.local.isLocal
 import kotlin.random.Random
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 @Inject
@@ -141,7 +145,9 @@ class LibraryViewModel(
     // large libraries
     private val tracks = combine(getCategories.subscribe(), getTrackingFiltersFlow()) { categories, trackingFilters ->
         trackingFilters.values.any { it != TriState.DISABLED } ||
-            categories.any { it.sort.type == LibrarySort.Type.TrackerMean }
+            categories.any {
+                it.sort.type == LibrarySort.Type.TrackerMean || it.sort.type == LibrarySort.Type.Preferences
+            }
     }
         .distinctUntilChanged()
         .flatMapLatest { needsTracks -> if (needsTracks) getTracksPerManga.subscribe() else flowOf(emptyMap()) }
@@ -177,13 +183,14 @@ class LibraryViewModel(
             loggedInTrackerIds = trackingFilters.keys,
         )
     }
+        .combine(libraryPreferences.sortTags.changes()) { data, tags -> data to tags }
         .distinctUntilChanged()
-        .map { data ->
+        .map { (data, tags) ->
             Library(
                 data = data,
                 groupedFavorites = data.favorites
                     .applyGrouping(data.categories, data.showSystemCategory)
-                    .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds),
+                    .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds, tags),
             )
         }
         .flowOn(Dispatchers.Default)
@@ -309,12 +316,15 @@ class LibraryViewModel(
         favoritesById: Map<Long, LibraryItem>,
         trackMap: Map<Long, List<Track>>,
         loggedInTrackerIds: Set<Long>,
+        selectedTags: Set<String>,
     ): Map<Category, List</* LibraryItem */ Long>> {
         // The collator already ignores case, and lowercasing on every comparison is slow on large libraries
         val sortAlphabetically: (LibraryItem, LibraryItem) -> Int = { manga1, manga2 ->
             manga1.libraryManga.manga.title.compareToWithCollator(manga2.libraryManga.manga.title)
         }
 
+        fun tags(item: LibraryItem): Set<String> = item.libraryManga.manga.genre.orEmpty()
+            .mapNotNullTo(HashSet()) { it.trim().lowercase().takeIf(String::isNotEmpty) }
         val defaultTrackerScoreSortValue = -1.0
         val trackerScores by lazy {
             val trackerMap = trackerManager.getAll(loggedInTrackerIds).associateBy { e -> e.id }
@@ -326,6 +336,34 @@ class LibraryViewModel(
                             .mapNotNull { trackerMap[it.trackerId]?.get10PointScore(it) }
                             .average()
                 }
+            }
+        }
+
+        val preferenceScores by lazy {
+            val items = favoritesById.values
+            val scores = items.mapNotNull { trackerScores[it.id]?.takeIf(Double::isFinite) }
+            val weigher = TasteWeigher(scores, Clock.System.now())
+            val tagWeights = HashMap<String, Double>()
+            val tagCounts = HashMap<String, Int>()
+            items.forEach { item ->
+                val signals = ReadingSignals(
+                    score = trackerScores[item.id]?.takeIf(Double::isFinite),
+                    readCount = item.libraryManga.readCount,
+                    lastRead = item.libraryManga.lastRead,
+                )
+                val weight = weigher.weigh(signals) ?: 0.0
+                tags(item).forEach { tag ->
+                    tagWeights.merge(tag, weight, Double::plus)
+                    tagCounts.merge(tag, 1, Int::plus)
+                }
+            }
+            items.associate { item ->
+                val itemTags = tags(item)
+                val score = itemTags.sumOf { tag ->
+                    tagWeights.getValue(tag) /
+                        kotlin.math.sqrt(tagCounts.getValue(tag).toDouble())
+                }
+                item.id to if (itemTags.isEmpty()) 0.0 else score / kotlin.math.sqrt(itemTags.size.toDouble())
             }
         }
 
@@ -359,6 +397,10 @@ class LibraryViewModel(
                 LibrarySort.Type.DateAdded -> {
                     compareValues(manga1.libraryManga.manga.favoriteAt, manga2.libraryManga.manga.favoriteAt)
                 }
+                LibrarySort.Type.Tags -> 0
+                LibrarySort.Type.Preferences -> {
+                    preferenceScores.getValue(manga1.id).compareTo(preferenceScores.getValue(manga2.id))
+                }
                 LibrarySort.Type.TrackerMean -> {
                     val item1Score = trackerScores[manga1.id] ?: defaultTrackerScoreSortValue
                     val item2Score = trackerScores[manga2.id] ?: defaultTrackerScoreSortValue
@@ -377,9 +419,17 @@ class LibraryViewModel(
 
             val manga = value.mapNotNull { favoritesById[it] }
 
-            val comparator = key.sort.comparator()
+            val sorted = key.sort.comparator()
                 .let { if (key.sort.isAscending) it else it.reversed() }
-                .thenComparator(sortAlphabetically)
+            val comparator = if (key.sort.type == LibrarySort.Type.Tags) {
+                val priorities = libraryPreferences.orderedSortTags(selectedTags)
+                val byPriority = compareBy<LibraryItem> { item ->
+                    SortTagOrder.rank(item.libraryManga.manga.genre.orEmpty(), priorities)
+                }
+                if (key.sort.isAscending) byPriority else byPriority.reversed()
+            } else {
+                sorted
+            }.thenComparator(sortAlphabetically)
 
             manga.sortedWith(comparator).map { it.id }
         }
