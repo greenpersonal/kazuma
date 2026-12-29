@@ -32,7 +32,6 @@ data class LibrarySort(
         data object DateAdded : Type(0b00011100)
         data object TrackerMean : Type(0b00100000)
         data object Tags : Type(0b00100100)
-        data object GlobalScore : Type(0b00101100)
         data object Preferences : Type(0b00101000)
         data object Random : Type(0b00111100)
 
@@ -82,7 +81,6 @@ data class LibrarySort(
                 Type.DateAdded,
                 Type.TrackerMean,
                 Type.Tags,
-                Type.GlobalScore,
                 Type.Preferences,
                 Type.Random,
             )
@@ -113,7 +111,6 @@ data class LibrarySort(
                     "DATE_ADDED" -> Type.DateAdded
                     "TRACKER_MEAN" -> Type.TrackerMean
                     "TAG_LIST", "TAGS" -> Type.Tags
-                    "GLOBAL_SCORE" -> Type.GlobalScore
                     "PREFERENCES" -> Type.Preferences
                     "RANDOM" -> Type.Random
                     else -> Type.Alphabetical
@@ -138,7 +135,6 @@ data class LibrarySort(
             Type.DateAdded -> "DATE_ADDED"
             Type.TrackerMean -> "TRACKER_MEAN"
             Type.Tags -> "TAG_LIST"
-            Type.GlobalScore -> "GLOBAL_SCORE"
             Type.Preferences -> "PREFERENCES"
             Type.Random -> "RANDOM"
         }

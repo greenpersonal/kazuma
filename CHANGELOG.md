@@ -12,9 +12,12 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+### Removed
+- Global tracker score sorting until catalogue matching is more reliable.
+
+
 ### Added
 - Save Discover feedback and catalogue matches in backups.
-- Sort the library by global tracker scores from the offline catalogue.
 
 
 ### Added

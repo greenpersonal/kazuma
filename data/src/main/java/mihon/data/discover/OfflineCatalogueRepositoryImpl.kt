@@ -229,21 +229,6 @@ class OfflineCatalogueRepositoryImpl(
         }
     }
 
-    override suspend fun getRatings(ids: Set<Long>): Map<Long, Double> = read { connection ->
-        ids.chunked(500).flatMap { chunk ->
-            val sql = """
-                SELECT id, anilist_rating, my_anime_list_rating, manga_updates_rating, kitsu_rating
-                FROM entry WHERE id IN (${chunk.joinToString()})
-            """
-            connection.query(sql) { row ->
-                val ratings = (1..4).mapNotNull { column ->
-                    if (row.isNull(column)) null else row.getDouble(column).takeIf { it > 0 }
-                }
-                row.getLong(0) to ratings.takeIf { it.isNotEmpty() }?.average()
-            }
-        }.mapNotNull { (id, rating) -> rating?.let { id to it } }.toMap()
-    }.orEmpty()
-
     override suspend fun getSeries(id: Long): CatalogueListing? = read { connection ->
         val genres = connection.query(
             "SELECT name FROM entry_tag JOIN tag ON tag.id = tag_id WHERE entry_id = ? AND is_genre ORDER BY name",

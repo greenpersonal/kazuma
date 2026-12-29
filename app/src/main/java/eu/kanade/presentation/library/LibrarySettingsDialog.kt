@@ -202,7 +202,6 @@ private fun ColumnScope.SortPage(
         MR.strings.action_sort_tags to LibrarySort.Type.Tags,
         MR.strings.action_sort_preferences to LibrarySort.Type.Preferences,
         MR.strings.action_sort_tracker_score to LibrarySort.Type.TrackerMean,
-        MR.strings.action_sort_global_score to LibrarySort.Type.GlobalScore,
         MR.strings.action_sort_total to LibrarySort.Type.TotalChapters,
         MR.strings.action_sort_last_read to LibrarySort.Type.LastRead,
         MR.strings.action_sort_last_manga_update to LibrarySort.Type.LastUpdate,

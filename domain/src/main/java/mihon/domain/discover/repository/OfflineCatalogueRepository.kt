@@ -17,9 +17,6 @@ interface OfflineCatalogueRepository {
     /** @return null when it isn't in there, or there's no catalogue */
     suspend fun getSeries(id: Long): CatalogueListing?
 
-    /** Mean global tracker ratings out of 100, for entries present offline. */
-    suspend fun getRatings(ids: Set<Long>): Map<Long, Double>
-
     suspend fun hiddenIds(
         library: LibraryMatcher?,
         statuses: ReadingStatuses,

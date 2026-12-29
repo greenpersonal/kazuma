@@ -12,7 +12,7 @@ class LibraryFlagsTest {
     @Test
     fun `Check the amount of flags`() {
         LibraryDisplayMode.values.size shouldBe 4
-        LibrarySort.types.size shouldBe 13
+        LibrarySort.types.size shouldBe 12
         LibrarySort.directions.size shouldBe 2
     }
 
@@ -50,13 +50,6 @@ class LibraryFlagsTest {
     @Test
     fun `Tag sorting survives flag and string serialization`() {
         val sort = LibrarySort(LibrarySort.Type.Tags, LibrarySort.Direction.Descending)
-        LibrarySort.valueOf(sort.flag) shouldBe sort
-        LibrarySort.deserialize(sort.serialize()) shouldBe sort
-    }
-
-    @Test
-    fun `Global score sorting survives flag and string serialization`() {
-        val sort = LibrarySort(LibrarySort.Type.GlobalScore, LibrarySort.Direction.Descending)
         LibrarySort.valueOf(sort.flag) shouldBe sort
         LibrarySort.deserialize(sort.serialize()) shouldBe sort
     }
