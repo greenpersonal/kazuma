@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import eu.kanade.domain.ui.MangaColors
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
@@ -77,6 +78,16 @@ data object SettingsAppearanceScreen : SearchableSettings {
                         )
                     }
                 },
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.mangaColors,
+                    title = stringResource(MR.strings.manga_colors),
+                    entries = mapOf(
+                        MangaColors.OFF to stringResource(MR.strings.manga_colors_off),
+                        MangaColors.ACCENTS to stringResource(MR.strings.manga_colors_accents),
+                        MangaColors.FULL to stringResource(MR.strings.manga_colors_full),
+                    ),
+                    subtitle = stringResource(MR.strings.manga_colors_summary),
+                ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = amoledPref,
                     title = stringResource(MR.strings.pref_dark_theme_pure_black),

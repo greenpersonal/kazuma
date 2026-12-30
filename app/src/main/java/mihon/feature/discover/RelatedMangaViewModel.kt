@@ -58,6 +58,7 @@ class RelatedMangaViewModel(
         fun create(mangaId: Long, isComplete: Boolean): RelatedMangaViewModel
     }
 
+    val coverManga = MutableStateFlow<Manga?>(null)
     private val fromCatalogue = MutableStateFlow<RelatedManga?>(null)
     private val fromSource = MutableStateFlow<SourceManga?>(null)
     private val recommendationLoad = MutableStateFlow(RecommendationLoad.Idle)
@@ -90,6 +91,7 @@ class RelatedMangaViewModel(
         loadJob = viewModelScope.launch {
             // One that was just found on a source doesn't say who made it until its page is loaded
             val manga = getManga.subscribe(mangaId).first { it.initialized }
+            if (isComplete) coverManga.value = manga
             launch {
                 val source = sourceManager.getOrStub(manga.source)
                 fromSource.value = SourceManga(

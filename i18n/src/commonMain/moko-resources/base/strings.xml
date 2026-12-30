@@ -232,6 +232,16 @@
 
       <!-- General section -->
     <string name="pref_category_theme">Theme</string>
+    <string name="manga_colors">Dynamic manga colors</string>
+    <string name="manga_colors_off">Off</string>
+    <string name="manga_colors_accents">Cover accents</string>
+    <string name="manga_colors_full">Full tint</string>
+    <string name="manga_colors_summary">%s · Use cover colors on manga pages, reviews, related titles and reader controls.</string>
+    <string name="series_community">Community ratings</string>
+    <string name="series_details_button">Details</string>
+    <string name="series_reviews_top">Top rated reviews</string>
+    <string name="series_reveal">Reveal</string>
+    <string name="series_full_review">Read full review</string>
     <string name="pref_app_theme">App theme</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
@@ -1307,11 +1317,10 @@
     <string name="series_info_score_distribution">%s score distribution</string>
     <string name="series_info_anilist_reviews">AniList reviews</string>
     <string name="series_review_spoilers">Reviews may contain spoilers</string>
-    <string name="series_review_write">Write or edit your AniList review</string>
+    <string name="series_review_write">Write or edit review</string>
     <string name="series_review_write_title">Write AniList review</string>
     <string name="series_review_edit">Edit AniList review</string>
     <string name="series_review_load_failed">Could not open your review. Try again.</string>
-    <string name="series_review_load_more">Load more reviews</string>
     <string name="series_review_no_results">No reviews yet</string>
     <string name="series_review_no_anilist">No AniList entry matched for this manga</string>
     <string name="series_review_no_mal">No MyAnimeList entry matched for this manga</string>

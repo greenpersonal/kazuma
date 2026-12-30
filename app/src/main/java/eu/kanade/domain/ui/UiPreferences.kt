@@ -19,6 +19,8 @@ import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
 import java.util.Locale
 
+enum class MangaColors { OFF, ACCENTS, FULL }
+
 @Inject
 @SingleIn(AppScope::class)
 class UiPreferences(
@@ -26,6 +28,8 @@ class UiPreferences(
 ) {
 
     val themeMode: Preference<ThemeMode> = preferenceStore.getEnum("pref_theme_mode_key", ThemeMode.SYSTEM)
+
+    val mangaColors = preferenceStore.getEnum("manga_colors", MangaColors.FULL)
 
     val appTheme: Preference<AppTheme> = preferenceStore.getEnum("pref_app_theme", AppTheme.KAZUMA)
 

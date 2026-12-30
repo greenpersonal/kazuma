@@ -82,6 +82,7 @@ import eu.kanade.presentation.reader.ReadingModeSelectDialog
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
+import eu.kanade.presentation.theme.MangaTheme
 import eu.kanade.presentation.util.LEGACY_STORAGE_PERMISSION
 import eu.kanade.presentation.util.hasLegacyStoragePermission
 import eu.kanade.tachiyomi.R
@@ -252,129 +253,131 @@ class ReaderActivity : BaseActivity() {
             val keyScope = key(keyViewer) { rememberCoroutineScope() }
             val keyEasing = remember(keyViewer) { keyViewer?.let(::ViewerEasing) }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(backgroundColor)
-                    .onPreviewKeyEvent { onKeyEvent(it, keyEasing, keyScope) }
-                    .focusRequester(focusRequester)
-                    .focusable()
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            navigationOverlayState.hide()
-                            if (!isAutoScrolling) return@awaitEachGesture
-                            isAutoScrolling = false
-                            // A touch that stops auto scrolling does only that, not also turn a page or open the menu
-                            down.consume()
-                            do {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                event.changes.forEach { it.consume() }
-                            } while (event.changes.any { it.pressed })
+            MangaTheme(state.manga, cacheOnly = true) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(backgroundColor)
+                        .onPreviewKeyEvent { onKeyEvent(it, keyEasing, keyScope) }
+                        .focusRequester(focusRequester)
+                        .focusable()
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                navigationOverlayState.hide()
+                                if (!isAutoScrolling) return@awaitEachGesture
+                                isAutoScrolling = false
+                                // A touch that stops auto scrolling does only that, not also turn a page or open the menu
+                                down.consume()
+                                do {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    event.changes.forEach { it.consume() }
+                                } while (event.changes.any { it.pressed })
+                            }
                         }
+                        .then(if (general.keepScreenOn || isAutoScrolling) Modifier.keepScreenOn() else Modifier),
+                ) {
+                    ReaderViewer()
+
+                    if (isAutoScrolling) {
+                        AutoScroll()
                     }
-                    .then(if (general.keepScreenOn || isAutoScrolling) Modifier.keepScreenOn() else Modifier),
-            ) {
-                ReaderViewer()
 
-                if (isAutoScrolling) {
-                    AutoScroll()
+                    if (isLoadingViewer) {
+                        LoadingScreen()
+                        return@Box
+                    }
+
+                    ReaderContentOverlay(
+                        brightness = brightness,
+                        color = colorOverlay.takeIf { colorOverlayEnabled },
+                        colorBlendMode = colorOverlayBlendMode,
+                    )
+
+                    if (!state.menuVisible && showPageNumber) {
+                        ReaderPageIndicator(
+                            currentPage = state.currentPage,
+                            totalPages = state.totalPages,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding(),
+                        )
+                    }
+
+                    if (flashOnPageChange) {
+                        DisplayRefreshHost(hostState = displayRefreshHost)
+                    }
+
+                    ReaderNavigationOverlay(state = navigationOverlayState)
+
+                    AppBars(state = state)
                 }
 
-                if (isLoadingViewer) {
-                    LoadingScreen()
-                    return@Box
-                }
-
-                ReaderContentOverlay(
-                    brightness = brightness,
-                    color = colorOverlay.takeIf { colorOverlayEnabled },
-                    colorBlendMode = colorOverlayBlendMode,
-                )
-
-                if (!state.menuVisible && showPageNumber) {
-                    ReaderPageIndicator(
-                        currentPage = state.currentPage,
-                        totalPages = state.totalPages,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding(),
+                if (state.isLoadingAdjacentChapter) {
+                    AlertDialog(
+                        onDismissRequest = {},
+                        confirmButton = {},
+                        text = {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CircularProgressIndicator()
+                                Text(stringResource(MR.strings.loading))
+                            }
+                        },
                     )
                 }
 
-                if (flashOnPageChange) {
-                    DisplayRefreshHost(hostState = displayRefreshHost)
-                }
-
-                ReaderNavigationOverlay(state = navigationOverlayState)
-
-                AppBars(state = state)
-            }
-
-            if (state.isLoadingAdjacentChapter) {
-                AlertDialog(
-                    onDismissRequest = {},
-                    confirmButton = {},
-                    text = {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CircularProgressIndicator()
-                            Text(stringResource(MR.strings.loading))
-                        }
-                    },
-                )
-            }
-
-            val onDismissRequest = viewModel::closeDialog
-            when (val dialog = state.dialog) {
-                is ReaderViewModel.Dialog.Settings -> {
-                    ReaderSettingsDialog(
-                        onDismissRequest = onDismissRequest,
-                        onShowMenus = { setMenuVisibility(true) },
-                        onHideMenus = { setMenuVisibility(false) },
-                        viewModel = settingsViewModel,
-                    )
-                }
-                is ReaderViewModel.Dialog.ReadingModeSelect -> {
-                    ReadingModeSelectDialog(
-                        onDismissRequest = onDismissRequest,
-                        viewModel = settingsViewModel,
-                        onChange = { stringRes ->
-                            menuToggleToast?.cancel()
-                            if (!readerPreferences.showReadingMode.get()) {
+                val onDismissRequest = viewModel::closeDialog
+                when (val dialog = state.dialog) {
+                    is ReaderViewModel.Dialog.Settings -> {
+                        ReaderSettingsDialog(
+                            onDismissRequest = onDismissRequest,
+                            onShowMenus = { setMenuVisibility(true) },
+                            onHideMenus = { setMenuVisibility(false) },
+                            viewModel = settingsViewModel,
+                        )
+                    }
+                    is ReaderViewModel.Dialog.ReadingModeSelect -> {
+                        ReadingModeSelectDialog(
+                            onDismissRequest = onDismissRequest,
+                            viewModel = settingsViewModel,
+                            onChange = { stringRes ->
+                                menuToggleToast?.cancel()
+                                if (!readerPreferences.showReadingMode.get()) {
+                                    menuToggleToast = toast(stringRes)
+                                }
+                            },
+                        )
+                    }
+                    is ReaderViewModel.Dialog.OrientationModeSelect -> {
+                        OrientationSelectDialog(
+                            onDismissRequest = onDismissRequest,
+                            viewModel = settingsViewModel,
+                            onChange = { stringRes ->
+                                menuToggleToast?.cancel()
                                 menuToggleToast = toast(stringRes)
-                            }
-                        },
-                    )
+                            },
+                        )
+                    }
+                    is ReaderViewModel.Dialog.PageActions -> {
+                        ReaderPageActionsDialog(
+                            onDismissRequest = onDismissRequest,
+                            onSetAsCover = viewModel::setAsCover,
+                            onShare = viewModel::shareImage,
+                            onSave = {
+                                if (hasLegacyStoragePermission()) {
+                                    viewModel.saveImage(dialog.page)
+                                } else {
+                                    pageToSave = dialog.page
+                                    requestStoragePermission.launch(LEGACY_STORAGE_PERMISSION)
+                                }
+                            },
+                        )
+                    }
+                    null -> {}
                 }
-                is ReaderViewModel.Dialog.OrientationModeSelect -> {
-                    OrientationSelectDialog(
-                        onDismissRequest = onDismissRequest,
-                        viewModel = settingsViewModel,
-                        onChange = { stringRes ->
-                            menuToggleToast?.cancel()
-                            menuToggleToast = toast(stringRes)
-                        },
-                    )
-                }
-                is ReaderViewModel.Dialog.PageActions -> {
-                    ReaderPageActionsDialog(
-                        onDismissRequest = onDismissRequest,
-                        onSetAsCover = viewModel::setAsCover,
-                        onShare = viewModel::shareImage,
-                        onSave = {
-                            if (hasLegacyStoragePermission()) {
-                                viewModel.saveImage(dialog.page)
-                            } else {
-                                pageToSave = dialog.page
-                                requestStoragePermission.launch(LEGACY_STORAGE_PERMISSION)
-                            }
-                        },
-                    )
-                }
-                null -> {}
             }
         }
 

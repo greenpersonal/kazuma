@@ -12,6 +12,14 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+### Added
+- Use cover colors for manga pages, related titles, series information and reader controls. Choose Full tint, Cover accents or Off in Appearance.
+
+### Improved
+- Compare community ratings, expand the score breakdown and open publication details from the series overview.
+- Read AniList and MyAnimeList reviews with automatic pagination and reveal flagged spoilers individually.
+- Keep Settings last in the same scrolling row as the other reader actions.
+
 ## [v1.1.0] - 2026-12-30
 
 ### Added

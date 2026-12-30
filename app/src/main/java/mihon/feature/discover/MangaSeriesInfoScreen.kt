@@ -1,14 +1,16 @@
 package mihon.feature.discover
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +29,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -59,12 +63,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,11 +81,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
+import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MarkdownRender
-import eu.kanade.presentation.more.stats.components.StatsOverviewItem
+import eu.kanade.presentation.theme.MangaTheme
 import eu.kanade.tachiyomi.R
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.discover.interactor.GetMangaSeriesInfo
@@ -89,12 +97,13 @@ import mihon.domain.discover.model.SeriesTrackerInfo
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
 import mihon.icons.materialsymbols.rounded.Book
+import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.CollectionsBookmark
+import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.Info
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.SectionCard
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.components.material.padding
@@ -122,6 +131,7 @@ fun MangaSeriesInfoScreen(mangaId: Long) {
             MangaTracker.MyAnimeList
         }
     val reviewState = state.reviews(selectedTracker)
+    var details by rememberSaveable(mangaId) { mutableStateOf(false) }
     val overviewScroll = rememberLazyListState()
     val aniListScroll = rememberLazyListState()
     val malScroll = rememberLazyListState()
@@ -139,119 +149,156 @@ fun MangaSeriesInfoScreen(mangaId: Long) {
         }
     }
 
-    Scaffold(
-        topBar = {
-            AppBar(
-                title = stringResource(MR.strings.series_info_reviews),
-                subtitle = if (pager.currentPage == 1) info?.catalogue?.series?.title ?: info?.manga?.title else null,
-                navigateUp = navigator::pop,
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        if (info == null) {
-            if (state.isLoading) {
-                LoadingScreen(Modifier.padding(padding))
-            } else {
-                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    TextButton(onClick = model::load) { Text(stringResource(MR.strings.action_retry)) }
+    MangaTheme(info?.manga) {
+        Scaffold(
+            topBar = {
+                AppBar(
+                    title = stringResource(MR.strings.series_info_reviews),
+                    navigateUp = navigator::pop,
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            if (info == null) {
+                if (state.isLoading) {
+                    LoadingScreen(Modifier.padding(padding))
+                } else {
+                    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                        TextButton(onClick = model::load) { Text(stringResource(MR.strings.action_retry)) }
+                    }
                 }
+                return@Scaffold
             }
-            return@Scaffold
-        }
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            PrimaryTabRow(selectedTabIndex = pager.currentPage, modifier = Modifier.zIndex(1f)) {
-                listOf(MR.strings.series_info_overview, MR.strings.series_info_reviews_tab).forEachIndexed {
-                        index,
-                        res,
-                    ->
-                    Tab(
-                        selected = pager.currentPage == index,
-                        onClick = { scope.launch { pager.animateScrollToPage(index) } },
-                        text = { TabText(text = stringResource(res)) },
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurface,
-                    )
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                PrimaryTabRow(selectedTabIndex = pager.currentPage, modifier = Modifier.zIndex(1f)) {
+                    listOf(MR.strings.series_info_overview, MR.strings.series_info_reviews_tab).forEachIndexed {
+                            index,
+                            res,
+                        ->
+                        Tab(
+                            selected = pager.currentPage == index,
+                            onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                            text = { TabText(text = stringResource(res)) },
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
-            }
-            HorizontalPager(
-                state = pager,
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.Top,
-            ) { page ->
-                if (page == 0) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        state = overviewScroll,
-                        contentPadding = PaddingValues(vertical = MaterialTheme.padding.small),
-                        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                    ) {
-                        overview(info)
-                        if (state.infoFailed) {
-                            item {
-                                TextButton(onClick = model::load, enabled = !state.isLoading) {
-                                    Text(stringResource(MR.strings.series_info_partial_retry))
+                HorizontalPager(
+                    state = pager,
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.Top,
+                ) { page ->
+                    if (page == 0) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            state = overviewScroll,
+                            contentPadding = PaddingValues(vertical = MaterialTheme.padding.small),
+                            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                        ) {
+                            overview(info) { details = true }
+                            if (state.infoFailed) {
+                                item {
+                                    TextButton(onClick = model::load, enabled = !state.isLoading) {
+                                        Text(stringResource(MR.strings.series_info_partial_retry))
+                                    }
                                 }
                             }
                         }
-                    }
-                } else {
-                    Column(Modifier.fillMaxSize()) {
-                        ReviewTrackerSelector(selectedTracker) { selectedTrackerName = it.name }
-                        ReviewsContent(
-                            state = state,
-                            tracker = selectedTracker,
-                            reviewState = reviewState,
-                            listState = if (selectedTracker == MangaTracker.AniList) aniListScroll else malScroll,
-                            loggedIn = loggedIn,
-                            onLoad = { model.loadReviews(selectedTracker) },
-                            onWrite = model::openReviewEditor,
-                            modifier = Modifier.weight(1f),
-                        )
+                    } else {
+                        Column(Modifier.fillMaxSize()) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                MangaCover.Book(data = info.manga.asMangaCover(), modifier = Modifier.width(42.dp))
+                                Text(
+                                    info.catalogue?.series?.title ?: info.manga.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            ReviewTrackerSelector(selectedTracker) { selectedTrackerName = it.name }
+                            ReviewsContent(
+                                state = state,
+                                tracker = selectedTracker,
+                                reviewState = reviewState,
+                                active = pager.currentPage == 1,
+                                listState = if (selectedTracker == MangaTracker.AniList) aniListScroll else malScroll,
+                                loggedIn = loggedIn,
+                                onLoad = { model.loadReviews(selectedTracker) },
+                                onWrite = model::openReviewEditor,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
         }
-    }
-    state.editor?.let { review ->
-        ReviewEditor(review, state.isSaving, state.editorFailed, model::saveReview, model::dismissReviewEditor)
+        if (details && info != null) {
+            AdaptiveSheet(onDismissRequest = { details = false }) {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    seriesDetails(info, onClose = { details = false })
+                }
+            }
+        }
+        state.editor?.let { review ->
+            ReviewEditor(review, state.isSaving, state.editorFailed, model::saveReview, model::dismissReviewEditor)
+        }
     }
 }
 
-private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info) {
+private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info, onDetails: () -> Unit) {
     val series = info.catalogue?.series
-    val publication = info.catalogue?.publication
-    val trackerDetails = info.trackers.filter { it.tracker != MangaTracker.MangaBaka }
     val manga = info.manga
+    val featured = info.trackers.firstOrNull { it.score != null && it.scoreDistribution.isNotEmpty() }
+        ?: info.trackers.firstOrNull { it.score != null }
     item(key = "series") {
-        SectionCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                MangaCover.Book(data = manga.asMangaCover(), modifier = Modifier.width(72.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(series?.title ?: manga.title, style = MaterialTheme.typography.titleLarge)
-                    val authors = series?.authors?.joinToString().orEmpty().ifBlank { manga.author.orEmpty() }
-                    if (authors.isNotBlank()) Text(authors, style = MaterialTheme.typography.bodyMedium)
-                    val status = (series?.status ?: manga.status).titleRes?.let { stringResource(it) }
-                    val details = listOfNotNull(series?.year?.toString(), status).joinToString(" · ")
-                    if (details.isNotBlank()) {
-                        Text(
-                            details,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            MangaCover.Book(data = manga.asMangaCover(), modifier = Modifier.width(92.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(series?.title ?: manga.title, style = MaterialTheme.typography.titleLarge)
+                val authors = series?.authors?.joinToString().orEmpty().ifBlank { manga.author.orEmpty() }
+                if (authors.isNotBlank()) Text(authors, style = MaterialTheme.typography.bodyMedium)
+                val status = (series?.status ?: manga.status).titleRes?.let { stringResource(it) }
+                val details = listOfNotNull(series?.year?.toString(), status).joinToString(" · ")
+                if (details.isNotBlank()) {
+                    Text(
+                        details,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
     }
+    if (featured != null) {
+        item(key = "featured") { FeaturedScore(featured) }
+    }
     val description = series?.description?.takeIf { it.isNotBlank() }
         ?: manga.description?.takeIf { it.isNotBlank() }
-    if (description != null) {
-        item(key = "description") {
-            var expanded by rememberSaveable(description) { mutableStateOf(false) }
-            SectionCard {
+    item(key = "description") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(MR.strings.pref_category_about),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                TextButton(onClick = onDetails) { Text(stringResource(MR.strings.series_details_button)) }
+            }
+            if (description != null) {
+                var expanded by rememberSaveable(description) { mutableStateOf(false) }
                 Column(
-                    Modifier.fillMaxWidth()
-                        .animateContentSize(animationSpec = spring())
+                    Modifier.fillMaxWidth().animateContentSize(animationSpec = spring())
                         .clickable { expanded = !expanded },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -261,21 +308,31 @@ private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info) {
                         Text(
                             text = description.replace(Regex("<[^>]*>"), "").trim(),
                             style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 3,
+                            maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        stringResource(if (expanded) MR.strings.manga_info_collapse else MR.strings.manga_info_expand),
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                    Row(
+                        modifier = Modifier.heightIn(min = 36.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        ExpansionArrow(expanded)
+                        Text(
+                            stringResource(
+                                if (expanded) MR.strings.manga_info_collapse else MR.strings.manga_info_expand,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
         }
     }
     item(key = "ratings") {
-        SectionCard(MR.strings.discover_ratings) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Text(stringResource(MR.strings.series_community), style = MaterialTheme.typography.titleMedium)
             if (info.trackers.isEmpty()) {
                 Text(stringResource(MR.strings.series_info_no_match), style = MaterialTheme.typography.bodyMedium)
             }
@@ -283,35 +340,123 @@ private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info) {
                 if (index > 0) HorizontalDivider()
                 TrackerRating(tracker)
             }
-            trackerDetails.firstOrNull { it.scoreDistribution.isNotEmpty() }?.let { tracker ->
-                HorizontalDivider()
-                ScoreDistribution(tracker)
+        }
+    }
+}
+
+@Composable
+private fun FeaturedScore(info: SeriesTrackerInfo) {
+    val score = info.score ?: return
+    val count = remember { NumberFormat.getIntegerInstance() }
+    val distribution = info.scoreDistribution
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "★ %.1f / 10".format(score),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    val votes = info.ratingCount?.takeIf { it > 0 }?.let {
+                        stringResource(MR.strings.series_info_ratings_count, count.format(it))
+                    }
+                    Text(
+                        listOfNotNull(info.tracker.name, votes).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                val peak = distribution.values.maxOrNull() ?: 0
+                if (peak > 0) {
+                    Row(
+                        Modifier.weight(0.75f).height(56.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        for (bucket in 1..10) {
+                            val fraction = (distribution[bucket * 10] ?: 0).toFloat() / peak
+                            Box(
+                                Modifier.weight(1f).height(56.dp * fraction.coerceIn(0f, 1f))
+                                    .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall),
+                            )
+                        }
+                    }
+                }
+            }
+            if (distribution.isNotEmpty()) ScoreDistribution(info)
+        }
+    }
+}
+
+private fun LazyListScope.seriesDetails(info: GetMangaSeriesInfo.Info, onClose: () -> Unit) {
+    val series = info.catalogue?.series
+    val publication = info.catalogue?.publication
+    val trackerDetails = info.trackers.filter { it.tracker != MangaTracker.MangaBaka }
+    val manga = info.manga
+    item(key = "details-header") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            MangaCover.Book(data = manga.asMangaCover(), modifier = Modifier.width(48.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    stringResource(MR.strings.series_details_button),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Text(series?.title ?: manga.title, style = MaterialTheme.typography.titleMedium)
+            }
+            IconButton(onClick = onClose) {
+                Icon(MaterialSymbols.Rounded.Close, stringResource(MR.strings.action_close))
+            }
+        }
+    }
+    val chapters = publication?.chapters ?: trackerDetails.firstNotNullOfOrNull { it.chapters }
+    val volumes = publication?.volumes ?: trackerDetails.firstNotNullOfOrNull { it.volumes }
+    if (chapters != null || volumes != null) {
+        item(key = "length") {
+            Row(
+                Modifier.fillMaxWidth().background(
+                    MaterialTheme.colorScheme.secondaryContainer,
+                    MaterialTheme.shapes.large,
+                )
+                    .padding(vertical = 14.dp, horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOfNotNull(
+                    chapters?.let { Triple(it, MR.strings.chapters, MaterialSymbols.Rounded.Book) },
+                    volumes?.let {
+                        Triple(it, MR.strings.series_info_volumes, MaterialSymbols.Rounded.CollectionsBookmark)
+                    },
+                ).forEach { (amount, label, icon) ->
+                    Row(
+                        Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val color = MaterialTheme.colorScheme.onSecondaryContainer
+                        Icon(icon, null, tint = color)
+                        Column {
+                            Text(amount.toString(), color = color, style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(label), color = color, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
             }
         }
     }
     item(key = "publication") {
-        SectionCard(MR.strings.discover_publication) {
-            val chapters = publication?.chapters ?: trackerDetails.firstNotNullOfOrNull { it.chapters }
-            val volumes = publication?.volumes ?: trackerDetails.firstNotNullOfOrNull { it.volumes }
-            if (chapters != null || volumes != null) {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(bottom = 16.dp)) {
-                    chapters?.let {
-                        StatsOverviewItem(
-                            it.toString(),
-                            stringResource(MR.strings.chapters),
-                            MaterialSymbols.Rounded.Book,
-                        )
-                    }
-                    volumes?.let {
-                        StatsOverviewItem(
-                            it.toString(),
-                            stringResource(MR.strings.series_info_volumes),
-                            MaterialSymbols.Rounded.CollectionsBookmark,
-                        )
-                    }
-                }
-                HorizontalDivider()
-            }
+        Column {
             InfoLine(
                 MR.strings.series_info_authors,
                 series?.authors?.joinToString().orEmpty().ifBlank {
@@ -350,7 +495,9 @@ private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info) {
                 var expanded by rememberSaveable { mutableStateOf(false) }
                 HorizontalDivider()
                 Row(
-                    Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 12.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
+                        expanded = !expanded
+                    }.padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -360,9 +507,20 @@ private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info) {
                     )
                     ExpansionArrow(expanded)
                 }
-                if (expanded) {
-                    titles.forEach { title ->
-                        Text(title, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = expandVertically(animationSpec = spring(), expandFrom = Alignment.Top),
+                    exit = shrinkVertically(animationSpec = spring(), shrinkTowards = Alignment.Top),
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().background(
+                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                            MaterialTheme.shapes.medium,
+                        )
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        titles.forEach { title -> Text(title, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
             }
@@ -371,7 +529,7 @@ private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info) {
     val links = publication?.links.orEmpty()
     if (links.isNotEmpty()) {
         item(key = "official-links") {
-            SectionCard(MR.strings.series_info_official_links) {
+            DetailSection(MR.strings.series_info_official_links) {
                 links.forEach { link -> ExternalLinkRow(link.name, link.url) }
             }
         }
@@ -381,7 +539,7 @@ private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info) {
         listOf(manga.stats.views, manga.stats.likes, manga.stats.followers).any { it != null }
     ) {
         item(key = "source-details") {
-            SectionCard(MR.strings.series_info_source_details) {
+            DetailSection(MR.strings.series_info_source_details) {
                 val count = remember { NumberFormat.getIntegerInstance() }
                 manga.rating?.let { rating ->
                     val score = "★ %.1f".format(rating.score / 10.0)
@@ -403,20 +561,39 @@ private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info) {
 }
 
 @Composable
+private fun DetailSection(title: StringResource, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider()
+        Text(
+            stringResource(title),
+            Modifier.padding(top = 16.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        content()
+    }
+}
+
+@Composable
 private fun ExternalLinkRow(label: String, url: String) {
     val uri = LocalUriHandler.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { uri.openUri(url) }.padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { uri.openUri(url) }
+            .heightIn(min = 48.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            label,
+            label.ifBlank { url },
             Modifier.weight(1f),
             color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.labelLarge,
         )
-        Icon(MaterialSymbols.AutoMirroredRounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(
+            MaterialSymbols.AutoMirroredRounded.OpenInNew,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
@@ -428,14 +605,17 @@ private fun InfoLine(label: StringResource, value: String?) {
 @Composable
 private fun InfoLine(label: String, value: String?) {
     if (value.isNullOrBlank()) return
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
         Text(
             label,
-            Modifier.weight(0.42f),
+            Modifier.weight(0.36f).alignByBaseline(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.labelMedium,
         )
-        Text(value, Modifier.weight(0.58f), style = MaterialTheme.typography.bodyMedium)
+        Text(value, Modifier.weight(0.64f).alignByBaseline(), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -450,7 +630,7 @@ private fun TrackerRating(info: SeriesTrackerInfo) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TrackerLogo(info.tracker, Modifier.size(40.dp))
+        TrackerLogo(info.tracker, Modifier.size(34.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(info.tracker.name, style = MaterialTheme.typography.titleSmall)
             val detail = listOfNotNull(
@@ -523,7 +703,11 @@ private fun ScoreDistribution(info: SeriesTrackerInfo) {
         )
         ExpansionArrow(expanded)
     }
-    if (expanded) {
+    AnimatedVisibility(
+        visible = expanded,
+        enter = expandVertically(animationSpec = spring(), expandFrom = Alignment.Top),
+        exit = shrinkVertically(animationSpec = spring(), shrinkTowards = Alignment.Top),
+    ) {
         val max = info.scoreDistribution.values.maxOrNull()?.coerceAtLeast(1) ?: 1
         val count = remember { NumberFormat.getIntegerInstance() }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -544,25 +728,29 @@ private fun ScoreDistribution(info: SeriesTrackerInfo) {
 
 @Composable
 private fun ReviewTrackerSelector(selected: MangaTracker, onSelect: (MangaTracker) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium, vertical = 12.dp),
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .selectableGroup().padding(4.dp),
     ) {
-        MangaSeriesInfoViewModel.reviewTrackers.forEachIndexed { index, tracker ->
-            SegmentedButton(
-                selected = tracker == selected,
-                onClick = { onSelect(tracker) },
-                shape = SegmentedButtonDefaults.itemShape(index, MangaSeriesInfoViewModel.reviewTrackers.size),
-                icon = {},
-                label = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        TrackerLogo(tracker, Modifier.size(20.dp))
-                        Text(tracker.name)
-                    }
-                },
-            )
+        MangaSeriesInfoViewModel.reviewTrackers.forEach { tracker ->
+            val active = selected == tracker
+            val colors = MaterialTheme.colorScheme
+            Row(
+                modifier = Modifier.weight(1f).clip(CircleShape)
+                    .background(if (active) colors.secondaryContainer else colors.surfaceContainerHigh)
+                    .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tracker) })
+                    .heightIn(min = 48.dp).padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TrackerLogo(tracker, Modifier.size(22.dp))
+                Text(
+                    tracker.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -572,6 +760,7 @@ private fun ReviewsContent(
     state: MangaSeriesInfoViewModel.State,
     tracker: MangaTracker,
     reviewState: MangaSeriesInfoViewModel.ReviewsState,
+    active: Boolean,
     listState: LazyListState,
     loggedIn: Boolean,
     onLoad: () -> Unit,
@@ -605,62 +794,64 @@ private fun ReviewsContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "review-header") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        MaterialSymbols.Rounded.Info,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val aniList = tracker == MangaTracker.AniList
                     Text(
-                        stringResource(MR.strings.series_review_spoilers),
-                        style = MaterialTheme.typography.bodySmall,
+                        stringResource(
+                            if (aniList) MR.strings.series_reviews_top else MR.strings.series_review_mal_credit,
+                        ),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                if (tracker == MangaTracker.AniList && loggedIn) {
-                    FilledTonalButton(
-                        onClick = onWrite,
-                        enabled = !state.editorLoading,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            stringResource(
-                                if (state.editorLoading) MR.strings.loading else MR.strings.series_review_write,
-                            ),
-                        )
-                    }
-                    if (state.editorFailed && state.editor == null) InfoMessage(MR.strings.series_review_load_failed)
-                }
-                if (tracker == MangaTracker.MyAnimeList) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(MR.strings.series_review_mal_credit),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(onClick = { uri.openUri("https://myanimelist.net/manga/$remoteId/-/reviews") }) {
-                            Text(stringResource(MR.strings.action_open_in_browser))
+                    if (aniList && loggedIn) {
+                        TextButton(onClick = onWrite, enabled = !state.editorLoading) {
+                            Icon(MaterialSymbols.Rounded.Edit, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(
+                                    if (state.editorLoading) MR.strings.loading else MR.strings.series_review_write,
+                                ),
+                            )
+                        }
+                    } else if (!aniList) {
+                        IconButton(onClick = { uri.openUri("https://myanimelist.net/manga/$remoteId/-/reviews") }) {
+                            Icon(
+                                MaterialSymbols.AutoMirroredRounded.OpenInNew,
+                                stringResource(MR.strings.action_open_in_browser),
+                            )
                         }
                     }
                 }
+                if (state.editorFailed && state.editor == null && tracker == MangaTracker.AniList) {
+                    InfoMessage(MR.strings.series_review_load_failed)
+                }
+                Text(
+                    stringResource(MR.strings.series_review_spoilers),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         items(reviewState.entries, key = { "${tracker.name}-${it.id}" }) { review -> ReviewItem(review, tracker) }
-        item(key = "review-footer") {
+        val footerKey = "review-footer-${tracker.name}-$remoteId-${reviewState.nextPage}"
+        item(key = footerKey) {
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                 when {
-                    reviewState.isLoading -> CircularProgressIndicator()
                     reviewState.hasFailed -> TextButton(onClick = onLoad) {
                         Text(stringResource(MR.strings.action_retry))
                     }
-                    reviewState.hasMore -> FilledTonalButton(onClick = onLoad) {
-                        Text(stringResource(MR.strings.series_review_load_more))
+                    reviewState.isLoading || reviewState.hasMore -> {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                        if (active && !reviewState.isLoading && reviewState.nextPage > 1) {
+                            // LazyColumn can compose the footer before it scrolls into view.
+                            LaunchedEffect(listState, footerKey) {
+                                snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == footerKey } }
+                                    .first { it }
+                                onLoad()
+                            }
+                        }
                     }
                     reviewState.entries.isEmpty() -> InfoMessage(MR.strings.series_review_no_results)
                     else -> Unit
@@ -675,8 +866,9 @@ private fun ReviewItem(review: SeriesReview, tracker: MangaTracker) {
     var expanded by rememberSaveable(tracker, review.id) { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     val title = review.author.ifBlank { stringResource(MR.strings.unknown) }
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(MaterialTheme.padding.medium), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider()
+        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ReviewAvatar(review.avatarUrl, title)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -699,7 +891,7 @@ private fun ReviewItem(review: SeriesReview, tracker: MangaTracker) {
             val labels = review.tags.filterNot {
                 it.equals("spoiler", true) || it.equals("preliminary", true)
             }.toMutableList()
-            if (review.isSpoiler) labels.add(0, stringResource(MR.strings.series_review_spoiler))
+            if (review.isSpoiler && expanded) labels.add(0, stringResource(MR.strings.series_review_spoiler))
             if (review.isPreliminary) labels.add(stringResource(MR.strings.series_review_preliminary))
             if (labels.isNotEmpty()) {
                 Text(
@@ -715,21 +907,45 @@ private fun ReviewItem(review: SeriesReview, tracker: MangaTracker) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (review.isSpoiler && !expanded) {
-                Text(
-                    stringResource(MR.strings.series_review_spoiler_hidden),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else if (review.summary.isNotBlank()) {
-                Text(review.summary, style = MaterialTheme.typography.titleSmall)
-            } else if (!expanded) {
-                Text(
-                    review.bodyText.orEmpty().trim(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            val hidden = review.isSpoiler && !expanded
+            if (hidden) {
+                Surface(
+                    onClick = { expanded = true },
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(MR.strings.series_review_spoiler_hidden),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            stringResource(MR.strings.series_reveal),
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            } else {
+                if (review.summary.isNotBlank()) Text(review.summary, style = MaterialTheme.typography.titleMedium)
+                val body = remember(review.bodyText, review.bodyHtml) {
+                    review.bodyText?.let { AnnotatedString(it.trim()) } ?: AnnotatedString.fromHtml(
+                        review.bodyHtml.replace(reviewImageTag, "").replace("\r\n", "\n").replace("\n", "<br>"),
+                    )
+                }
+                if (body.isNotBlank()) {
+                    Text(
+                        body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (expanded) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val rating = review.rating
@@ -752,9 +968,9 @@ private fun ReviewItem(review: SeriesReview, tracker: MangaTracker) {
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                if (review.bodyHtml.isNotBlank() || !review.bodyText.isNullOrBlank()) {
+                if (!hidden && (review.bodyHtml.isNotBlank() || !review.bodyText.isNullOrBlank() || review.isSpoiler)) {
                     TextButton(onClick = { expanded = !expanded }) {
-                        Text(stringResource(if (expanded) MR.strings.discover_less else MR.strings.discover_more))
+                        Text(stringResource(if (expanded) MR.strings.discover_less else MR.strings.series_full_review))
                     }
                 }
                 IconButton(onClick = {
@@ -773,22 +989,6 @@ private fun ReviewItem(review: SeriesReview, tracker: MangaTracker) {
                     )
                 }
             }
-            if (expanded) {
-                HorizontalDivider()
-                val bodyText = review.bodyText
-                if (bodyText != null) {
-                    Text(bodyText, style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    val rendered = remember(review.bodyHtml) {
-                        val html = review.bodyHtml.replace(
-                            reviewImageTag,
-                            "",
-                        ).replace("\r\n", "\n").replace("\n", "<br>")
-                        AnnotatedString.fromHtml(html)
-                    }
-                    Text(rendered, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
         }
     }
 }
@@ -796,7 +996,7 @@ private fun ReviewItem(review: SeriesReview, tracker: MangaTracker) {
 @Composable
 private fun ReviewAvatar(url: String?, author: String) {
     Box(
-        modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier.size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
         Text(

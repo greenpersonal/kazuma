@@ -34,6 +34,7 @@ import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.theme.MangaTheme
 import mihon.core.navigation.LocalNavigator
 import mihon.feature.discover.RelatedMangaViewModel.RecommendationLoad
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -82,102 +83,112 @@ fun RelatedMangaScreen(mangaId: Long) {
     val rowScroll = Section.entries.associateWith { rememberLazyListState() }
     BackHandler(enabled = active != null && preview == null) { selected = null }
 
+    val manga by viewModel.coverManga.collectAsStateWithLifecycle()
     val slideDistance = rememberSlideDistance()
-    AnimatedContent(
-        targetState = active?.section,
-        modifier = Modifier.fillMaxSize(),
-        transitionSpec = {
-            materialSharedAxisX(forward = targetState != null, slideDistance = slideDistance)
-        },
-        label = "Related shelf",
-    ) { section ->
-        val displayedShelf = shelves.firstOrNull { it.section == section }
-        Scaffold(
-            topBar = { scrollBehavior ->
-                AppBar(
-                    title = displayedShelf?.title ?: stringResource(MR.strings.related_manga),
-                    navigateUp = {
-                        if (active != null) selected = null else navigator.pop()
-                    },
-                    scrollBehavior = scrollBehavior,
-                    actions = {
-                        if (displayedShelf?.section == Section.Similar) {
-                            when (state.recommendationLoad) {
-                                RecommendationLoad.Loading -> Box(
-                                    Modifier.size(48.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                                }
-                                RecommendationLoad.Failed -> IconButton(
-                                    onClick = viewModel::loadExpandedRecommendations,
-                                ) {
-                                    Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.action_retry))
-                                }
-                                else -> Unit
-                            }
-                        }
-                    },
-                )
+    MangaTheme(manga, cacheOnly = true) {
+        AnimatedContent(
+            targetState = active?.section,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                materialSharedAxisX(forward = targetState != null, slideDistance = slideDistance)
             },
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        ) { contentPadding ->
-            if (state.isLoading) {
-                LoadingScreen(Modifier.padding(contentPadding))
-                return@Scaffold
-            }
-            if (state.isEmpty) {
-                EmptyScreen(
-                    stringRes = if (state.hasFailed) MR.strings.related_failed else MR.strings.no_results_found,
-                    modifier = Modifier.padding(contentPadding),
-                    actions = listOf(
-                        EmptyScreenAction(MR.strings.action_retry, MaterialSymbols.Rounded.Refresh, viewModel::load),
-                    )
-                        .filter { state.hasFailed },
-                )
-                return@Scaffold
-            }
-
-            val itemContent: @Composable (RelatedItem) -> Unit = { item ->
-                RelatedMangaItem(
-                    item = item,
-                    asList = displayedShelf != null,
-                    onClick = { navigator.open(item) },
-                    onLongClick = {
-                        when (item) {
-                            is RelatedItem.InCatalogue -> {
-                                preview = SeriesPreview(MangaTracker.MangaBaka, item.series.id, item.series)
+            label = "Related shelf",
+        ) { section ->
+            val displayedShelf = shelves.firstOrNull { it.section == section }
+            Scaffold(
+                topBar = { scrollBehavior ->
+                    AppBar(
+                        title = displayedShelf?.title ?: stringResource(MR.strings.related_manga),
+                        navigateUp = {
+                            if (active != null) selected = null else navigator.pop()
+                        },
+                        scrollBehavior = scrollBehavior,
+                        actions = {
+                            if (displayedShelf?.section == Section.Similar) {
+                                when (state.recommendationLoad) {
+                                    RecommendationLoad.Loading -> Box(
+                                        Modifier.size(48.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                    }
+                                    RecommendationLoad.Failed -> IconButton(
+                                        onClick = viewModel::loadExpandedRecommendations,
+                                    ) {
+                                        Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.action_retry))
+                                    }
+                                    else -> Unit
+                                }
                             }
-                            is RelatedItem.OnSource -> navigator.open(item)
-                        }
-                    },
-                )
-            }
-            if (displayedShelf != null) {
-                if (displayedShelf.section == Section.Similar && displayedShelf.entries.isEmpty() &&
-                    state.recommendationLoad == RecommendationLoad.Loaded
-                ) {
-                    EmptyScreen(stringRes = MR.strings.no_results_found, modifier = Modifier.padding(contentPadding))
+                        },
+                    )
+                },
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            ) { contentPadding ->
+                if (state.isLoading) {
+                    LoadingScreen(Modifier.padding(contentPadding))
                     return@Scaffold
                 }
-                FastScrollLazyColumn(contentPadding = contentPadding) {
-                    items(displayedShelf.entries) { itemContent(it) }
+                if (state.isEmpty) {
+                    EmptyScreen(
+                        stringRes = if (state.hasFailed) MR.strings.related_failed else MR.strings.no_results_found,
+                        modifier = Modifier.padding(contentPadding),
+                        actions = listOf(
+                            EmptyScreenAction(
+                                MR.strings.action_retry,
+                                MaterialSymbols.Rounded.Refresh,
+                                viewModel::load,
+                            ),
+                        )
+                            .filter { state.hasFailed },
+                    )
+                    return@Scaffold
                 }
-            } else {
-                LazyColumn(state = shelfScroll, contentPadding = contentPadding) {
-                    items(shelves, key = { it.section.name }) { shelf ->
-                        GlobalSearchResultItem(
-                            title = shelf.title,
-                            subtitle = "",
-                            onClick = { selected = shelf.section },
-                        ) {
-                            LazyRow(
-                                state = rowScroll.getValue(shelf.section),
-                                contentPadding = PaddingValues(MaterialTheme.padding.small),
-                                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+
+                val itemContent: @Composable (RelatedItem) -> Unit = { item ->
+                    RelatedMangaItem(
+                        item = item,
+                        asList = displayedShelf != null,
+                        onClick = { navigator.open(item) },
+                        onLongClick = {
+                            when (item) {
+                                is RelatedItem.InCatalogue -> {
+                                    preview = SeriesPreview(MangaTracker.MangaBaka, item.series.id, item.series)
+                                }
+                                is RelatedItem.OnSource -> navigator.open(item)
+                            }
+                        },
+                    )
+                }
+                if (displayedShelf != null) {
+                    if (displayedShelf.section == Section.Similar && displayedShelf.entries.isEmpty() &&
+                        state.recommendationLoad == RecommendationLoad.Loaded
+                    ) {
+                        EmptyScreen(
+                            stringRes = MR.strings.no_results_found,
+                            modifier = Modifier.padding(contentPadding),
+                        )
+                        return@Scaffold
+                    }
+                    FastScrollLazyColumn(contentPadding = contentPadding) {
+                        items(displayedShelf.entries) { itemContent(it) }
+                    }
+                } else {
+                    LazyColumn(state = shelfScroll, contentPadding = contentPadding) {
+                        items(shelves, key = { it.section.name }) { shelf ->
+                            GlobalSearchResultItem(
+                                title = shelf.title,
+                                subtitle = "",
+                                onClick = { selected = shelf.section },
                             ) {
-                                items(shelf.entries) { item ->
-                                    Box(Modifier.width(96.dp)) { itemContent(item) }
+                                LazyRow(
+                                    state = rowScroll.getValue(shelf.section),
+                                    contentPadding = PaddingValues(MaterialTheme.padding.small),
+                                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                                ) {
+                                    items(shelf.entries) { item ->
+                                        Box(Modifier.width(96.dp)) { itemContent(item) }
+                                    }
                                 }
                             }
                         }
@@ -185,10 +196,10 @@ fun RelatedMangaScreen(mangaId: Long) {
                 }
             }
         }
-    }
 
-    preview?.let {
-        SeriesPreviewSheet(it, discoverViewModel, feedbackHandler, onDismissRequest = { preview = null })
+        preview?.let {
+            SeriesPreviewSheet(it, discoverViewModel, feedbackHandler, onDismissRequest = { preview = null })
+        }
     }
 }
 
