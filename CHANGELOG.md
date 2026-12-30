@@ -12,6 +12,12 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [v1.4.0] - 2026-12-31
+
+### Added
+- Add a manga shortcut to your home screen from the manga page menu.
+- Browse your library from a resizable home screen widget. Choose all categories or combine several, sort by last read, title or unread count, and customize titles and badges.
+
 ## [v1.3.1] - 2026-12-30
 
 ### Fixed

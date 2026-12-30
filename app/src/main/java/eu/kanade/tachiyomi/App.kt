@@ -190,6 +190,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         // Updates widget update
         widgetManager.init(scope)
+        eu.kanade.tachiyomi.ui.widget.LibraryWidget.observe(this, scope)
 
         if (!LogcatLogger.isInstalled) {
             val minLogPriority = when {

@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -107,6 +108,7 @@ fun MangaScreen(
     }
 
     val successState = state as MangaViewModel.State.Success
+    val shortcutScope = rememberCoroutineScope()
     val isHttpSource = remember { successState.source is HttpSource }
 
     LaunchedEffect(successState.manga, viewModel.source) {
@@ -175,6 +177,7 @@ fun MangaScreen(
             onSearch = { query, global -> performSearch(navigator, resultEventBus, query, global) },
             onCoverClicked = viewModel::showCoverDialog,
             onShareClicked = { shareManga(context, viewModel.manga, viewModel.source) }.takeIf { isHttpSource },
+            onAddToHomeScreen = { shortcutScope.launch { context.pinMangaShortcut(successState.manga) } },
             onDownloadActionClicked = viewModel::runDownloadAction.takeIf { !successState.source.isLocalOrStub() },
             onEditCategoryClicked = viewModel::showChangeCategoryDialog.takeIf { successState.manga.favorite },
             onEditFetchIntervalClicked = viewModel::showSetFetchIntervalDialog.takeIf {

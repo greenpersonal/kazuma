@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/shelf_panel"
+    android:orientation="vertical"
+    android:paddingHorizontal="10dp"
+    android:paddingBottom="10dp">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical">
+        <TextView
+            android:id="@+id/shelf_header"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/label_library"
+            android:textColor="@color/shelf_foreground"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+        <ImageView
+            android:id="@+id/shelf_settings"
+            android:layout_width="40dp"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/library_widget"
+            android:padding="10dp"
+            android:src="@drawable/shelf_settings" />
+        <ImageView
+            android:id="@+id/shelf_back"
+            android:layout_width="40dp"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/spen_previous_page"
+            android:padding="8dp"
+            android:src="@drawable/shelf_back" />
+        <ImageView
+            android:id="@+id/shelf_next"
+            android:layout_width="40dp"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/spen_next_page"
+            android:padding="8dp"
+            android:src="@drawable/shelf_next" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/shelf_message"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textColor="@color/shelf_foreground" />
+    <LinearLayout
+        android:id="@+id/shelf_first"
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+    <LinearLayout
+        android:id="@+id/shelf_second"
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:paddingTop="6dp" />
+</LinearLayout>
