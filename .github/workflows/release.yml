@@ -45,7 +45,7 @@ jobs:
         with:
           cache-read-only: true
       - name: Install Android SDK
-        run: sdkmanager 'platforms;android-37.2' 'build-tools;36.0.0'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"'
       - name: Check and build
         run: ./gradlew check :app:assembleRelease -Pdist=github -Pkazuma.unsigned=true --max-workers=3
 
