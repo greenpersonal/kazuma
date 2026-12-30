@@ -12,6 +12,8 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [v1.2.0] - 2026-12-30
+
 ### Added
 - Browse and download chapters in the reader with the manga page’s sorting and filters.
 - Scroll through page thumbnails across chapters, hold for a larger preview or tap to open a page.
