@@ -12,6 +12,8 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [v1.3.0] - 2026-12-30
+
 ### Added
 - Preview twelve cover color styles in Appearance with sample covers in light and dark mode.
 
