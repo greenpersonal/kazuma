@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "io.github.greenpersonal.kazuma"
 
-        versionCode = 44
-        versionName = "1.3.0"
+        versionCode = 45
+        versionName = "1.3.1"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")

@@ -12,6 +12,11 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [v1.3.1] - 2026-12-30
+
+### Fixed
+- Prevent a crash when changing Catalogue sorting while results are loading.
+
 ## [v1.3.0] - 2026-12-30
 
 ### Added

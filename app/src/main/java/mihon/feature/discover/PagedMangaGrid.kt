@@ -76,9 +76,11 @@ internal fun <T : Any> PagedMangaGrid(
         return
     }
 
-    val keys = androidx.compose.runtime.remember(entries.itemSnapshotList) {
+    // Paging can replace the list between composition and the grid's next measure pass.
+    val snapshot = entries.itemSnapshotList
+    val keys = androidx.compose.runtime.remember(snapshot) {
         val used = mutableSetOf<String>()
-        entries.itemSnapshotList.mapIndexed { index, item ->
+        snapshot.mapIndexed { index, item ->
             val id = item?.let(identity)
             if (id != null && used.add(id)) id else "slot-$index"
         }
@@ -94,8 +96,10 @@ internal fun <T : Any> PagedMangaGrid(
         if (header != null) {
             item(span = { GridItemSpan(maxLineSpan) }) { header() }
         }
-        items(count = entries.itemCount, key = { keys[it] }) { index ->
-            entries[index]?.let { itemContent(index, it) }
+        items(count = keys.size, key = { keys[it] }) { index ->
+            // Only send paging access hints for the generation these keys belong to.
+            val item = if (entries.itemSnapshotList === snapshot) entries[index] else snapshot[index]
+            item?.let { itemContent(index, it) }
         }
         when (entries.loadState.append) {
             is LoadState.Loading -> item(span = { GridItemSpan(maxLineSpan) }) { BrowseSourceLoadingItem() }
