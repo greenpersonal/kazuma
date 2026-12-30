@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.more
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Immutable
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
@@ -13,6 +14,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -89,7 +91,8 @@ class NewUpdateScreenModel(
             var lastTick: TimeMark? = null
 
             override fun update(bytesRead: Long, contentLength: Long, done: Boolean) {
-                val progress = (100 * (bytesRead.toFloat() / contentLength)).toInt()
+                if (contentLength <= 0) return
+                val progress = (100 * (bytesRead.toFloat() / contentLength)).toInt().coerceIn(0, 99)
                 val sinceLastTick = lastTick?.elapsedNow() ?: Duration.INFINITE
                 if (progress > savedProgress && sinceLastTick > 200.milliseconds) {
                     savedProgress = progress
@@ -100,7 +103,11 @@ class NewUpdateScreenModel(
         }
 
         val response = network.client.newCachelessCallWithProgress(GET(downloadLink), progressListener).awaitSuccess()
-        response.body.source().saveTo(apkFile)
+        response.use { it.body.source().saveTo(apkFile) }
+        // Reject unexpected packages before handing off to Android for signature checks and confirmation.
+        val apk = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+        check(apk != null && apk.packageName == context.packageName)
+        check(PackageInfoCompat.getLongVersionCode(apk) > BuildConfig.VERSION_CODE)
     }
 
     fun skipUpdate(versionName: String) {

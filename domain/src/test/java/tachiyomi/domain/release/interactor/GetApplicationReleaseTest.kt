@@ -96,4 +96,16 @@ class GetApplicationReleaseTest {
 
         result shouldBe GetApplicationRelease.Result.NoNewUpdate
     }
+
+    @Test
+    fun ignoresDowngradesAndMalformedReleaseTags() = runTest {
+        val args = GetApplicationRelease.Arguments(false, false, 0, "1.2.0", "greenpersonal/kazuma")
+        for (tag in listOf("v0.99.99", "v1.1.9", "v1.2.0", "v2.0", "v1.3.0-rc1", "r5000", "v999999999999.0.0")) {
+            coEvery { releaseService.latest(any()) } returns Release(tag, "", "", "")
+            getApplicationRelease.await(args) shouldBe GetApplicationRelease.Result.NoNewUpdate
+        }
+        val newer = Release("v1.10.0", "", "", "")
+        coEvery { releaseService.latest(any()) } returns newer
+        getApplicationRelease.await(args) shouldBe GetApplicationRelease.Result.NewUpdate(newer)
+    }
 }

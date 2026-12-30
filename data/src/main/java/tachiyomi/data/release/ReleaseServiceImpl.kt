@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.network.parseAs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import okhttp3.CacheControl
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.domain.release.model.Release
 import tachiyomi.domain.release.service.ReleaseService
@@ -27,18 +28,22 @@ class ReleaseServiceImpl(
     override suspend fun latest(arguments: GetApplicationRelease.Arguments): Release? {
         val release = withContext(Dispatchers.IO) {
             with(json) {
+                val url = "https://api.github.com/repos/${arguments.repository}/releases/latest"
+                val request = if (arguments.forceCheck) GET(url, cache = CacheControl.FORCE_NETWORK) else GET(url)
                 networkService.client
-                    .newCall(GET("https://api.github.com/repos/${arguments.repository}/releases/latest"))
+                    .newCall(request)
                     .awaitSuccess()
                     .parseAs<GithubRelease>()
             }
         }
 
-        val downloadLink = getDownloadLink(release = release, isFoss = arguments.isFoss) ?: return null
+        if (release.prerelease || release.draft) return null
+        val downloadLink = release.apkUrl(arguments.repository, Build.SUPPORTED_ABIS.toList(), arguments.isFoss)
+            ?: return null
 
         return Release(
             version = release.version,
-            info = release.info.substringBeforeLast("<!-->").replace(gitHubUsernameMentionRegex) { mention ->
+            info = release.info.orEmpty().substringBeforeLast("<!-->").replace(gitHubUsernameMentionRegex) { mention ->
                 "[${mention.value}](https://github.com/${mention.value.substring(1)})"
             },
             releaseLink = release.releaseLink,
@@ -46,22 +51,7 @@ class ReleaseServiceImpl(
         )
     }
 
-    private fun getDownloadLink(release: GithubRelease, isFoss: Boolean): String? {
-        val map = release.assets.associate { asset ->
-            BUILD_TYPES.find { "-$it" in asset.name } to asset.downloadLink
-        }
-
-        return if (!isFoss) {
-            map[Build.SUPPORTED_ABIS[0]] ?: map[null]
-        } else {
-            map[FOSS]
-        }
-    }
-
     companion object {
-        private const val FOSS = "foss"
-        private val BUILD_TYPES = listOf(FOSS, "arm64-v8a", "armeabi-v7a", "x86_64", "x86")
-
         /**
          * Regular expression that matches a mention to a valid GitHub username, like it's
          * done in GitHub Flavored Markdown. It follows these constraints:
@@ -74,5 +64,17 @@ class ReleaseServiceImpl(
          */
         private val gitHubUsernameMentionRegex = """\B@([a-z0-9](?:-(?=[a-z0-9])|[a-z0-9]){0,38}(?<=[a-z0-9]))"""
             .toRegex(RegexOption.IGNORE_CASE)
+    }
+}
+
+internal fun GithubRelease.apkUrl(repository: String, abis: List<String>, foss: Boolean): String? {
+    val prefix = "https://github.com/$repository/releases/download/$version/"
+    val names = if (foss) {
+        listOf("kazuma-foss-$version.apk")
+    } else {
+        abis.map { "kazuma-$it-$version.apk" } + "kazuma-$version.apk"
+    }
+    return names.firstNotNullOfOrNull { name ->
+        assets.find { it.name == name && it.downloadLink == prefix + name }?.downloadLink
     }
 }

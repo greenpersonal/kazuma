@@ -30,28 +30,23 @@ class GetApplicationRelease(
         versionName: String,
         versionTag: String,
     ): Boolean {
-        // Removes prefixes like "r" or "v"
-        val newVersion = versionTag.replace("[^\\d.]".toRegex(), "")
-        return if (isNightly) {
-            // Nightly builds: based on releases in "mihonapp/mihon-preview" repo
-            // tagged as something like "r1234"
-            newVersion.toInt() > commitCount
-        } else {
-            // Release builds: based on releases in "mihonapp/mihon" repo
-            // tagged as something like "v0.1.2"
-            val oldVersion = versionName.replace("[^\\d.]".toRegex(), "")
-
-            val newSemVer = newVersion.split(".").map { it.toInt() }
-            val oldSemVer = oldVersion.split(".").map { it.toInt() }
-
-            oldSemVer.forEachIndexed { index, i ->
-                if (newSemVer[index] > i) {
-                    return true
-                }
-            }
-
-            false
+        if (isNightly) {
+            val revision = versionTag.removePrefix("r").toIntOrNull() ?: return false
+            return revision > commitCount
         }
+
+        fun parse(value: String): List<Int>? {
+            val parts = value.removePrefix("v").split('.')
+            if (parts.size != 3 || parts.any { !it.all(Char::isDigit) }) return null
+            return parts.map { it.toIntOrNull() ?: return null }
+        }
+
+        val installed = parse(versionName) ?: return false
+        val candidate = parse(versionTag) ?: return false
+        for (i in installed.indices) {
+            if (candidate[i] != installed[i]) return candidate[i] > installed[i]
+        }
+        return false
     }
 
     data class Arguments(

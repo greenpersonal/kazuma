@@ -12,6 +12,18 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+### Added
+- Preview twelve cover color styles in Appearance with sample covers in light and dark mode.
+
+### Improved
+- Check for stable Kazuma updates automatically. Open About for downloads, release notes and the project repository.
+- Include cover color style in App settings backups and exchange shared styles with Komikku.
+
+### Fixed
+- Ignore older release versions and choose the matching Android APK before falling back to the universal build.
+- Keep manga colors in place while a refreshed cover loads.
+- Show the same portrait covers for single and grouped updates.
+
 ## [v1.2.0] - 2026-12-30
 
 ### Added

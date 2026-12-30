@@ -14,11 +14,6 @@ class AppUpdateChecker(
 ) {
 
     suspend fun checkForUpdate(forceCheck: Boolean = false): GetApplicationRelease.Result {
-        // Disable app update checks for older Android versions that we're going to drop support for
-        // if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-        //     return GetApplicationRelease.Result.OsTooOld
-        // }
-
         return withContext(Dispatchers.IO) {
             val result = getApplicationRelease.await(
                 GetApplicationRelease.Arguments(
@@ -37,6 +32,8 @@ class AppUpdateChecker(
 }
 
 const val GITHUB_REPO = "greenpersonal/kazuma"
+const val PROJECT_URL = "https://github.com/$GITHUB_REPO"
+const val DOWNLOADS_URL = "$PROJECT_URL/releases/latest"
 
 val RELEASE_TAG: String by lazy {
     if (isNightlyBuildType) {
@@ -46,4 +43,4 @@ val RELEASE_TAG: String by lazy {
     }
 }
 
-val RELEASE_URL = "https://github.com/$GITHUB_REPO/releases/tag/$RELEASE_TAG"
+val RELEASE_URL = "$PROJECT_URL/releases/tag/$RELEASE_TAG"
