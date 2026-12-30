@@ -35,6 +35,16 @@ data class ReaderChapter(private val loadedChapter: Chapter) {
         chapter = transform(chapter)
     }
 
+    // An explicit thumbnail selection takes precedence over the saved reading position.
+    fun jumpIndex(requested: Int): Int {
+        val index = when {
+            requested >= 0 -> requested
+            chapter.read -> 0
+            else -> chapter.lastPageRead
+        }
+        return index.coerceIn(0, pages.orEmpty().lastIndex.coerceAtLeast(0))
+    }
+
     fun ref() {
         references++
     }

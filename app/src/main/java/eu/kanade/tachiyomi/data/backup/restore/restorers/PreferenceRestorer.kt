@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.data.backup.models.IntPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.LongPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.forReaderRestore
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.source.sourcePreferences
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -35,7 +36,7 @@ class PreferenceRestorer(
         backupCategories: List<BackupCategory>?,
     ) {
         restorePreferences(
-            preferences,
+            preferences.forReaderRestore(),
             preferenceStore,
             backupCategories,
         )

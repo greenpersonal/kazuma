@@ -13,6 +13,9 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ## [Unreleased]
 
 ### Added
+- Browse and download chapters in the reader with the manga page’s sorting and filters.
+- Scroll through page thumbnails across chapters, hold for a larger preview or tap to open a page.
+- Back up reader settings and exchange compatible toolbar, auto-scroll interval, cover color and tracker progress preferences with Komikku.
 - Use cover colors for manga pages, related titles, series information and reader controls. Choose Full tint, Cover accents or Off in Appearance.
 
 ### Improved

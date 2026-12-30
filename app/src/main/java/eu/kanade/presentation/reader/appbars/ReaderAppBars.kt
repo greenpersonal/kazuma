@@ -92,6 +92,7 @@ fun ReaderAppBars(
     onClickOrientation: () -> Unit,
     cropEnabled: Boolean,
     onClickCropBorder: () -> Unit,
+    onChapters: () -> Unit,
     onClickSettings: () -> Unit,
 ) {
     var showAutoScrollDialog by rememberSaveable { mutableStateOf(false) }
@@ -120,6 +121,9 @@ fun ReaderAppBars(
                 onOpenInBrowser = onOpenInBrowser.takeUnless { ReaderBarAction.BROWSER in bottomBarActions },
                 onShare = onShare.takeUnless { ReaderBarAction.SHARE in bottomBarActions },
                 extraActions = buildList {
+                    if (ReaderBarAction.CHAPTERS !in bottomBarActions) {
+                        add(stringResource(MR.strings.chapters) to onChapters)
+                    }
                     if (!bottomBarActions.contains(ReaderBarAction.READING_MODE)) {
                         add(stringResource(MR.strings.viewer) to onClickReadingMode)
                     }
@@ -210,6 +214,7 @@ fun ReaderAppBars(
                     actions = bottomBarOrder.filter {
                         it in bottomBarActions && (it != ReaderBarAction.AUTO_SCROLL || autoScrollEnabled)
                     },
+                    onChapters = onChapters,
                     onAutoScroll = { showAutoScrollDialog = true },
                     bookmarked = bookmarked,
                     onToggleBookmarked = onToggleBookmarked,

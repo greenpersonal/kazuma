@@ -803,38 +803,11 @@ private fun LazyListScope.sharedChapterItems(
                 MissingChapterCountListItem(count = item.count)
             }
             is ChapterList.Item -> {
-                MangaChapterListItem(
-                    title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
-                        stringResource(
-                            MR.strings.display_mode_chapter,
-                            formatChapterNumber(item.chapter.chapterNumber),
-                        )
-                    } else {
-                        item.chapter.name
-                    },
-                    date = relativeDateText(item.chapter.dateUpload),
-                    readProgress = item.chapter.lastPageRead
-                        .takeIf { !item.chapter.read && it > 0L }
-                        ?.let {
-                            stringResource(
-                                MR.strings.chapter_progress,
-                                it + 1,
-                            )
-                        },
-                    scanlator = item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
-                    thumbnail = if (manga.showChapterThumbnail) {
-                        item.chapter.thumbnail
-                            ?.let { ChapterThumbnailImage(manga.source, it.url) }
-                            ?: manga.asMangaCover()
-                    } else {
-                        null
-                    },
+                MangaChapterRow(
+                    manga = manga,
+                    item = item,
                     thumbnailRatio = thumbnailRatio,
-                    read = item.chapter.read,
-                    bookmark = item.chapter.bookmark,
-                    selected = item.selected,
                     downloadIndicatorEnabled = !isAnyChapterSelected && !manga.isLocal(),
-                    downloadStateProvider = { item.downloadState },
                     downloadProgressProvider = { downloadProgressProvider(item.id) },
                     chapterSwipeStartAction = chapterSwipeStartAction,
                     chapterSwipeEndAction = chapterSwipeEndAction,
@@ -875,4 +848,63 @@ private fun onChapterItemClick(
         isAnyChapterSelected -> onToggleSelection(true)
         else -> onChapterClicked(chapterItem.chapter)
     }
+}
+
+@Composable
+internal fun MangaChapterRow(
+    manga: Manga,
+    item: ChapterList.Item,
+    thumbnailRatio: Float,
+    selected: Boolean = item.selected,
+    downloadIndicatorEnabled: Boolean = false,
+    showDownloadAction: Boolean = true,
+    downloadProgressProvider: () -> Int = { 0 },
+    chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction = LibraryPreferences.ChapterSwipeAction.Disabled,
+    chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction = LibraryPreferences.ChapterSwipeAction.Disabled,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+    onDownloadClick: ((ChapterDownloadAction) -> Unit)? = null,
+    onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit = {},
+) {
+    MangaChapterListItem(
+        title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
+            stringResource(
+                MR.strings.display_mode_chapter,
+                formatChapterNumber(item.chapter.chapterNumber),
+            )
+        } else {
+            item.chapter.name
+        },
+        date = relativeDateText(item.chapter.dateUpload),
+        readProgress = item.chapter.lastPageRead
+            .takeIf { !item.chapter.read && it > 0L }
+            ?.let {
+                stringResource(
+                    MR.strings.chapter_progress,
+                    it + 1,
+                )
+            },
+        scanlator = item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
+        thumbnail = if (manga.showChapterThumbnail) {
+            item.chapter.thumbnail
+                ?.let { ChapterThumbnailImage(manga.source, it.url) }
+                ?: manga.asMangaCover()
+        } else {
+            null
+        },
+        thumbnailRatio = thumbnailRatio,
+        read = item.chapter.read,
+        bookmark = item.chapter.bookmark,
+        selected = selected,
+        downloadIndicatorEnabled = downloadIndicatorEnabled,
+        showDownloadAction = showDownloadAction,
+        downloadStateProvider = { item.downloadState },
+        downloadProgressProvider = downloadProgressProvider,
+        chapterSwipeStartAction = chapterSwipeStartAction,
+        chapterSwipeEndAction = chapterSwipeEndAction,
+        onLongClick = onLongClick,
+        onClick = onClick,
+        onDownloadClick = onDownloadClick,
+        onChapterSwipe = onChapterSwipe,
+    )
 }

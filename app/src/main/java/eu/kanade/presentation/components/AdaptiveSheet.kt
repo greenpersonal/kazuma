@@ -16,11 +16,13 @@ fun AdaptiveSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     enableImplicitDismiss: Boolean = true,
+    sheetGesturesEnabled: Boolean = enableImplicitDismiss,
     content: @Composable () -> Unit,
 ) {
     AdaptiveSheetImpl(
         isTabletUi = isTabletUi(),
         enableImplicitDismiss = enableImplicitDismiss,
+        sheetGesturesEnabled = sheetGesturesEnabled,
         onDismissRequest = onDismissRequest,
         modifier = modifier,
     ) {

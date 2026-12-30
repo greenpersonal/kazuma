@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
 import mihon.icons.custommaterialsymbols.rounded.CropOff
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.FormatListBulleted
 import mihon.icons.materialsymbols.rounded.Bookmark
 import mihon.icons.materialsymbols.rounded.Crop
 import mihon.icons.materialsymbols.rounded.Public
@@ -32,6 +33,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 fun ReaderBottomBar(
     actions: List<ReaderBarAction>,
+    onChapters: () -> Unit,
     onAutoScroll: () -> Unit,
     bookmarked: Boolean,
     onToggleBookmarked: () -> Unit,
@@ -63,6 +65,11 @@ fun ReaderBottomBar(
         ) {
             visibleActions.forEach { action ->
                 val (icon, title, onClick) = when (action) {
+                    ReaderBarAction.CHAPTERS -> Triple(
+                        MaterialSymbols.AutoMirroredRounded.FormatListBulleted,
+                        MR.strings.chapters,
+                        onChapters,
+                    )
                     ReaderBarAction.READING_MODE -> Triple(
                         readingMode.icon,
                         MR.strings.viewer,

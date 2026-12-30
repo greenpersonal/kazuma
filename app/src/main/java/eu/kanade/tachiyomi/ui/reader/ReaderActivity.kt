@@ -73,6 +73,7 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.reader.DisplayRefreshHost
 import eu.kanade.presentation.reader.OrientationSelectDialog
+import eu.kanade.presentation.reader.ReaderChaptersSheet
 import eu.kanade.presentation.reader.ReaderContentOverlay
 import eu.kanade.presentation.reader.ReaderNavigationOverlay
 import eu.kanade.presentation.reader.ReaderNavigationOverlayState
@@ -88,6 +89,7 @@ import eu.kanade.presentation.util.hasLegacyStoragePermission
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.source.isLocalOrStub
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
@@ -331,6 +333,39 @@ class ReaderActivity : BaseActivity() {
 
                 val onDismissRequest = viewModel::closeDialog
                 when (val dialog = state.dialog) {
+                    is ReaderViewModel.Dialog.Chapters -> {
+                        val current = state.currentChapter
+                        if (current != null) {
+                            ReaderChaptersSheet(
+                                manga = dialog.manga,
+                                chapters = dialog.entries,
+                                navigation = dialog.navigation,
+                                downloads = dialog.downloads,
+                                onDownload = viewModel::chapterDownload.takeIf {
+                                    state.source?.isLocalOrStub() == false
+                                },
+                                loadChapter = viewModel::loadPreviewChapter,
+                                current = current,
+                                currentPage = state.currentPage,
+                                onDismiss = onDismissRequest,
+                                onSelect = { target, page ->
+                                    onDismissRequest()
+                                    if (target.id == viewModel.state.value.currentChapter?.chapter?.id) {
+                                        if (page != null) moveToPageIndex(page)
+                                        setMenuVisibility(false)
+                                    } else {
+                                        lifecycleScope.launch {
+                                            if (viewModel.jumpToChapter(target, page ?: -1)) {
+                                                setMenuVisibility(false)
+                                            } else {
+                                                toast(MR.strings.reader_jump_failed)
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
                     is ReaderViewModel.Dialog.Settings -> {
                         ReaderSettingsDialog(
                             onDismissRequest = onDismissRequest,
@@ -744,6 +779,7 @@ class ReaderActivity : BaseActivity() {
                 menuToggleToast?.cancel()
                 menuToggleToast = toast(if (enabled) MR.strings.on else MR.strings.off)
             },
+            onChapters = viewModel::openChapters,
             onClickSettings = viewModel::openSettingsDialog,
         )
     }

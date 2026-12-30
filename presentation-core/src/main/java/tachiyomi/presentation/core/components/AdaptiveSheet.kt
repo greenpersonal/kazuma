@@ -42,6 +42,7 @@ fun AdaptiveSheet(
     enableImplicitDismiss: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    sheetGesturesEnabled: Boolean = enableImplicitDismiss,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -108,7 +109,7 @@ fun AdaptiveSheet(
             onDismissRequest = onDismissRequest,
             sheetState = sheetState,
             sheetMaxWidth = 460.dp,
-            sheetGesturesEnabled = enableImplicitDismiss,
+            sheetGesturesEnabled = sheetGesturesEnabled,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             dragHandle = null,
             properties = ModalBottomSheetProperties(

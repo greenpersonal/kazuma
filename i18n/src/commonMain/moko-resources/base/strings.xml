@@ -14,6 +14,13 @@
     <string name="name">Name</string>
     <string name="categories">Categories</string>
     <string name="manga">Library entries</string>
+    <string name="reader_download_action_failed">Could not update the chapter download. Try again.</string>
+    <string name="reader_delete_on_exit">This download will be deleted when you close the reader</string>
+    <string name="reader_jump_failed">Could not open this chapter. Try again.</string>
+    <string name="reader_preview_page">Preview page</string>
+    <string name="reader_jump_pages">Pages</string>
+    <string name="reader_jump_page">Page %1$d</string>
+    <string name="reader_jump_position">Page %1$d of %2$d</string>
     <string name="chapters">Chapters</string>
     <string name="track">Tracking</string>
     <string name="delete_downloaded">Delete downloaded</string>

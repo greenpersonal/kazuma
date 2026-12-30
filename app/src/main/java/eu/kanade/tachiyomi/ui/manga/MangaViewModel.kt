@@ -242,7 +242,7 @@ class MangaViewModel(
             manga = manga,
             source = source,
             sourceName = source.getNameForMangaInfo(sourcePreferences),
-            chapters = chapters.toChapterListItems(manga),
+            chapters = chapters.toChapterListItems(manga, downloadManager),
             linkedSeries = linkedSeries,
         )
     }
@@ -627,26 +627,6 @@ class MangaViewModel(
 
     fun getDownloadProgress(chapterId: Long): Int {
         return downloadProgress[chapterId] ?: 0
-    }
-
-    private fun List<Chapter>.toChapterListItems(manga: Manga): List<ChapterList.Item> {
-        val isLocal = manga.isLocal()
-        val queuedDownloads = if (isLocal) emptyMap() else downloadManager.getQueuedDownloadsByChapterId()
-        val downloadedChapterIds = if (isLocal) emptySet() else downloadManager.getDownloadedChapterIds(this, manga)
-        return map { chapter ->
-            val activeDownload = queuedDownloads[chapter.id]
-            val downloaded = isLocal || chapter.id in downloadedChapterIds
-            val downloadState = when {
-                activeDownload != null -> activeDownload.status
-                downloaded -> Download.State.DOWNLOADED
-                else -> Download.State.NOT_DOWNLOADED
-            }
-
-            ChapterList.Item(
-                chapter = chapter,
-                downloadState = downloadState,
-            )
-        }
     }
 
     /**
@@ -1200,12 +1180,11 @@ class MangaViewModel(
             val displayedManga by lazy { linkedSeries?.let(manga::withCatalogueDetails) ?: manga }
 
             val processedChapters by lazy {
-                chapters.applyFilters(manga).toList()
+                chapters.applyChapterFilters(manga, downloadedOnly).toList()
             }
 
             val chapterThumbnailRatio by lazy {
-                val ratios = chapters.mapNotNull { it.chapter.thumbnail?.aspectRatio }.sorted()
-                ratios.getOrNull(ratios.size / 2)?.coerceIn(0.5, 2.0)?.toFloat() ?: 1f
+                chapters.thumbnailRatio()
             }
 
             val isAnySelected by lazy {
@@ -1265,23 +1244,6 @@ class MangaViewModel(
 
             val filterActive: Boolean
                 get() = scanlatorFilterActive || manga.chaptersFiltered(downloadedOnly)
-
-            /**
-             * Applies the view filters to the list of chapters obtained from the database.
-             * @return an observable of the list of chapters filtered and sorted.
-             */
-            private fun List<ChapterList.Item>.applyFilters(manga: Manga): Sequence<ChapterList.Item> {
-                val isLocalManga = manga.isLocal()
-                val unreadFilter = manga.unreadFilter
-                val downloadedFilter = manga.downloadedFilter(downloadedOnly)
-                val bookmarkedFilter = manga.bookmarkedFilter
-                val chapterSort = getChapterSort(manga)
-                return asSequence()
-                    .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
-                    .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
-                    .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
-                    .sortedWith { (chapter1), (chapter2) -> chapterSort(chapter1, chapter2) }
-            }
         }
     }
 }
@@ -1303,4 +1265,49 @@ sealed class ChapterList {
         val id = chapter.id
         val isDownloaded = downloadState == Download.State.DOWNLOADED
     }
+}
+
+internal fun List<Chapter>.toChapterListItems(manga: Manga, downloadManager: DownloadManager): List<ChapterList.Item> {
+    val isLocal = manga.isLocal()
+    val queuedDownloads = if (isLocal) emptyMap() else downloadManager.getQueuedDownloadsByChapterId()
+    val downloadedChapterIds = if (isLocal) emptySet() else downloadManager.getDownloadedChapterIds(this, manga)
+    return map { chapter ->
+        val activeDownload = queuedDownloads[chapter.id]
+        val downloaded = isLocal || chapter.id in downloadedChapterIds
+        val downloadState = when {
+            activeDownload != null -> activeDownload.status
+            downloaded -> Download.State.DOWNLOADED
+            else -> Download.State.NOT_DOWNLOADED
+        }
+
+        ChapterList.Item(
+            chapter = chapter,
+            downloadState = downloadState,
+        )
+    }
+}
+
+/**
+ * Applies the view filters to the list of chapters obtained from the database.
+ * @return an observable of the list of chapters filtered and sorted.
+ */
+internal fun List<ChapterList.Item>.applyChapterFilters(
+    manga: Manga,
+    downloadedOnly: Boolean,
+): Sequence<ChapterList.Item> {
+    val isLocalManga = manga.isLocal()
+    val unreadFilter = manga.unreadFilter
+    val downloadedFilter = manga.downloadedFilter(downloadedOnly)
+    val bookmarkedFilter = manga.bookmarkedFilter
+    val chapterSort = getChapterSort(manga)
+    return asSequence()
+        .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
+        .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
+        .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
+        .sortedWith { (chapter1), (chapter2) -> chapterSort(chapter1, chapter2) }
+}
+
+internal fun List<ChapterList.Item>.thumbnailRatio(): Float {
+    val ratios = mapNotNull { it.chapter.thumbnail?.aspectRatio }.sorted()
+    return ratios.getOrNull(ratios.size / 2)?.coerceIn(0.5, 2.0)?.toFloat() ?: 1f
 }

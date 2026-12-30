@@ -24,6 +24,7 @@ import eu.kanade.domain.manga.model.readingMode
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.service.TrackPreferences
+import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
@@ -33,8 +34,12 @@ import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.isLocalOrStub
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.manga.ChapterList
+import eu.kanade.tachiyomi.ui.manga.applyChapterFilters
+import eu.kanade.tachiyomi.ui.manga.toChapterListItems
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
@@ -52,6 +57,7 @@ import eu.kanade.tachiyomi.util.lang.byteSize
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.cacheImageDir
 import eu.kanade.tachiyomi.util.system.activeNetworkState
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,9 +67,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -91,6 +100,7 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.i18n.MR
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.isLocal
 import kotlin.time.Clock
@@ -387,18 +397,27 @@ class ReaderViewModel(
     private suspend fun loadChapter(
         loader: ChapterLoader,
         chapter: ReaderChapter,
+        jumpPage: Int? = null,
     ): ViewerChapters {
         loader.loadChapter(chapter)
 
-        val chapterPos = chapterList.indexOf(chapter)
+        val navigation = navigationFor(chapter)
+        val chapterPos = navigation.indexOf(chapter)
         val newChapters = ViewerChapters(
             chapter,
-            chapterList.getOrNull(chapterPos - 1),
-            chapterList.getOrNull(chapterPos + 1),
+            navigation.getOrNull(chapterPos - 1),
+            navigation.getOrNull(chapterPos + 1),
+            jumpToRequestedPage = jumpPage != null,
         )
         preloadNextChapterAfter(newChapters)
 
         withContext(Dispatchers.Main) {
+            if (jumpPage != null) {
+                saveHistory()
+                restartReadTimer()
+                chapterPageIndex = chapter.jumpIndex(jumpPage)
+                chapter.requestedPage = chapterPageIndex
+            }
             val toDownload = cancelQueuedDownloads(newChapters.currChapter)
             mutableState.update {
                 // Add new references first to avoid unnecessary recycling
@@ -442,21 +461,23 @@ class ReaderViewModel(
     /**
      * Called when the user is going to load the prev/next chapter through the toolbar buttons.
      */
-    private suspend fun loadAdjacent(chapter: ReaderChapter) {
-        val loader = loader ?: return
+    private suspend fun loadAdjacent(chapter: ReaderChapter, jumpPage: Int? = null): Boolean {
+        val loader = loader ?: return false
 
         logcat { "Loading adjacent ${chapter.chapter.url}" }
 
         mutableState.update { it.copy(isLoadingAdjacentChapter = true) }
         try {
             withContext(Dispatchers.IO) {
-                loadChapter(loader, chapter)
+                loadChapter(loader, chapter, jumpPage)
             }
+            return true
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e
             }
             logcat(LogPriority.ERROR, e)
+            return false
         } finally {
             mutableState.update { it.copy(isLoadingAdjacentChapter = false) }
         }
@@ -764,7 +785,7 @@ class ReaderViewModel(
      */
     suspend fun loadNextChapter() {
         val nextChapter = state.value.viewerChapters?.nextChapter ?: return
-        loadAdjacent(nextChapter)
+        val _ = loadAdjacent(nextChapter)
     }
 
     /**
@@ -772,7 +793,7 @@ class ReaderViewModel(
      */
     suspend fun loadPreviousChapter() {
         val prevChapter = state.value.viewerChapters?.prevChapter ?: return
-        loadAdjacent(prevChapter)
+        val _ = loadAdjacent(prevChapter)
     }
 
     /**
@@ -933,11 +954,111 @@ class ReaderViewModel(
         mutableState.update { it.copy(dialog = Dialog.PageActions(page)) }
     }
 
+    // A manual jump can select a chapter skipped by automatic navigation.
+    private fun navigationFor(chapter: ReaderChapter): List<ReaderChapter> {
+        if (chapter in chapterList) return chapterList
+        val order = getChapterSort(manga!!, sortDescending = false)
+        return (chapterList + chapter).sortedWith { a, b -> order(a.chapter, b.chapter) }
+    }
+
+    private var sheetJob: Job? = null
+    private val downloadRevision = MutableStateFlow(0)
+
+    suspend fun loadPreviewChapter(entry: ReaderChapter) {
+        checkNotNull(loader).loadChapter(entry)
+    }
+
+    fun openChapters() {
+        val series = manga ?: return
+        val current = getCurrentChapter() ?: return
+        if (state.value.isLoadingAdjacentChapter) return
+        val pending = Dialog.Chapters(series, navigationFor(current).map { it.chapter })
+        mutableState.update { it.copy(dialog = pending) }
+        sheetJob?.cancel()
+        sheetJob = viewModelScope.launch {
+            val live = pending.navigation.associateBy { it.id }
+            val chapters = withContext(Dispatchers.IO) {
+                getChaptersByMangaId.await(series.id, applyScanlatorFilter = true).map { live[it.id] ?: it }
+            }
+            downloadManager.queueState.map { queue -> queue.filter { it.manga.id == series.id } }
+                .distinctUntilChanged()
+                .collectLatest { queue ->
+                    val statuses = if (queue.isEmpty()) {
+                        flowOf(emptyList())
+                    } else {
+                        combine(queue.map { it.statusFlow }) { it.toList() }
+                    }
+                    statuses.combine(downloadRevision) { _, _ -> Unit }.collect {
+                        val entries = withContext(Dispatchers.IO) {
+                            chapters.toChapterListItems(series, downloadManager)
+                                .applyChapterFilters(series, basePreferences.downloadedOnly.get()).toList()
+                        }
+                        val updated = pending.copy(entries = entries, downloads = queue.associateBy { it.chapter.id })
+                        mutableState.update {
+                            if (it.dialog is Dialog.Chapters) it.copy(dialog = updated) else it
+                        }
+                    }
+                }
+        }
+    }
+
+    fun chapterDownload(item: ChapterList.Item, action: ChapterDownloadAction) {
+        val series = manga ?: return
+        val source = state.value.source ?: return
+        if (source.isLocalOrStub() || item.chapter.mangaId != series.id) return
+        val chapters = listOf(item.chapter)
+        appScope.launch {
+            try {
+                when (action) {
+                    ChapterDownloadAction.START -> {
+                        downloadManager.downloadChapters(series, chapters)
+                        if (item.downloadState == Download.State.ERROR) downloadManager.startDownloads()
+                    }
+                    ChapterDownloadAction.START_NOW -> downloadManager.startDownloadNow(item.id)
+                    ChapterDownloadAction.CANCEL -> downloadManager.getQueuedDownloadOrNull(item.id)?.let {
+                        downloadManager.cancelQueuedDownloads(listOf(it))
+                    }
+                    ChapterDownloadAction.DELETE -> {
+                        val viewer = state.value.viewerChapters
+                        val inUse = listOfNotNull(viewer?.currChapter, viewer?.prevChapter, viewer?.nextChapter)
+                            .any { it.chapter.id == item.id && it.pageLoader is DownloadPageLoader }
+                        if (inUse) {
+                            progressWrites.withLock { downloadManager.enqueueChaptersToDelete(chapters, series) }
+                            withContext(Dispatchers.Main) {
+                                val _ = context.toast(MR.strings.reader_delete_on_exit)
+                            }
+                        } else {
+                            downloadManager.deleteChapters(chapters, series, source)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e)
+                withContext(Dispatchers.Main) {
+                    val _ = context.toast(MR.strings.reader_download_action_failed)
+                }
+            } finally {
+                downloadRevision.update { it + 1 }
+            }
+        }
+    }
+
+    suspend fun jumpToChapter(target: Chapter, page: Int = -1): Boolean {
+        if (target.id == getCurrentChapter()?.chapter?.id) return true
+        if (state.value.isLoadingAdjacentChapter || target.mangaId != manga?.id) return false
+        val entry = chapterList.find { it.chapter.id == target.id } ?: ReaderChapter(target)
+        return loadAdjacent(entry, jumpPage = page)
+    }
+
     fun openSettingsDialog() {
         mutableState.update { it.copy(dialog = Dialog.Settings) }
     }
 
     fun closeDialog() {
+        sheetJob?.cancel()
+        sheetJob = null
         mutableState.update { it.copy(dialog = null) }
     }
 
@@ -1113,6 +1234,12 @@ class ReaderViewModel(
     }
 
     sealed interface Dialog {
+        data class Chapters(
+            val manga: Manga,
+            val navigation: List<Chapter>,
+            val entries: List<ChapterList.Item>? = null,
+            val downloads: Map<Long, Download> = emptyMap(),
+        ) : Dialog
         data object Settings : Dialog
         data object ReadingModeSelect : Dialog
         data object OrientationModeSelect : Dialog

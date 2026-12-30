@@ -223,7 +223,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
         adapter.setChapters(chapters, forceTransition)
 
         // Layout the pager once a chapter is being set
-        if (pager.isGone) {
+        if (pager.isGone || chapters.jumpToRequestedPage) {
             logcat { "Pager first layout" }
             val pages = chapters.currChapter.pages ?: return
             moveToPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])

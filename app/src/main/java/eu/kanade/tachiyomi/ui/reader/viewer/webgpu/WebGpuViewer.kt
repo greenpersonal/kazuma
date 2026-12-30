@@ -1856,8 +1856,9 @@ open class WebGpuViewer(
 
         this.viewerChapters = chapters
 
-        // Only when nothing shows yet - re-setting chapters must not move the page.
-        val page = currentPage ?: getPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
+        // Preserve the current spread on ordinary updates, but honor explicit chapter jumps.
+        val page = currentPage.takeUnless { chapters.jumpToRequestedPage }
+            ?: getPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
         val anchor = getSpreadAnchor(page)
         currentPage = anchor
         progressPage(anchor)?.let { activity.onPageSelected(it.page) }

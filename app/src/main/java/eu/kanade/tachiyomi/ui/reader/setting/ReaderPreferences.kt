@@ -208,7 +208,7 @@ class ReaderPreferences(
 
     val bottomBarActions: Preference<Set<ReaderBarAction>> = preferenceStore.getEnumSet(
         "pref_reader_bottom_bar_actions",
-        setOf(ReaderBarAction.READING_MODE, ReaderBarAction.ORIENTATION, ReaderBarAction.CROP),
+        DEFAULT_BAR_ACTIONS,
     )
 
     val autoScroll: Preference<Boolean> = preferenceStore.getBoolean("pref_reader_auto_scroll", false)
@@ -413,6 +413,12 @@ class ReaderPreferences(
 
         const val MILLI_CONVERSION = 100
 
+        val DEFAULT_BAR_ACTIONS = setOf(
+            ReaderBarAction.READING_MODE,
+            ReaderBarAction.ORIENTATION,
+            ReaderBarAction.CROP,
+            ReaderBarAction.CHAPTERS,
+        )
         val AUTO_SCROLL_INTERVALS = 1..30
 
         val TapZones = listOf(
@@ -477,6 +483,7 @@ enum class ReaderBarAction(val titleRes: dev.icerock.moko.resources.StringResour
     WEB_VIEW(MR.strings.action_open_in_web_view),
     BROWSER(MR.strings.action_open_in_browser),
     SHARE(MR.strings.action_share),
+    CHAPTERS(MR.strings.chapters),
 }
 
 fun readerBarActionOrder(value: String): List<ReaderBarAction> {
