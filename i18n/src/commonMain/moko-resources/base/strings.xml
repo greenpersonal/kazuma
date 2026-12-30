@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="kazuma_about">A manga reader based on Mihon</string>
+    <string name="kazuma_download">Download Kazuma</string>
+    <string name="kazuma_download_summary">Latest release and APKs for all supported devices</string>
+    <string name="kazuma_github">Kazuma on GitHub</string>
+    <string name="kazuma_upstream">Upstream project · Mihon</string>
     <string name="app_name" translatable="false">Kazuma</string>
 
     <!-- Generic strings -->
@@ -239,6 +244,25 @@
 
       <!-- General section -->
     <string name="pref_category_theme">Theme</string>
+    <string name="cover_style_tonal_spot">Tonal Spot</string>
+    <string name="cover_style_neutral">Neutral</string>
+    <string name="cover_style_vibrant">Vibrant</string>
+    <string name="cover_style_expressive">Expressive</string>
+    <string name="cover_style_rainbow">Rainbow</string>
+    <string name="cover_style_fruit_salad">Fruit Salad</string>
+    <string name="cover_style_monochrome">Monochrome</string>
+    <string name="cover_style_fidelity">Fidelity</string>
+    <string name="cover_style_content">Content</string>
+    <string name="cover_style_dusk">Dusk</string>
+    <string name="cover_style_complementary">Complementary</string>
+    <string name="cover_style_mist">Mist</string>
+    <string name="cover_palette_style">Cover color style</string>
+    <string name="cover_palette_sample">After Sunset</string>
+    <string name="cover_palette_coral">Coral</string>
+    <string name="cover_palette_gold">Gold</string>
+    <string name="cover_palette_teal">Teal</string>
+    <string name="cover_palette_blue">Blue</string>
+    <string name="cover_palette_purple">Purple</string>
     <string name="manga_colors">Dynamic manga colors</string>
     <string name="manga_colors_off">Off</string>
     <string name="manga_colors_accents">Cover accents</string>

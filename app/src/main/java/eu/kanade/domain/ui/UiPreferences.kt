@@ -1,6 +1,8 @@
 package eu.kanade.domain.ui
 
 import android.text.format.DateFormat
+import com.materialkolor.PaletteStyle
+import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -13,6 +15,7 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.i18n.MR
 import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
@@ -21,6 +24,21 @@ import java.util.Locale
 
 enum class MangaColors { OFF, ACCENTS, FULL }
 
+enum class MangaPalette(val title: StringResource, val style: PaletteStyle, val rotation: Double = 0.0) {
+    TonalSpot(MR.strings.cover_style_tonal_spot, PaletteStyle.TonalSpot),
+    Neutral(MR.strings.cover_style_neutral, PaletteStyle.Neutral),
+    Vibrant(MR.strings.cover_style_vibrant, PaletteStyle.Vibrant),
+    Expressive(MR.strings.cover_style_expressive, PaletteStyle.Expressive),
+    Rainbow(MR.strings.cover_style_rainbow, PaletteStyle.Rainbow),
+    FruitSalad(MR.strings.cover_style_fruit_salad, PaletteStyle.FruitSalad),
+    Monochrome(MR.strings.cover_style_monochrome, PaletteStyle.Monochrome),
+    Fidelity(MR.strings.cover_style_fidelity, PaletteStyle.Fidelity),
+    Content(MR.strings.cover_style_content, PaletteStyle.Content),
+    Dusk(MR.strings.cover_style_dusk, PaletteStyle.TonalSpot, -32.0),
+    Complementary(MR.strings.cover_style_complementary, PaletteStyle.Vibrant, 180.0),
+    Mist(MR.strings.cover_style_mist, PaletteStyle.Neutral, 32.0),
+}
+
 @Inject
 @SingleIn(AppScope::class)
 class UiPreferences(
@@ -28,6 +46,8 @@ class UiPreferences(
 ) {
 
     val themeMode: Preference<ThemeMode> = preferenceStore.getEnum("pref_theme_mode_key", ThemeMode.SYSTEM)
+
+    val mangaPalette = preferenceStore.getEnum("manga_palette", MangaPalette.TonalSpot)
 
     val mangaColors = preferenceStore.getEnum("manga_colors", MangaColors.FULL)
 

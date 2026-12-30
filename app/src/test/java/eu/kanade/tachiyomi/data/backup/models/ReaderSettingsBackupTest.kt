@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.backup.models
 
+import eu.kanade.domain.ui.MangaPalette
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderBarAction
 import eu.kanade.tachiyomi.ui.reader.setting.readerBarActionOrder
 import io.kotest.matchers.shouldBe
@@ -7,6 +8,27 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import org.junit.jupiter.api.Test
 
 class ReaderSettingsBackupTest {
+    @Test
+    fun coverStylesRoundTripWithoutSendingUnknownPaletteNamesToKomikku() {
+        val key = "pref_theme_cover_based_style_key"
+        val fallbacks = mapOf("Dusk" to "TonalSpot", "Complementary" to "Vibrant", "Mist" to "Neutral")
+        for (palette in MangaPalette.entries) {
+            val native = BackupPreference("manga_palette", StringPreferenceValue(palette.name))
+            val preferences = listOf(native).forReaderBackup()
+            val bytes = ProtoBuf.encodeToByteArray(
+                Backup.serializer(),
+                Backup(emptyList(), backupPreferences = preferences),
+            )
+            val decoded = ProtoBuf.decodeFromByteArray(Backup.serializer(), bytes).backupPreferences
+            decoded.forReaderRestore().contains(native) shouldBe true
+            val shared = fallbacks[palette.name] ?: palette.name
+            val alias = decoded.single { it.key == key }
+            alias.value shouldBe StringPreferenceValue(shared)
+            listOf(alias).forReaderRestore().single() shouldBe
+                BackupPreference("manga_palette", StringPreferenceValue(shared))
+        }
+    }
+
     @Test
     fun chaptersVisibilityAndOrderSurviveSerializedAppBackup() {
         val order = BackupPreference("pref_reader_bottom_bar_order", StringPreferenceValue("CHAPTERS,SHARE,CROP"))

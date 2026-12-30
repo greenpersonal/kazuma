@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
@@ -220,18 +220,18 @@ private fun UpdatesUiItem(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 },
             )
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .padding(
                 start = if (indented) 32.dp else MaterialTheme.padding.medium,
+                top = if (indented) 0.dp else 6.dp,
+                bottom = if (indented) 0.dp else 6.dp,
                 end = MaterialTheme.padding.medium,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!indented) {
-            MangaCover.Square(
-                modifier = Modifier
-                    .padding(vertical = 6.dp)
-                    .fillMaxHeight(),
+            MangaCover.Book(
+                modifier = Modifier.width(UpdateCoverWidth),
                 data = update.coverData,
                 onClick = onClickCover,
             )
@@ -245,7 +245,7 @@ private fun UpdatesUiItem(
             if (!indented) {
                 Text(
                     text = update.mangaTitle,
-                    maxLines = 1,
+                    maxLines = 2,
                     style = MaterialTheme.typography.bodyMedium,
                     color = LocalContentColor.current.copy(alpha = textAlpha),
                     overflow = TextOverflow.Ellipsis,
@@ -343,7 +343,7 @@ private fun UpdatesGroup(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MangaCover.Book(
-            modifier = Modifier.width(48.dp),
+            modifier = Modifier.width(UpdateCoverWidth),
             data = first.coverData,
             onClick = onClickCover,
         )
@@ -401,3 +401,5 @@ private fun UpdatesGroup(
         )
     }
 }
+
+private val UpdateCoverWidth = 48.dp

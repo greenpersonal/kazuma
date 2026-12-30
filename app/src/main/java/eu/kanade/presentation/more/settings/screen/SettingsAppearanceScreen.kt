@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import eu.kanade.domain.ui.MangaColors
@@ -58,6 +61,22 @@ data object SettingsAppearanceScreen : SearchableSettings {
 
         val amoledPref = uiPreferences.themeDarkAmoled
         val amoled by amoledPref.collectAsState()
+        val mode by uiPreferences.mangaColors.collectAsState()
+        val palette by uiPreferences.mangaPalette.collectAsState()
+        var showPalette by rememberSaveable { mutableStateOf(false) }
+        if (showPalette && mode != MangaColors.OFF) {
+            CoverPaletteDialog(
+                palette,
+                mode,
+                appTheme,
+                amoled,
+                onDismiss = { showPalette = false },
+                onApply = {
+                    uiPreferences.mangaPalette.set(it)
+                    showPalette = false
+                },
+            )
+        }
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_theme),
@@ -87,6 +106,12 @@ data object SettingsAppearanceScreen : SearchableSettings {
                         MangaColors.FULL to stringResource(MR.strings.manga_colors_full),
                     ),
                     subtitle = stringResource(MR.strings.manga_colors_summary),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.cover_palette_style),
+                    subtitle = stringResource(palette.title),
+                    visible = mode != MangaColors.OFF,
+                    onClick = { showPalette = true },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = amoledPref,

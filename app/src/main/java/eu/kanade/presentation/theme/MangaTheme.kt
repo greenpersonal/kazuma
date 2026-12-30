@@ -2,6 +2,7 @@ package eu.kanade.presentation.theme
 
 import android.util.LruCache
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -12,15 +13,18 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import coil3.asDrawable
 import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import coil3.request.allowHardware
-import com.materialkolor.PaletteStyle
+import com.materialkolor.hct.Hct
 import eu.kanade.domain.ui.MangaColors
+import eu.kanade.domain.ui.MangaPalette
 import eu.kanade.presentation.theme.colorscheme.MonetCompatColorScheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -38,12 +42,19 @@ internal fun MangaTheme(manga: Manga?, cacheOnly: Boolean = false, content: @Com
     val context = LocalContext.current
     val preferences = context.appGraph.uiPreferences
     val mode by preferences.mangaColors.collectAsState()
+    val palette by preferences.mangaPalette.collectAsState()
     val amoled by preferences.themeDarkAmoled.collectAsState()
     val cover = if (mode == MangaColors.OFF) null else manga?.asMangaCover()
-    val seed = key(cover) {
+    // Keep the previous seed for this title while Coil replaces the image on refresh.
+    // Changing titles or turning colors off must discard it immediately.
+    val seed = key(cover?.sourceId, cover?.mangaId) {
         val color by produceState(cover?.let(seeds::get), cover, cacheOnly) {
-            if (cover == null || value != null) return@produceState
-            value = withContext(Dispatchers.IO) {
+            if (cover == null) return@produceState
+            seeds.get(cover)?.let {
+                value = it
+                return@produceState
+            }
+            val replacement = withContext(Dispatchers.IO) {
                 try {
                     val request = ImageRequest.Builder(context)
                         .data(cover)
@@ -51,7 +62,8 @@ internal fun MangaTheme(manga: Manga?, cacheOnly: Boolean = false, content: @Com
                         .allowHardware(false)
                         .apply { if (cacheOnly) networkCachePolicy(CachePolicy.DISABLED) }
                         .build()
-                    val image = context.imageLoader.execute(request).image ?: return@withContext null
+                    val image =
+                        (context.imageLoader.execute(request) as? SuccessResult)?.image ?: return@withContext null
                     val bitmap = image.asDrawable(context.resources).toBitmap(48, 48)
                     val pixels = IntArray(48 * 48)
                     bitmap.getPixels(pixels, 0, 48, 0, 0, 48, 48)
@@ -64,47 +76,69 @@ internal fun MangaTheme(manga: Manga?, cacheOnly: Boolean = false, content: @Com
                     null
                 }
             }
+            if (replacement != null) value = replacement
         }
         color
     }
     val base = MaterialTheme.colorScheme
     val dark = isSystemInDarkTheme()
-    val scheme = remember(base, seed, dark, amoled, mode) {
-        if (seed == null || seed == Color.Unspecified) return@remember base
-        val tint = MonetCompatColorScheme(seed, PaletteStyle.TonalSpot)
-            .getColorScheme(dark, amoled, overrideDarkSurfaceContainers = true)
-        if (mode == MangaColors.FULL) {
-            val pureBlack = dark && amoled
-            fun wash(color: Color, amount: Float) = lerp(color, tint.primary, amount)
-            tint.copy(
-                background = if (pureBlack) Color.Black else wash(tint.background, 0.04f),
-                surface = if (pureBlack) Color.Black else wash(tint.surface, 0.04f),
-                surfaceContainerLowest = wash(tint.surfaceContainerLowest, 0.03f),
-                surfaceContainerLow = wash(tint.surfaceContainerLow, 0.05f),
-                surfaceContainer = wash(tint.surfaceContainer, 0.07f),
-                surfaceContainerHigh = wash(tint.surfaceContainerHigh, 0.08f),
-                surfaceContainerHighest = wash(tint.surfaceContainerHighest, 0.09f),
-            )
+    val scheme = remember(base, seed, dark, amoled, mode, palette) {
+        if (seed == null || seed == Color.Unspecified) {
+            base
         } else {
-            base.copy(
-                primary = tint.primary,
-                onPrimary = tint.onPrimary,
-                primaryContainer = tint.primaryContainer,
-                onPrimaryContainer = tint.onPrimaryContainer,
-                inversePrimary = tint.inversePrimary,
-                secondary = tint.secondary,
-                onSecondary = tint.onSecondary,
-                secondaryContainer = tint.secondaryContainer,
-                onSecondaryContainer = tint.onSecondaryContainer,
-                tertiary = tint.tertiary,
-                onTertiary = tint.onTertiary,
-                tertiaryContainer = tint.tertiaryContainer,
-                onTertiaryContainer = tint.onTertiaryContainer,
-            )
+            mangaColorScheme(base, seed, dark, amoled, mode, palette)
         }
     }
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)
+    }
+}
+
+internal fun mangaColorScheme(
+    base: ColorScheme,
+    seed: Color,
+    dark: Boolean,
+    amoled: Boolean,
+    mode: MangaColors,
+    palette: MangaPalette,
+): ColorScheme {
+    if (mode == MangaColors.OFF) return base
+    val color = if (palette.rotation == 0.0) {
+        seed
+    } else {
+        val hct = Hct.fromInt(seed.toArgb())
+        Color(hct.withHue((hct.hue + palette.rotation + 360) % 360).toInt())
+    }
+    val tint = MonetCompatColorScheme(color, palette.style)
+        .getColorScheme(dark, amoled, overrideDarkSurfaceContainers = true)
+    return if (mode == MangaColors.FULL) {
+        val pureBlack = dark && amoled
+        fun wash(color: Color, amount: Float) = lerp(color, tint.primary, amount)
+        tint.copy(
+            background = if (pureBlack) Color.Black else wash(tint.background, 0.04f),
+            surface = if (pureBlack) Color.Black else wash(tint.surface, 0.04f),
+            surfaceContainerLowest = wash(tint.surfaceContainerLowest, 0.03f),
+            surfaceContainerLow = wash(tint.surfaceContainerLow, 0.05f),
+            surfaceContainer = wash(tint.surfaceContainer, 0.07f),
+            surfaceContainerHigh = wash(tint.surfaceContainerHigh, 0.08f),
+            surfaceContainerHighest = wash(tint.surfaceContainerHighest, 0.09f),
+        )
+    } else {
+        base.copy(
+            primary = tint.primary,
+            onPrimary = tint.onPrimary,
+            primaryContainer = tint.primaryContainer,
+            onPrimaryContainer = tint.onPrimaryContainer,
+            inversePrimary = tint.inversePrimary,
+            secondary = tint.secondary,
+            onSecondary = tint.onSecondary,
+            secondaryContainer = tint.secondaryContainer,
+            onSecondaryContainer = tint.onSecondaryContainer,
+            tertiary = tint.tertiary,
+            onTertiary = tint.onTertiary,
+            tertiaryContainer = tint.tertiaryContainer,
+            onTertiaryContainer = tint.onTertiaryContainer,
+        )
     }
 }
 
