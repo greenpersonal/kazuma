@@ -1,6 +1,5 @@
 name: 🐞 Issue report
-description: Report an issue in Mihon
-type: Bug
+description: Report an issue in Kazuma
 body:
   - type: textarea
     id: reproduce-steps
@@ -42,17 +41,17 @@ body:
     attributes:
       label: Crash logs
       description: |
-        If you're experiencing crashes, if possible, go to the app's **More → Settings → Advanced** page, press **Dump crash logs** and share the crash logs here.
+        If you're experiencing crashes, if possible, go to the app's **More → Settings → Advanced** page, press **Dump crash logs** and remove private details before sharing the relevant lines.
       placeholder: |
         You can upload the crash log file as an attachment, or paste the crash logs in plain text if needed.
 
   - type: input
-    id: mihon-version
+    id: kazuma-version
     attributes:
-      label: Mihon version
-      description: You can find your Mihon version in **More → About**.
+      label: Kazuma version
+      description: You can find your Kazuma version in **More → About**.
       placeholder: |
-        Example: "0.21.3"
+        Example: "1.2.0"
     validations:
       required: true
 
@@ -87,17 +86,8 @@ body:
     id: acknowledgements
     attributes:
       label: Acknowledgements
-      description: Read this carefully, we will close and ignore your issue if you skimmed through this.
       options:
-        - label: I have searched the existing issues and this is a new ticket, **NOT** a duplicate or related to another open or closed issue.
+        - label: I searched [existing issues](https://github.com/greenpersonal/kazuma/issues) for duplicates.
           required: true
-        - label: I have written a short but informative title.
-          required: true
-        - label: I have gone through the [FAQ](https://mihon.app/docs/faq/general) and [troubleshooting guide](https://mihon.app/docs/guides/troubleshooting/).
-          required: true
-        - label: I have updated the app to version **[0.21.3](https://github.com/mihonapp/mihon/releases/latest)**.
-          required: true
-        - label: I have filled out all of the requested information in this form, including specific version numbers.
-          required: true
-        - label: I understand that **Mihon does not have or fix any extensions**, and I **will not receive help** for any issues related to sources or extensions.
+        - label: I checked the [latest Kazuma release](https://github.com/greenpersonal/kazuma/releases/latest).
           required: true

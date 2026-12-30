@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: ❌ Help with Extensions
-    url: https://mihon.app/docs/faq/browse/extensions
-    about: For extension-related questions/issues
-  - name: 🖥️ Mihon website
-    url: https://mihon.app/
-    about: Guides, troubleshooting, and answers to common questions
+  - name: Download Kazuma
+    url: https://github.com/greenpersonal/kazuma/releases/latest
+    about: Get the latest signed APK and read the release notes.
+  - name: Installation and backups
+    url: https://github.com/greenpersonal/kazuma#install
+    about: Choose an APK or transfer your library.

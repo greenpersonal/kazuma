@@ -1,49 +1,16 @@
-Looking to report an issue/bug or make a feature request? Please refer to the [README file](https://github.com/mihonapp/mihon#issues-feature-requests-and-contributing).
+# Contributing to Kazuma
 
----
+Use [Kazuma Issues](https://github.com/greenpersonal/kazuma/issues/new/choose) to report bugs and suggest features. Include the app version from **More → About**, Android version and steps to reproduce a bug. Remove private information before sharing logs. Report extension-specific problems to the extension author.
 
-Thanks for your interest in contributing to Mihon!
+## Local development
 
+1. Install the JDK specified by [.github/.java-version](.github/.java-version), Android SDK platform 37.2 and Android build tools 36.0.0. Point `ANDROID_HOME` or `local.properties` at the SDK.
+2. Create a branch from the current Kazuma source. Use `./gradlew :app:assembleDebug` to build a development APK. Debug builds install beside the stable app with a separate library.
+3. Use `./gradlew check` for formatting, tests, lint and database migration checks. Use `./gradlew spotlessApply` to apply the project formatter.
+4. Test relevant flows on Android. For reader or library changes, check existing reading progress, filters and backups. Use disposable data for destructive tests.
 
-# Code contributions
+## Pull requests
 
-Pull requests are welcome!
+Target [Kazuma](https://github.com/greenpersonal/kazuma). Describe the change, test results and any compatibility considerations. Add a changelog entry for user-facing changes. Keep upstream copyright and licence notices, and include attribution for reused work.
 
-If you're interested in taking on [an open issue](https://github.com/mihonapp/mihon/issues), please comment on it so others are aware.
-You do not need to ask for permission nor an assignment.
-
-## Prerequisites
-
-Before you start, please note that the ability to use following technologies is **required** and that existing contributors will not actively teach them to you.
-
-- Basic [Android development](https://developer.android.com/)
-- [Kotlin](https://kotlinlang.org/)
-
-### Tools
-
-- [Android Studio](https://developer.android.com/studio)
-- Emulator or phone with developer options enabled to test changes.
-
-## Getting help
-
-- Join [the Discord server](https://discord.gg/mihon) for online help and to ask questions while developing.
-
-# Translations
-
-Translations are done externally via Weblate. See [our website](https://mihon.app/docs/contribute#translation) for more details.
-
-
-# Forks
-
-Forks are allowed so long as they abide by [the project's LICENSE](https://github.com/mihonapp/mihon/blob/main/LICENSE).
-
-When creating a fork, remember to:
-
-- To avoid confusion with the main app:
-    - Change the app name
-    - Change the app icon
-    - Change or disable the [app update checker](https://github.com/mihonapp/mihon/blob/main/app/src/main/java/eu/kanade/tachiyomi/data/updater/AppUpdateChecker.kt)
-- To avoid installation conflicts:
-    - Change the `applicationId` in [`build.gradle.kts`](https://github.com/mihonapp/mihon/blob/main/app/build.gradle.kts)
-- To avoid having your data polluting the main app's analytics and crash report services:
-    - If you want to use Firebase analytics, replace [`google-services.json`](https://github.com/mihonapp/mihon/blob/main/app/src/standard/google-services.json) with your own
+Do not commit private keys, passwords, library backups or unredacted logs. See [release setup](RELEASING.md) for stable builds.

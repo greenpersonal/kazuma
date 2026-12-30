@@ -1,12 +1,11 @@
 name: ⭐ Feature request
-description: Suggest a feature to improve Mihon
-type: Feature
+description: Suggest a feature to improve Kazuma
 body:
   - type: textarea
     id: feature-description
     attributes:
       label: Describe your suggested feature
-      description: How can Mihon be improved?
+      description: How can Kazuma be improved?
       placeholder: |
         Example:
           "It should work like this..."
@@ -24,13 +23,8 @@ body:
     id: acknowledgements
     attributes:
       label: Acknowledgements
-      description: Read this carefully, we will close and ignore your issue if you skimmed through this.
       options:
-        - label: I have searched the existing issues and this is a new ticket, **NOT** a duplicate or related to another open or closed issue.
+        - label: I searched [existing issues](https://github.com/greenpersonal/kazuma/issues) for duplicates.
           required: true
-        - label: I have written a short but informative title.
-          required: true
-        - label: I have updated the app to version **[0.21.3](https://github.com/mihonapp/mihon/releases/latest)**.
-          required: true
-        - label: I will fill out all of the requested information in this form.
+        - label: I checked the [latest Kazuma release](https://github.com/greenpersonal/kazuma/releases/latest).
           required: true

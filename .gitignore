@@ -11,6 +11,10 @@ build
 
 # Configuration files
 keystore.properties
+*.jks
+*.keystore
+*.p12
+*.keystore.base64
 local.properties
 
 # macOS specific files

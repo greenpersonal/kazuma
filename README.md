@@ -4,8 +4,8 @@
 
 # Kazuma
 
-### Mihon, with a better way to find what to read next
-A manga reader for Android, based on [Mihon](https://github.com/mihonapp/mihon). It keeps Mihon's reader, library and extensions, and adds recommendations, a catalogue to browse and more about each manga.
+### Discover, organize and read manga on Android
+An independently maintained manga reader based on [Mihon](https://github.com/mihonapp/mihon). It keeps Mihon's reader, library and extensions, and adds recommendations, a catalogue to browse and more about each manga.
 
 [![Latest release](https://img.shields.io/github/v/release/greenpersonal/kazuma?label=Download&labelColor=2E6265&color=DBB869)](https://github.com/greenpersonal/kazuma/releases/latest)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-DBB869?labelColor=2E6265)](/LICENSE)
@@ -30,29 +30,30 @@ A manga reader for Android, based on [Mihon](https://github.com/mihonapp/mihon).
 ### Look and feel
 - Kazuma, Megumin, Aqua and Darkness themes, next to all of Mihon's.
 - Updates and History together in one Recent tab.
-- Adjustable cover corners.
+- Adjustable cover corners and twelve cover color styles with light and dark previews.
+- A customizable reader toolbar with chapter downloads, cross-chapter page previews and auto-scroll.
 
-Everything Mihon does is still here: its reader, extensions, trackers, categories, downloads, backups and scheduled library updates. See the [changelog](./CHANGELOG.md) for the full list of changes.
+See the [changelog](./CHANGELOG.md) for the full list of changes.
 
 ## Install
 
 Download the APK from the [latest release](https://github.com/greenpersonal/kazuma/releases/latest). Most phones need the `arm64-v8a` one. If you're not sure, take the one without a processor name, which works on every device.
 
+Stable builds check the [Kazuma releases](https://github.com/greenpersonal/kazuma/releases) on GitHub while the app is open. Use **More → About → Check for updates** for a manual check. Android asks before installing an update. For older builds without the checker, install the latest signed APK over Kazuma to keep your data.
+
 Kazuma installs next to Mihon and doesn't touch its data. To bring your library over, create a backup in Mihon and restore it in Kazuma (More → Data and storage). Like Mihon, it comes without any extensions.
 
 ## Privacy
 
-Recommendations are worked out on your device. To look up manga, Kazuma asks MangaBaka, AniList, MyAnimeList and MangaUpdates about individual titles, and [Tenrai](https://tenrai.org) for MyAnimeList reviews. Your tracker lists are only read from accounts you sign in to. Mihon's analytics and crash reports are turned off.
+Recommendations are worked out on your device. To look up manga, Kazuma asks MangaBaka, AniList, MyAnimeList and MangaUpdates about individual titles, and [Tenrai](https://tenrai.org) for MyAnimeList reviews. Your tracker lists are only read from accounts you sign in to. Official builds have analytics and crash reporting disabled. Update checks contact the GitHub API for the latest public Kazuma release. GitHub receives the connection information, including your IP address. Your library and reading history are not sent to GitHub by the updater.
 
 ## Build it yourself
 
-Building needs a JDK and the Android SDK, both of which come with Android Studio.
+Follow the [build and contribution guide](CONTRIBUTING.md). See [release setup](RELEASING.md) for signing, testing and publishing.
 
-```bash
-./gradlew :app:assembleRelease
-```
+## Support
 
-The APKs end up in `app/build/outputs/apk/release`. Run `./gradlew check` before committing a change.
+[Report a Kazuma bug or suggest a feature](https://github.com/greenpersonal/kazuma/issues/new/choose). Remove private details from screenshots and logs. For problems specific to one extension, contact its maintainer.
 
 ## Credits
 
