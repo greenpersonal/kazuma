@@ -12,45 +12,28 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [v1.1.0] - 2026-12-30
+
+### Added
+- Link library titles to trackers in bulk. Choose categories, compare covers, change matches and confirm progress sync before linking.
+- Sync newer tracker progress on manga open or refresh. Undo, moving progress and marking chapters unread pause imports for that title.
+- Move reading progress to a selected chapter and update linked trackers.
+- Customize reader toolbar actions and their order, and adjust auto-scroll speed.
+- Group chapter updates from the same manga and day into expandable rows.
+- Sort library manga by ordered tags or reading preferences. Share ordered tag priorities with Komikku through app settings backups.
+- Save Discover feedback and catalogue matches in backups.
+- Select all or invert selection in History and migration lists. Toggle incognito mode from the manga page.
+
 ### Improved
-- Group Info & reviews and Related below the manga tags and keep the synopsis visible above them.
+- Group Info & reviews and Related below the manga tags. Show the synopsis first and include an expandable description in Series info & reviews.
 - Swipe between bulk match lists, select or invert matches and see each linking outcome in a separate summary.
-- Review tracker suggestions before linking. Choose private matches, check the selected count and confirm progress sync.
-- Keep reader settings visible when the toolbar scrolls and show more of the manga description.
+- Keep reader settings visible when the toolbar scrolls.
 - Give read chapters stronger contrast and show how many chapters in a group are selected.
 
 ### Fixed
 - Keep range selection within visible updates and apply group downloads to eligible chapters.
 - Exclude unrated trackers from score averages and avoid ambiguous Discover library matches.
 - Preserve the previous offline catalogue during replacement and restore catalogue links with each manga batch.
-
-### Added
-- Sync newer tracker progress on manga open or refresh. Undo, moving progress and marking unread pause imports for that title.
-- Customize reader bottom bar actions. Remaining actions appear in the reader menu, with auto scroll controls available when enabled.
-
-### Added
-- Group chapter updates from the same manga and day into expandable rows.
-
-
-### Added
-- Move reading progress to a selected chapter and update linked trackers.
-
-
-### Removed
-- Global tracker score sorting until catalogue matching is more reliable.
-
-
-### Added
-- Save Discover feedback and catalogue matches in backups.
-
-
-### Added
-- Sort library manga by ordered tags or reading preferences. Share ordered tag priorities with Komikku through app settings backups.
-
-### Added
-- Show the series description in Series info and reviews, with an expandable preview.
-- Add select all and inverse selection to History and the migration list.
-- Add an incognito mode toggle to the manga page menu.
 
 ## [v1.0.0] - 2026-12-29
 The first release of Kazuma, based on Mihon v0.21.3 and the changes made to Mihon after it, up to 2026-12-26.
