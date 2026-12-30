@@ -12,7 +12,20 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+### Improved
+- Group Info & reviews and Related below the manga tags and keep the synopsis visible above them.
+- Swipe between bulk match lists, select or invert matches and see each linking outcome in a separate summary.
+- Review tracker suggestions before linking. Choose private matches, check the selected count and confirm progress sync.
+- Keep reader settings visible when the toolbar scrolls and show more of the manga description.
+- Give read chapters stronger contrast and show how many chapters in a group are selected.
+
+### Fixed
+- Keep range selection within visible updates and apply group downloads to eligible chapters.
+- Exclude unrated trackers from score averages and avoid ambiguous Discover library matches.
+- Preserve the previous offline catalogue during replacement and restore catalogue links with each manga batch.
+
 ### Added
+- Sync newer tracker progress on manga open or refresh. Undo, moving progress and marking unread pause imports for that title.
 - Customize reader bottom bar actions. Remaining actions appear in the reader menu, with auto scroll controls available when enabled.
 
 ### Added

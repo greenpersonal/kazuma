@@ -107,6 +107,12 @@ class DiscoverRepositoryImpl(
         database.discoverQueries.setFeedback(seriesId, feedback)
     }
 
+    override suspend fun restoreFeedback(entries: Map<Long, DiscoverFeedback>) {
+        database.transaction {
+            entries.forEach { (id, feedback) -> database.discoverQueries.restoreFeedback(id, feedback) }
+        }
+    }
+
     override suspend fun removeFeedback(seriesId: Long) {
         database.discoverQueries.removeFeedback(seriesId)
     }

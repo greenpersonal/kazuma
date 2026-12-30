@@ -92,7 +92,7 @@ class MangaBaka(
     ): Track {
         val remoteTrack = api.findLibManga(track)
         return if (remoteTrack != null) {
-            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = false)
+            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = !track.private)
             track.title = remoteTrack.title
             track.remote_id = remoteTrack.remote_id
 

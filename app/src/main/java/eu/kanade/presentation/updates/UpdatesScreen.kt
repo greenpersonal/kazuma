@@ -55,7 +55,7 @@ fun UpdateScreen(
     onSelectAll: (Boolean) -> Unit,
     onUpdateLibrary: suspend () -> Boolean,
     onDownloadChapter: (List<UpdatesItem>, ChapterDownloadAction) -> Unit,
-    onUpdateSelected: (UpdatesItem, Boolean, Boolean) -> Unit,
+    onUpdateSelected: (UpdatesItem, Boolean, List<Long>) -> Unit,
     onSelectGroup: (List<UpdatesItem>) -> Unit,
     onOpenChapter: (UpdatesItem) -> Unit,
     hasActiveFilters: Boolean,
@@ -65,7 +65,7 @@ fun UpdateScreen(
     }
 
     val scope = rememberCoroutineScope()
-    var expanded by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var expanded by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
 
     when {
         state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
@@ -116,9 +116,9 @@ fun UpdateScreen(
                             uiModels = uiModels,
                             onToggleGroup = { key ->
                                 expanded = if (key in expanded) {
-                                    ArrayList(expanded - key)
+                                    expanded - key
                                 } else {
-                                    ArrayList(expanded + key)
+                                    expanded + key
                                 }
                             },
                             onSelectGroup = onSelectGroup,

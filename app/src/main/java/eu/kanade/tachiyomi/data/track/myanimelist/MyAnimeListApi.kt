@@ -137,7 +137,7 @@ class MyAnimeListApi(
                         // endpoint we use for id prefix search
                         throw MALTitleNotApproved()
                     } else {
-                        throw HttpException(response.code)
+                        throw HttpException(response.code, response.header("Retry-After")?.toLongOrNull())
                     }
                 }
 

@@ -9,6 +9,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.core.metro.AppCoroutineScope
 import mihon.domain.discover.interactor.GetCatalogueSeries
 import mihon.domain.discover.interactor.GetDiscoverFeed
 import mihon.domain.discover.interactor.GetDiscoverFeedback
@@ -54,6 +56,7 @@ class DiscoverViewModel(
     getLibraryMatcher: GetLibraryMatcher,
     private val refreshDiscoverFeed: RefreshDiscoverFeed,
     private val refreshTrackerLists: RefreshTrackerLists,
+    @AppCoroutineScope private val appScope: CoroutineScope,
     private val setPicksSeen: SetPicksSeen,
     private val discoverPreferences: DiscoverPreferences,
 ) : ViewModel() {
@@ -160,12 +163,23 @@ class DiscoverViewModel(
     fun onPickSeen(seriesId: Long) {
         unsavedSeen += seriesId
         if (saveSeenJob?.isActive == true) return
-        saveSeenJob = viewModelScope.launch {
-            // Several come on screen together
-            delay(1.seconds)
-            val seen = unsavedSeen.toSet()
-            unsavedSeen.clear()
-            setPicksSeen.await(seen)
+        saveSeenJob = appScope.launch(Dispatchers.Main.immediate) {
+            var failures = 0
+            while (unsavedSeen.isNotEmpty()) {
+                delay(1.seconds)
+                val seen = unsavedSeen.toSet()
+                unsavedSeen.clear()
+                try {
+                    setPicksSeen.await(seen)
+                    failures = 0
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    unsavedSeen.addAll(seen)
+                    logcat(LogPriority.WARN, e) { "Could not save seen picks" }
+                    if (++failures >= 3) break
+                }
+            }
         }
     }
 

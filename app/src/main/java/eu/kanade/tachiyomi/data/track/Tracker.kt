@@ -58,6 +58,9 @@ interface Tracker {
 
     suspend fun search(query: String): List<TrackSearch>
 
+    /** Read-only lookup. Return null if importing progress would be unsafe. */
+    suspend fun readProgress(track: Track): Track? = refresh(track)
+
     suspend fun refresh(track: Track): Track
 
     suspend fun login(username: String, password: String)

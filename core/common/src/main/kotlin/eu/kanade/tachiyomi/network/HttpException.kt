@@ -10,4 +10,7 @@ import okhttp3.Response
  * @since tachiyomix 1.6
  * @param code [Int] the HTTP status code
  */
-class HttpException(val code: Int) : IllegalStateException("HTTP error $code")
+class HttpException @JvmOverloads constructor(
+    val code: Int,
+    val retryAfterSeconds: Long? = null,
+) : IllegalStateException("HTTP error $code")

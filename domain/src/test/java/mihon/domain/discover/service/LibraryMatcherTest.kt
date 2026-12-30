@@ -86,6 +86,15 @@ class LibraryMatcherTest {
         matcher(entry("Monster", seriesId = 2)).has(monster) shouldBe false
     }
 
+    @Test
+    fun `Prefers full author and rejects ambiguous titles`() {
+        val unknown = entry("Monster")
+        val known = entry("Monster", "Naoki Urasawa").copy(mangaId = 2)
+        matcher(unknown, known).find(monster) shouldBe 2L
+        matcher(unknown, unknown.copy(mangaId = 2)).find(monster) shouldBe null
+        matcher(entry("Monster", "Urasawa")).find(monster) shouldBe null
+    }
+
     private fun matcher(vararg entries: LibraryTitle) = LibraryMatcher(entries.toList(), emptyMap())
 
     private fun entry(title: String, author: String? = null, seriesId: Long? = null) =

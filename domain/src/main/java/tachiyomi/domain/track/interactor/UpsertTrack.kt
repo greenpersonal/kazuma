@@ -11,9 +11,13 @@ class UpsertTrack(
     private val trackRepository: TrackRepository,
 ) {
 
+    suspend fun save(track: Track) = trackRepository.upsert(track)
+
     suspend fun await(track: Track) {
         try {
             trackRepository.upsert(track)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
         }
@@ -22,6 +26,8 @@ class UpsertTrack(
     suspend fun awaitAll(tracks: List<Track>) {
         try {
             trackRepository.upsertAll(tracks)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
         }

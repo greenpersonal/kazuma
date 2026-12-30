@@ -66,6 +66,9 @@ getFeedback:
 SELECT series_id, feedback
 FROM discover_feedback;
 
+restoreFeedback:
+INSERT OR IGNORE INTO discover_feedback(series_id, feedback) VALUES (?, ?);
+
 setFeedback:
 INSERT OR REPLACE INTO discover_feedback(series_id, feedback)
 VALUES (:seriesId, :feedback);

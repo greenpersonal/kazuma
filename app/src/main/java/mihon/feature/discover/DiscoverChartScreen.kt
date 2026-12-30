@@ -62,6 +62,7 @@ fun DiscoverChartScreen(type: ChartType, randomSeed: Float) {
     ) { contentPadding ->
         PagedMangaGrid(
             entries = entries,
+            identity = { "${it.first}-${it.second.remoteId}" },
             contentPadding = contentPadding,
             displayMode = displayMode,
             listKey = filter,

@@ -52,6 +52,14 @@ class KitsuApiTest {
         track.finished_reading_date shouldBe finishDate
     }
 
+    @Test
+    fun `progress lookup skips active rereads without hiding normal entries`() = runTest {
+        val rereading = FakeTrackerServer { found("null", "null", rereading = true) }
+        api(rereading).findLibManga(entry(), skipRereads = true) shouldBe null
+        val reading = FakeTrackerServer { found("null", "null") }
+        api(reading).findLibManga(entry(), skipRereads = true)?.last_chapter_read shouldBe 1.0
+    }
+
     private fun api(server: FakeTrackerServer): KitsuApi {
         return KitsuApi(3, server.client, mockk(), trackerJson, timeZoneContext(KIRITIMATI))
     }
@@ -67,11 +75,12 @@ class KitsuApiTest {
                 "__typename": "LibraryEntryUpdatePayload", "errors": null,
                 "libraryEntry": {"__typename": "LibraryEntry", "id": "5"}}}}}"""
 
-        fun found(startedAt: String, finishedAt: String) =
+        fun found(startedAt: String, finishedAt: String, rereading: Boolean = false) =
             """{"data": {"findMangaById": {"__typename": "Manga", "id": "7", "titles": {"preferred": "Title"},
                 "chapterCount": 9, "staff": {"nodes": []}, "posterImage": null, "description": {},
                 "status": "CURRENT", "subtype": "MANGA", "startDate": null, "slug": "title",
                 "averageRating": null, "myLibraryEntry": {"id": "5", "private": false, "progress": 1,
+                    "reconsuming": $rereading,
                     "rating": null, "status": "CURRENT", "startedAt": $startedAt,
                     "finishedAt": $finishedAt}}}}"""
     }

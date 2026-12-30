@@ -23,6 +23,8 @@ interface DiscoverRepository {
 
     suspend fun setFeedback(seriesId: Long, feedback: DiscoverFeedback)
 
+    suspend fun restoreFeedback(entries: Map<Long, DiscoverFeedback>)
+
     suspend fun removeFeedback(seriesId: Long)
 
     fun getLinkedSeriesAsFlow(mangaId: Long): Flow<CatalogueSeries?>

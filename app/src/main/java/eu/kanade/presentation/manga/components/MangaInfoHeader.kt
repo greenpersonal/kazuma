@@ -37,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,7 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -272,7 +270,7 @@ fun ExpandableMangaDescription(
             description.takeIf { !it.isNullOrBlank() } ?: stringResource(MR.strings.description_placeholder)
 
         MangaSummary(
-            description = desc,
+            description = remember(desc) { synopsisFirst(desc) },
             expanded = expanded,
             notes = notes,
             onEditNotesClicked = onEditNotes,
@@ -635,6 +633,19 @@ private fun descriptionAnnotator(loadImages: Boolean, linkStyle: SpanStyle) = re
     )
 }
 
+// Some sources prefix the synopsis with star ratings and bookmark counts. Keep the
+// original figures together below the prose so they do not occupy the collapsed preview.
+internal fun synopsisFirst(description: String): String {
+    val lines = description.trimStart().lines()
+    val prefix = lines.takeWhile { line ->
+        val text = line.trim()
+        val metadata = text.startsWith("★") || text.startsWith("⭐") || text.startsWith("🔖")
+        text.isBlank() || (metadata && text.any { it.isDigit() } && text.none { it.isLetter() })
+    }
+    if (prefix.isEmpty() || prefix.size == lines.size) return description
+    return lines.drop(prefix.size).joinToString("\n") + "\n\n" + prefix.joinToString("\n").trim()
+}
+
 @Composable
 private fun MangaSummary(
     description: String,
@@ -650,24 +661,17 @@ private fun MangaSummary(
         targetValue = if (expanded) 1f else 0f,
         label = "summary",
     )
-    var infoHeight by remember { mutableIntStateOf(0) }
     Layout(
         modifier = modifier.clipToBounds(),
         contents = listOf(
             {
                 Text(
-                    // Shows at least 3 lines if no notes
-                    // when there are notes show 6
-                    text = if (notes.isBlank()) "\n\n" else "\n\n\n\n\n",
+                    text = "\n".repeat(if (notes.isBlank()) 1 else 4),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
             {
-                Column(
-                    modifier = Modifier.onSizeChanged { size ->
-                        infoHeight = size.height
-                    },
-                ) {
+                Column {
                     MangaNotesSection(
                         content = notes,
                         expanded = expanded,
@@ -708,7 +712,6 @@ private fun MangaSummary(
         val shrunkHeight = shrunk.single()
             .measure(constraints)
             .height
-        val heightDelta = infoHeight - shrunkHeight
         val scrimHeight = 24.dp.roundToPx()
 
         val actualPlaceable = actual.single()
@@ -716,7 +719,9 @@ private fun MangaSummary(
         val scrimPlaceable = scrim.single()
             .measure(Constraints.fixed(width = constraints.maxWidth, height = scrimHeight))
 
-        val currentHeight = shrunkHeight + ((heightDelta + scrimHeight) * animProgress).roundToInt()
+        val fullHeight = actualPlaceable.height + scrimHeight
+        val collapsed = minOf(shrunkHeight + scrimHeight, fullHeight)
+        val currentHeight = collapsed + ((fullHeight - collapsed) * animProgress).roundToInt()
         layout(constraints.maxWidth, currentHeight) {
             actualPlaceable.place(0, 0)
 

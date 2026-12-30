@@ -2,6 +2,7 @@ package eu.kanade.domain.chapter.interactor
 
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.download.interactor.DeleteDownload
+import eu.kanade.domain.track.service.TrackPreferences
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -16,6 +17,7 @@ class SetReadStatus(
     private val downloadPreferences: DownloadPreferences,
     private val deleteDownload: DeleteDownload,
     private val mangaRepository: MangaRepository,
+    private val trackPreferences: TrackPreferences,
     private val chapterRepository: ChapterRepository,
 ) {
 
@@ -38,6 +40,11 @@ class SetReadStatus(
         }
 
         try {
+            if (!read) {
+                chaptersToUpdate.map { it.mangaId }.distinct().forEach {
+                    trackPreferences.progressPaused(it).set(true)
+                }
+            }
             chapterRepository.updateAll(
                 chaptersToUpdate.map { mapper(it, read) },
             )

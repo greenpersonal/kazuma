@@ -35,6 +35,22 @@ class ChapterRepositoryImpl(
         partialUpdate(chapterUpdate)
     }
 
+    override suspend fun updateReadIfUnchanged(
+        mangaId: Long,
+        expected: List<Chapter>,
+        ids: Set<Long>,
+        read: Boolean,
+    ): Boolean = database.transactionWithResult {
+        val current = getChapterByMangaId(mangaId)
+        if (current.associateBy { it.id } != expected.associateBy { it.id }) return@transactionWithResult false
+        val updates = current.filter { it.id in ids }.map { chapter ->
+            ChapterUpdate(chapter.id) { this.read = read }
+        }
+        if (updates.size != ids.size) return@transactionWithResult false
+        updateAll(updates)
+        true
+    }
+
     override suspend fun updateAll(chapterUpdates: List<ChapterUpdate>) {
         partialUpdate(*chapterUpdates.toTypedArray())
     }

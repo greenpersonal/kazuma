@@ -56,6 +56,13 @@ class TrackPreferences(
     )
     val mangabakaScoreType: Preference<String> = preferenceStore.getString("mangabaka_score_type", MangaBaka.STEP_1)
 
+    val importProgress = preferenceStore.getBoolean("import_tracker_progress", true)
+
+    fun progressPaused(mangaId: Long) = preferenceStore.getBoolean(
+        Preference.appStateKey("pause_tracker_progress_$mangaId"),
+        false,
+    )
+
     val autoUpdateTrack: Preference<Boolean> = preferenceStore.getBoolean("pref_auto_update_manga_sync_key", true)
 
     val autoUpdateTrackOnMarkRead: Preference<AutoTrackState> = preferenceStore.getEnum(

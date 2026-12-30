@@ -136,6 +136,9 @@ class MyAnimeList(
         return api.search(query)
     }
 
+    // refresh() adds missing list entries, which must never happen on manga open.
+    override suspend fun readProgress(track: Track): Track? = api.findListItem(track)
+
     override suspend fun refresh(track: Track): Track {
         return api.findListItem(track) ?: add(track)
     }

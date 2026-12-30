@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUListItem
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURating
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.network.HttpException
 import kotlinx.serialization.json.Json
 import mihon.domain.discover.model.TrackerListEntry
 import tachiyomi.i18n.MR
@@ -97,7 +98,8 @@ class MangaUpdates(
         return try {
             val (series, rating) = api.getSeriesListItem(track)
             track.copyFrom(series, rating)
-        } catch (_: Exception) {
+        } catch (e: HttpException) {
+            if (e.code != 404) throw e
             track.score = 0.0
             api.addSeriesToList(track, hasReadChapters)
             track

@@ -27,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,7 +86,7 @@ internal fun LazyListScope.updatesUiItems(
     selectionMode: Boolean,
     onToggleGroup: (String) -> Unit,
     onSelectGroup: (List<UpdatesItem>) -> Unit,
-    onUpdateSelected: (UpdatesItem, Boolean, Boolean) -> Unit,
+    onUpdateSelected: (UpdatesItem, Boolean, List<Long>) -> Unit,
     onClickCover: (UpdatesItem) -> Unit,
     onClickUpdate: (UpdatesItem) -> Unit,
     onDownloadChapter: (List<UpdatesItem>, ChapterDownloadAction) -> Unit,
@@ -129,12 +132,20 @@ internal fun LazyListScope.updatesUiItems(
                     onToggle = { onToggleGroup(item.key) },
                     onClickCover = { onClickCover(first) }.takeIf { !selectionMode },
                     onDownload = { action: ChapterDownloadAction ->
-                        val targets = if (action == ChapterDownloadAction.START) {
-                            item.items.filter { it.downloadStateProvider() != Download.State.DOWNLOADED }
-                        } else {
-                            listOf(downloadItem)
+                        val startNow = action == ChapterDownloadAction.START_NOW
+                        val groupAction = if (startNow) ChapterDownloadAction.START else action
+                        val targets = item.items.filter {
+                            val status = it.downloadStateProvider()
+                            when (groupAction) {
+                                ChapterDownloadAction.START, ChapterDownloadAction.START_NOW ->
+                                    status == Download.State.NOT_DOWNLOADED || status == Download.State.ERROR
+                                ChapterDownloadAction.CANCEL ->
+                                    status == Download.State.QUEUE ||
+                                        status == Download.State.DOWNLOADING
+                                ChapterDownloadAction.DELETE -> status == Download.State.DOWNLOADED
+                            }
                         }
-                        onDownloadChapter(targets, action)
+                        if (targets.isNotEmpty()) onDownloadChapter(targets, groupAction)
                     }.takeIf { !selectionMode },
                     downloadItem = downloadItem,
                 )
@@ -155,11 +166,17 @@ internal fun LazyListScope.updatesUiItems(
                             )
                         },
                     onLongClick = {
-                        onUpdateSelected(updatesItem, !updatesItem.selected, true)
+                        onUpdateSelected(
+                            updatesItem,
+                            !updatesItem.selected,
+                            uiModels.filterIsInstance<UpdatesUiModel.Item>().map {
+                                it.item.update.chapterId
+                            },
+                        )
                     },
                     onClick = {
                         when {
-                            selectionMode -> onUpdateSelected(updatesItem, !updatesItem.selected, false)
+                            selectionMode -> onUpdateSelected(updatesItem, !updatesItem.selected, emptyList())
                             else -> onClickUpdate(updatesItem)
                         }
                     },
@@ -191,7 +208,7 @@ private fun UpdatesUiItem(
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
-    val textAlpha = if (update.read) DISABLED_ALPHA else 1f
+    val textAlpha = if (update.read) 0.72f else 1f
 
     Row(
         modifier = modifier
@@ -205,7 +222,7 @@ private fun UpdatesUiItem(
             )
             .height(56.dp)
             .padding(
-                start = if (indented) 80.dp else MaterialTheme.padding.medium,
+                start = if (indented) 32.dp else MaterialTheme.padding.medium,
                 end = MaterialTheme.padding.medium,
             ),
         verticalAlignment = Alignment.CenterVertically,
@@ -259,7 +276,7 @@ private fun UpdatesUiItem(
                 }
                 Text(
                     text = update.chapterName,
-                    maxLines = 1,
+                    maxLines = if (indented) 2 else 1,
                     style = MaterialTheme.typography.bodySmall,
                     color = LocalContentColor.current.copy(alpha = textAlpha),
                     overflow = TextOverflow.Ellipsis,
@@ -303,10 +320,18 @@ private fun UpdatesGroup(
 ) {
     val first = items.first().update
     val haptic = LocalHapticFeedback.current
-    val alpha = if (items.all { it.update.read }) DISABLED_ALPHA else 1f
+    val alpha = if (items.all { it.update.read }) 0.72f else 1f
+    val selectedCount = items.count { it.selected }
     Row(
         modifier = modifier
-            .selectedBackground(items.any { it.selected })
+            .selectedBackground(selectedCount > 0)
+            .semantics {
+                toggleableState = when (selectedCount) {
+                    0 -> ToggleableState.Off
+                    items.size -> ToggleableState.On
+                    else -> ToggleableState.Indeterminate
+                }
+            }
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = {
@@ -331,7 +356,7 @@ private fun UpdatesGroup(
                 text = first.mangaTitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = LocalContentColor.current.copy(alpha = alpha),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -344,7 +369,8 @@ private fun UpdatesGroup(
         }
         IconButton(onClick = onToggle) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(items.size.toString(), style = MaterialTheme.typography.labelSmall)
+                val count = if (selectedCount > 0) "$selectedCount/${items.size}" else items.size.toString()
+                Text(count, style = MaterialTheme.typography.labelSmall)
                 Icon(
                     imageVector = if (expanded) {
                         MaterialSymbols.Rounded.KeyboardArrowUp
@@ -360,8 +386,17 @@ private fun UpdatesGroup(
         ChapterDownloadIndicator(
             enabled = onDownload != null,
             modifier = Modifier.padding(start = 4.dp),
+            group = true,
             downloadStateProvider = downloadItem.downloadStateProvider,
-            downloadProgressProvider = downloadItem.downloadProgressProvider,
+            downloadProgressProvider = {
+                items.sumOf {
+                    when (it.downloadStateProvider()) {
+                        Download.State.DOWNLOADED -> 100
+                        Download.State.DOWNLOADING -> it.downloadProgressProvider()
+                        else -> 0
+                    }
+                } / items.size
+            },
             onClick = { onDownload?.invoke(it) },
         )
     }

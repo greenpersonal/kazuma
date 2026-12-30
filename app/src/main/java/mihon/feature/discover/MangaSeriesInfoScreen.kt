@@ -82,13 +82,11 @@ import eu.kanade.presentation.more.stats.components.StatsOverviewItem
 import eu.kanade.tachiyomi.R
 import kotlinx.coroutines.launch
 import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.MangaSeriesInfoRoute
 import mihon.domain.discover.interactor.GetMangaSeriesInfo
 import mihon.domain.discover.model.OwnSeriesReview
 import mihon.domain.discover.model.SeriesReview
 import mihon.domain.discover.model.SeriesTrackerInfo
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
 import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.CollectionsBookmark
@@ -104,47 +102,6 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import java.text.NumberFormat
-
-/** A compact entry point on the reader's manga page. It shares the existing related-manga lookup. */
-@Composable
-fun MangaSeriesInfoRow(mangaId: Long) {
-    val navigator = LocalNavigator.current
-    val model = assistedMetroViewModel<RelatedMangaViewModel, RelatedMangaViewModel.Factory>(key = "related-$mangaId") {
-        create(mangaId = mangaId, isComplete = false)
-    }
-    val state by model.state.collectAsStateWithLifecycle()
-    Surface(
-        onClick = { navigator.push(MangaSeriesInfoRoute(mangaId)) },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium, vertical = 4.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(MaterialSymbols.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text(
-                stringResource(MR.strings.series_info_reviews),
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            state.catalogueRating?.takeIf { it > 0 }?.let { rating ->
-                Text(
-                    "★ %.1f".format(rating / 10),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-            Icon(
-                MaterialSymbols.AutoMirroredRounded.ArrowForward,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
 
 @Composable
 fun MangaSeriesInfoScreen(mangaId: Long) {

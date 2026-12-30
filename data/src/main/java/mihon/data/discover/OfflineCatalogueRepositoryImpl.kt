@@ -69,7 +69,7 @@ class OfflineCatalogueRepositoryImpl(
 ) : OfflineCatalogueRepository {
 
     private val directory = File(context.noBackupFilesDir, "catalogue")
-    private val database = File(directory, "catalogue.db")
+    private var database = File(directory, "catalogue.db")
     private val matchesFile = File(directory, "library-matches.json")
 
     @Serializable
@@ -93,16 +93,18 @@ class OfflineCatalogueRepositoryImpl(
     override val info: StateFlow<Info?> = mutableInfo.asStateFlow()
 
     private fun readInfo(): StoredInfo? {
-        if (!infoFile.exists() || !database.exists()) return null
+        if (!infoFile.exists()) return null
         return try {
             json.decodeFromString<StoredInfo>(infoFile.readText()).takeIf {
-                it.version == OfflineCatalogueSchema.VERSION
-            }
+                it.version == OfflineCatalogueSchema.VERSION && it.file().exists()
+            }?.also { database = it.file() }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to read what's in the downloaded catalogue" }
             null
         }
     }
+
+    private fun StoredInfo.file() = File(directory, if (alternate) "catalogue-alt.db" else "catalogue.db")
 
     private fun StoredInfo.toInfo() = Info(date, seriesCount, size = database.length())
 
@@ -450,12 +452,24 @@ class OfflineCatalogueRepositoryImpl(
     }
 
     private suspend fun replace(new: File, stored: StoredInfo) = lock.withLock {
-        close()
+        if (stored.seriesCount <= 0) throw IOException("Empty catalogue")
+        val previous = database
+        val next = stored.copy(alternate = previous.name == "catalogue.db")
+        val target = next.file()
+        val metadata = File(directory, "catalogue.json.new")
+        metadata.writeText(json.encodeToString(next))
+        if (!new.renameTo(target)) throw IOException("Could not stage catalogue")
+        // Until the metadata swap, readers and a restarted process still use the previous database.
+        if (!metadata.renameTo(infoFile)) {
+            target.delete()
+            throw IOException("Could not publish catalogue")
+        }
+        connection?.close()
+        connection = null
+        database = target
         matchesFile.delete()
-        infoFile.delete()
-        if (!new.renameTo(database)) throw IOException("Couldn't replace the catalogue")
-        infoFile.writeText(json.encodeToString(stored))
-        mutableInfo.value = stored.toInfo()
+        mutableInfo.value = next.toInfo()
+        previous.delete()
     }
 
     override suspend fun delete(): Unit = withContext(Dispatchers.IO) {
@@ -476,6 +490,7 @@ class OfflineCatalogueRepositoryImpl(
         val version: Int,
         val date: LocalDate,
         val seriesCount: Int,
+        val alternate: Boolean = false,
     )
 
     @Serializable

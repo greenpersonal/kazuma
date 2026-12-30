@@ -137,6 +137,11 @@ data object SettingsTrackingScreen : SearchableSettings {
                 onClick = { navigator.push(BulkLinkTrackersRoute) },
             ),
             Preference.PreferenceItem.SwitchPreference(
+                preference = trackPreferences.importProgress,
+                title = stringResource(MR.strings.import_tracker_progress),
+                subtitle = stringResource(MR.strings.import_tracker_summary),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.autoUpdateTrack,
                 title = stringResource(MR.strings.pref_auto_update_manga_sync),
             ),

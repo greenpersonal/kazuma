@@ -19,6 +19,7 @@ class LibraryMatcher(
             digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes?.size ?: -1).array())
             if (bytes != null) digest.update(bytes)
         }
+        field("unique-author-v2")
         field(entries.size)
         entries.sortedBy { it.mangaId }.forEach {
             field(it.mangaId)
@@ -54,7 +55,7 @@ class LibraryMatcher(
             .flatMap { titles[it].orEmpty() }
         // Without an author, one of several with the same title could be anything
         if (entry.authors.isEmpty()) return matches.size == 1
-        return matches.any { TitleMatcher.hasAuthor(entry.authors, it.author) != false }
+        return matches.bestMatch(entry.authors) != null
     }
 
     fun mayMatchTitle(title: String): Boolean = TitleMatcher.normalize(title) in byTitle
@@ -69,7 +70,17 @@ class LibraryMatcher(
             ?: listing.trackerIds.firstNotNullOfOrNull { trackerIds[it.toPair()] }
             ?: (series.altTitles + series.title)
                 .flatMap { byTitle[TitleMatcher.normalize(it)].orEmpty() }
-                .firstOrNull { TitleMatcher.hasAuthor(series, it.author) != false }
+                .bestMatch(series.authors + series.artists)
                 ?.mangaId
+    }
+
+    private fun List<LibraryTitle>.bestMatch(names: List<String>): LibraryTitle? {
+        val candidates = distinctBy { it.mangaId }
+        val exact = candidates.filter { candidate ->
+            val author = TitleMatcher.nameWords(candidate.author.orEmpty())
+            author.isNotEmpty() && names.any { TitleMatcher.nameWords(it) == author }
+        }
+        if (exact.isNotEmpty()) return exact.singleOrNull()
+        return candidates.singleOrNull()?.takeIf { TitleMatcher.hasAuthor(names, it.author) == null }
     }
 }

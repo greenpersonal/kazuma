@@ -147,6 +147,18 @@ fun TrackInfoDialogHomeScreen(
 
     TrackInfoDialogHome(
         trackItems = state.trackItems,
+        progressControl = {
+            val preferences = context.appGraph.trackPreferences
+            if (preferences.importProgress.get()) {
+                val pause = remember(mangaId) { preferences.progressPaused(mangaId) }
+                val paused by remember(pause) { pause.changes() }.collectAsState(initial = pause.get())
+                LabeledCheckbox(
+                    label = stringResource(MR.strings.import_tracker_title),
+                    checked = !paused,
+                    onCheckedChange = { pause.set(!it) },
+                )
+            }
+        },
         dateFormat = dateFormat,
         onStatusClick = {
             navigator.push(

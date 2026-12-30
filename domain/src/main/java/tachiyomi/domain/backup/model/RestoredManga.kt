@@ -1,5 +1,6 @@
 package tachiyomi.domain.backup.model
 
+import mihon.domain.discover.model.CatalogueSeries
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.model.Track
@@ -12,6 +13,7 @@ data class RestoredManga(
     val history: List<RestoredHistory>,
     val tracks: List<Track>,
     val excludedScanlators: List<String>,
+    val series: CatalogueSeries? = null,
 )
 
 data class RestoredHistory(

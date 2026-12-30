@@ -43,6 +43,7 @@ import tachiyomi.presentation.core.util.plus
 @Composable
 internal fun <T : Any> PagedMangaGrid(
     entries: LazyPagingItems<T>,
+    identity: (T) -> String,
     contentPadding: PaddingValues,
     displayMode: LibraryDisplayMode,
     listKey: Any? = null,
@@ -75,6 +76,13 @@ internal fun <T : Any> PagedMangaGrid(
         return
     }
 
+    val keys = androidx.compose.runtime.remember(entries.itemSnapshotList) {
+        val used = mutableSetOf<String>()
+        entries.itemSnapshotList.mapIndexed { index, item ->
+            val id = item?.let(identity)
+            if (id != null && used.add(id)) id else "slot-$index"
+        }
+    }
     val isList = displayMode == LibraryDisplayMode.List
     LazyVerticalGrid(
         columns = if (isList) GridCells.Fixed(1) else GridCells.Adaptive(COLUMN_WIDTH),
@@ -86,7 +94,7 @@ internal fun <T : Any> PagedMangaGrid(
         if (header != null) {
             item(span = { GridItemSpan(maxLineSpan) }) { header() }
         }
-        items(count = entries.itemCount) { index ->
+        items(count = entries.itemCount, key = { keys[it] }) { index ->
             entries[index]?.let { itemContent(index, it) }
         }
         when (entries.loadState.append) {

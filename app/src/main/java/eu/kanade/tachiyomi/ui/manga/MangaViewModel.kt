@@ -33,6 +33,7 @@ import eu.kanade.domain.manga.model.chaptersFiltered
 import eu.kanade.domain.manga.model.downloadedFilter
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.AddTracks
+import eu.kanade.domain.track.interactor.ImportTrackerProgress
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.model.AutoTrackState
@@ -149,6 +150,7 @@ class MangaViewModel(
     private val filterChaptersForDownload: FilterChaptersForDownload,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
     private val sourceManager: SourceManager,
+    private val importProgress: ImportTrackerProgress,
     private val refreshTracks: RefreshTracks,
     private val coverCache: CoverCache,
     private val getLinkedSeries: GetLinkedSeries,
@@ -350,6 +352,27 @@ class MangaViewModel(
                 )
                 isRefreshingData.value = false
             }
+            importReadingProgress(manual = false)
+        }
+    }
+
+    private suspend fun importReadingProgress(manual: Boolean) {
+        try {
+            val change = importProgress.await(mangaId, manual) ?: return
+            val number = change.number.toString().removeSuffix(".0")
+            val result = snackbarHostState.showSnackbar(
+                message = context.stringResource(MR.strings.import_tracker_done, number, change.service),
+                actionLabel = context.stringResource(MR.strings.discover_undo),
+                duration = SnackbarDuration.Long,
+                withDismissAction = true,
+            )
+            if (result == SnackbarResult.ActionPerformed && !importProgress.undo(change)) {
+                snackbarHostState.showSnackbar(context.stringResource(MR.strings.import_tracker_changed))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Could not import tracker progress" }
         }
     }
 
@@ -363,6 +386,7 @@ class MangaViewModel(
                 updateChapters = true,
             )
             isRefreshingData.value = false
+            importReadingProgress(manual = manualFetch)
         }
     }
 

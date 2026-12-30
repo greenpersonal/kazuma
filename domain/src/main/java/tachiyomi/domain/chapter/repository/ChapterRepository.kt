@@ -10,6 +10,9 @@ interface ChapterRepository {
 
     suspend fun update(chapterUpdate: ChapterUpdate)
 
+    /** Apply a progress import or undo only while the original chapter snapshot is current. */
+    suspend fun updateReadIfUnchanged(mangaId: Long, expected: List<Chapter>, ids: Set<Long>, read: Boolean): Boolean
+
     suspend fun updateAll(chapterUpdates: List<ChapterUpdate>)
 
     suspend fun updateFromRemote(

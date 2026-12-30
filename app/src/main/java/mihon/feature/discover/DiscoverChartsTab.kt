@@ -177,7 +177,7 @@ private fun EntryRow(
         contentPadding = PaddingValues(MaterialTheme.padding.small),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
     ) {
-        items(entries) { entry ->
+        items(entries.distinctBy { it.remoteId }, key = { "$tracker-${it.remoteId}" }) { entry ->
             Box(modifier = Modifier.width(96.dp)) {
                 MangaComfortableGridItem(
                     title = entry.title,

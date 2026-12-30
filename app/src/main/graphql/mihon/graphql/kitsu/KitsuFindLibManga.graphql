@@ -9,6 +9,7 @@ query KitsuFindLibManga(
       id
       private
       progress
+      reconsuming
       rating
       status
       startedAt

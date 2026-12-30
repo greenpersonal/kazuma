@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,12 +38,18 @@ fun ReaderAutoScrollDialog(
                     stringResource(MR.strings.seconds_short, selectedInterval),
                     style = MaterialTheme.typography.headlineSmall,
                 )
-                Slider(
+                val slider = rememberSliderState(
                     value = selectedInterval.toFloat(),
-                    onValueChange = { selectedInterval = it.roundToInt() },
-                    onValueChangeFinished = { onIntervalChange(selectedInterval) },
-                    valueRange = range.first.toFloat()..range.last.toFloat(),
+                    trackRange = range.first.toFloat()..range.last.toFloat(),
                     steps = range.last - range.first - 1,
+                )
+                Slider(
+                    state = slider,
+                    onValueChange = {
+                        slider.value = it
+                        selectedInterval = it.roundToInt()
+                    },
+                    onValueChangeFinished = {},
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

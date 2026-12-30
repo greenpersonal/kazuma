@@ -334,8 +334,11 @@ class LibraryViewModel(
                     entry.value.isEmpty() -> null
                     else ->
                         entry.value
+                            .filter { it.score > 0 }
                             .mapNotNull { trackerMap[it.trackerId]?.get10PointScore(it) }
-                            .average()
+                            .filter(Double::isFinite)
+                            .takeIf { it.isNotEmpty() }
+                            ?.average()
                 }
             }
         }

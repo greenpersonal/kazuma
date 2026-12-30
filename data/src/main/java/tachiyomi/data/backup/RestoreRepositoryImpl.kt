@@ -33,14 +33,24 @@ class RestoreRepositoryImpl(
     private val mangaRepository: MangaRepository,
     private val chapterRepository: ChapterRepository,
     private val trackRepository: TrackRepository,
+    private val discover: mihon.domain.discover.repository.DiscoverRepository,
 ) : RestoreRepository {
 
     override suspend fun restoreManga(entries: List<RestoredManga>, update: suspend (Manga) -> MangaUpdate) {
         database.transaction {
+            val links = mutableMapOf<Long, mihon.domain.discover.model.CatalogueSeries>()
             entries.forEach { entry ->
                 // A cancelled restore stops between entries and rolls the whole batch back
                 currentCoroutineContext().ensureActive()
-                val _ = mangaRepository.update(update(restore(entry)))
+                val manga = restore(entry)
+                val _ = mangaRepository.update(update(manga))
+                entry.series?.let { links[manga.id] = it }
+            }
+            if (links.isNotEmpty()) {
+                val existing = discover.getLinkedSeries(links.keys.toList())
+                links.forEach { (id, series) ->
+                    if (id !in existing) discover.linkSeries(id, series)
+                }
             }
         }
     }

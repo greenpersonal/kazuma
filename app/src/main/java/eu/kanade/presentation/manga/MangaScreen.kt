@@ -68,7 +68,6 @@ import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.datetime.LocalDate
 import mihon.core.navigation.DiscoverFilterRoute
 import mihon.core.navigation.LocalNavigator
-import mihon.feature.discover.MangaSeriesInfoRow
 import mihon.feature.discover.RelatedMangaRow
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
@@ -416,7 +415,6 @@ private fun MangaScreenSmallImpl(
                             onEditIntervalClicked = onEditIntervalClicked,
                             onEditCategory = onEditCategoryClicked,
                         )
-                        MangaSeriesInfoRow(state.manga.id)
                     }
 
                     item(
@@ -652,7 +650,6 @@ fun MangaScreenLargeImpl(
                             onEditIntervalClicked = onEditIntervalClicked,
                             onEditCategory = onEditCategoryClicked,
                         )
-                        MangaSeriesInfoRow(state.manga.id)
                         val navigator = LocalNavigator.current
                         ExpandableMangaDescription(
                             defaultExpandState = true,

@@ -3,6 +3,7 @@ package eu.kanade.domain.track.interactor
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
+import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import logcat.LogPriority
@@ -16,6 +17,7 @@ import kotlin.math.max
 
 @Inject
 class SyncChapterProgressWithTrack(
+    private val preferences: TrackPreferences,
     private val updateChapter: UpdateChapter,
     private val upsertTrack: UpsertTrack,
     private val getChaptersByMangaId: GetChaptersByMangaId,
@@ -26,7 +28,7 @@ class SyncChapterProgressWithTrack(
         remoteTrack: Track,
         tracker: Tracker,
     ) {
-        if (tracker !is EnhancedTracker) {
+        if (tracker !is EnhancedTracker || preferences.progressPaused(mangaId).get()) {
             return
         }
 

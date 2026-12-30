@@ -159,7 +159,7 @@ class Kitsu(
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
         val remoteTrack = api.findLibManga(track)
         return if (remoteTrack != null) {
-            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = false)
+            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = !track.private)
             track.remote_id = remoteTrack.remote_id
             track.library_id = remoteTrack.library_id
 
@@ -184,6 +184,8 @@ class Kitsu(
 
         return api.search(query)
     }
+
+    override suspend fun readProgress(track: Track): Track? = api.findLibManga(track, skipRereads = true)
 
     override suspend fun refresh(track: Track): Track {
         val remoteTrack = api.findLibManga(track) ?: throw Exception("Could not find manga")

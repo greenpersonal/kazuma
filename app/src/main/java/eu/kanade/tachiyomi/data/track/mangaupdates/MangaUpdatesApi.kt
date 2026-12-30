@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUUserList
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUUserListPage
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.PUT
 import eu.kanade.tachiyomi.network.await
@@ -132,7 +133,7 @@ class MangaUpdatesApi(
             ),
         )
             .awaitSuccess()
-            .let {
+            .use {
                 if (it.code == 200) {
                     track.status = status
                     track.last_chapter_read = if (hasReadChapters) 1.0 else 0.0
@@ -185,7 +186,8 @@ class MangaUpdatesApi(
                         .parseAs<MURating>()
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: HttpException) {
+            if (e.code != 404) throw e
             null
         }
     }

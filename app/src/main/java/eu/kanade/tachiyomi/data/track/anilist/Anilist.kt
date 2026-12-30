@@ -202,7 +202,7 @@ class Anilist(
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
         val remoteTrack = api.findLibManga(track, getUsername().toInt())
         return if (remoteTrack != null) {
-            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = false)
+            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = !track.private)
             track.library_id = remoteTrack.library_id
 
             if (track.status != COMPLETED) {

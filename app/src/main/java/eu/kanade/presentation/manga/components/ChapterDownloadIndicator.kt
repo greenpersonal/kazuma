@@ -55,6 +55,7 @@ fun ChapterDownloadIndicator(
     downloadProgressProvider: () -> Int,
     onClick: (ChapterDownloadAction) -> Unit,
     modifier: Modifier = Modifier,
+    group: Boolean = false,
 ) {
     when (val downloadState = downloadStateProvider()) {
         Download.State.NOT_DOWNLOADED -> NotDownloadedIndicator(
@@ -66,6 +67,7 @@ fun ChapterDownloadIndicator(
             enabled = enabled,
             modifier = modifier,
             downloadState = downloadState,
+            group = group,
             downloadProgressProvider = downloadProgressProvider,
             onClick = onClick,
         )
@@ -111,6 +113,7 @@ private fun NotDownloadedIndicator(
 
 @Composable
 private fun DownloadingIndicator(
+    group: Boolean,
     enabled: Boolean,
     downloadState: Download.State,
     downloadProgressProvider: () -> Int,
@@ -164,13 +167,15 @@ private fun DownloadingIndicator(
             )
         }
         DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false }) {
-            DropdownMenuItem(
-                text = { Text(text = stringResource(MR.strings.action_start_downloading_now)) },
-                onClick = {
-                    onClick(ChapterDownloadAction.START_NOW)
-                    isMenuExpanded = false
-                },
-            )
+            if (!group) {
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(MR.strings.action_start_downloading_now)) },
+                    onClick = {
+                        onClick(ChapterDownloadAction.START_NOW)
+                        isMenuExpanded = false
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(text = stringResource(MR.strings.action_cancel)) },
                 onClick = {

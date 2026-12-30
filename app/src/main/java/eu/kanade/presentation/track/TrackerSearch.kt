@@ -97,7 +97,10 @@ fun TrackerSearch(
     onConfirmSelection: (private: Boolean) -> Unit,
     onDismissRequest: () -> Unit,
     supportsPrivateTracking: Boolean,
+    reviewOnly: Boolean = false,
+    initiallyPrivate: Boolean = false,
 ) {
+    var privateMatch by remember { mutableStateOf(initiallyPrivate) }
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val dispatchQueryAndClearFocus: () -> Unit = {
@@ -177,13 +180,30 @@ fun TrackerSearch(
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 ) {
                     Button(
-                        onClick = { onConfirmSelection(false) },
+                        onClick = { onConfirmSelection(reviewOnly && privateMatch) },
                         modifier = Modifier.weight(1f),
                         elevation = ButtonDefaults.elevatedButtonElevation(),
                     ) {
-                        Text(text = stringResource(MR.strings.action_track))
+                        if (reviewOnly) {
+                            Icon(MaterialSymbols.RoundedFilled.CheckCircle, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = stringResource(if (reviewOnly) MR.strings.bulk_approve else MR.strings.action_track),
+                        )
                     }
-                    if (supportsPrivateTracking) {
+                    if (supportsPrivateTracking && reviewOnly) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(stringResource(MR.strings.bulk_private))
+                            androidx.compose.material3.Switch(checked = privateMatch, onCheckedChange = {
+                                privateMatch =
+                                    it
+                            })
+                        }
+                    } else if (supportsPrivateTracking) {
                         Button(
                             onClick = { onConfirmSelection(true) },
                             elevation = ButtonDefaults.elevatedButtonElevation(),

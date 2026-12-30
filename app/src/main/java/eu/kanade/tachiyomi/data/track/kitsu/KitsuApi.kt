@@ -167,7 +167,7 @@ class KitsuApi(
             ?: emptyList()
     }
 
-    suspend fun findLibManga(track: Track): Track? {
+    suspend fun findLibManga(track: Track, skipRereads: Boolean = false): Track? {
         return graphQlClient
             .query(
                 KitsuFindLibMangaQuery(
@@ -179,7 +179,9 @@ class KitsuApi(
                 errorLog = "Kitsu: Failed to find manga in library",
                 default = { null },
             ) {
-                it.findMangaById?.toTrackSearch(trackerId)
+                it.findMangaById?.takeUnless { manga ->
+                    skipRereads && manga.myLibraryEntry?.reconsuming == true
+                }?.toTrackSearch(trackerId)
             }
     }
 

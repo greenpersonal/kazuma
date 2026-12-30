@@ -137,6 +137,16 @@ class Hikka(
         return api.searchManga(query)
     }
 
+    override suspend fun readProgress(track: Track): Track? {
+        val entry = api.getRead(track) ?: return null
+        // Hikka represents active rereads as "reading" with a nonzero reread count.
+        if (entry.status == "reading" && entry.rereads > 0) return null
+        return track.apply {
+            status = toTrackStatus(entry.status)
+            last_chapter_read = entry.chapters.toDouble()
+        }
+    }
+
     override suspend fun refresh(track: Track): Track {
         val remoteTrack = api.getManga(track)
         track.copyPersonalFrom(remoteTrack)

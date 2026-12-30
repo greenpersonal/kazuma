@@ -105,6 +105,7 @@ private fun DiscoverCatalogueContent(
     Column {
         PagedMangaGrid(
             entries = entries,
+            identity = { "series-${it.listing.series.id}" },
             contentPadding = contentPadding,
             displayMode = displayMode,
             listKey = state.query to state.randomSeed,

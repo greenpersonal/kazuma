@@ -12,6 +12,8 @@ class GetTracks(
     private val trackRepository: TrackRepository,
 ) {
 
+    suspend fun requireTracks(mangaId: Long): List<Track> = trackRepository.getTracksByMangaId(mangaId)
+
     suspend fun awaitOne(id: Long): Track? {
         return try {
             trackRepository.getTrackById(id)

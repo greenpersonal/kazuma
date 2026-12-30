@@ -16,6 +16,7 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.interactor.UpsertTrack
+import kotlin.time.Clock
 
 @Inject
 class AddTracks(
@@ -30,16 +31,17 @@ class AddTracks(
     suspend fun bind(tracker: Tracker, item: Track, mangaId: Long) = withContext(Dispatchers.IO) {
         val allChapters = getChaptersByMangaId.await(mangaId)
         val hasReadChapters = allChapters.any { it.read }
-        val _ = tracker.bind(item, hasReadChapters)
+        val bound = tracker.bind(item, hasReadChapters)
 
-        var track = item.toDomainTrack(idRequired = false) ?: return@withContext
+        var track = requireNotNull(bound.toDomainTrack(idRequired = false)).copy(mangaId = mangaId)
 
-        upsertTrack.await(track)
+        upsertTrack.save(track)
 
         // TODO: merge into [SyncChapterProgressWithTrack]?
         // Update chapter progress if newer chapters marked read locally
         if (hasReadChapters) {
             val latestLocalReadChapterNumber = allChapters
+                .filter { it.isRecognizedNumber }
                 .sortedBy { it.chapterNumber }
                 .takeWhile { it.read }
                 .lastOrNull()
@@ -47,25 +49,24 @@ class AddTracks(
 
             val readDates = getHistory.await(mangaId).mapNotNull { it.readAt }
             val startDate = track.startDate ?: readDates.minOrNull()?.let(tracker::toTrackDate)
-            var finishDate = track.finishDate
-
-            if (latestLocalReadChapterNumber > track.lastChapterRead) {
-                val updatedTrack = track.copy(lastChapterRead = latestLocalReadChapterNumber).toDbTrack()
-                // Completes the track with today as its finish date when this was the last chapter
-                tracker.setRemoteLastChapterRead(updatedTrack, latestLocalReadChapterNumber.toInt())
-                // The call above only takes whole chapters
-                track = updatedTrack
-                    .toDomainTrack(idRequired = false)!!
-                    .copy(lastChapterRead = latestLocalReadChapterNumber)
-                if (track.finishDate != finishDate) {
-                    finishDate = finishDate ?: readDates.maxOrNull()?.let(tracker::toTrackDate) ?: track.finishDate
-                }
+            val progress = maxOf(track.lastChapterRead, latestLocalReadChapterNumber)
+            val completed = progress > track.lastChapterRead && track.totalChapters > 0 &&
+                progress == track.totalChapters.toDouble()
+            val finishDate = if (completed && tracker.supportsReadingDates) {
+                track.finishDate ?: tracker.toTrackDate(readDates.maxOrNull() ?: Clock.System.now())
+            } else {
+                track.finishDate
             }
-
-            if (startDate != track.startDate || finishDate != track.finishDate) {
-                track = track.copy(startDate = startDate, finishDate = finishDate)
-                // Sends the finish date too
-                tracker.setRemoteStartDate(track.toDbTrack(), startDate)
+            val synced = track.copy(
+                lastChapterRead = progress,
+                startDate = if (tracker.supportsReadingDates) startDate else track.startDate,
+                finishDate = finishDate,
+                status = if (completed) tracker.getCompletionStatus() else track.status,
+            )
+            if (synced != track) {
+                val updated = tracker.update(synced.toDbTrack())
+                track = requireNotNull(updated.toDomainTrack(idRequired = false)).copy(mangaId = mangaId)
+                upsertTrack.save(track)
             }
         }
 

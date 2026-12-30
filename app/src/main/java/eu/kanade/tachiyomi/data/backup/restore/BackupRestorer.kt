@@ -153,15 +153,18 @@ class BackupRestorer(
                 restoreSourcePreferences(backup.backupSourcePreferences)
             }
             if (options.libraryEntries) {
-                backup.kazumaDiscoverFeedback.forEach { entry ->
-                    val feedback = DiscoverFeedback.entries.find { it.name == entry.feedback } ?: return@forEach
-                    discoverRepository.setFeedback(entry.seriesId, feedback)
-                }
                 restoreManga(
                     uri,
                     if (options.categories) backup.backupCategories else emptyList(),
                     restoreCategoriesJob,
                     kitsuScoreScale,
+                ).join()
+                ensureActive()
+                // Preserve decisions made on this device when merging a backup.
+                discoverRepository.restoreFeedback(
+                    backup.kazumaDiscoverFeedback.mapNotNull { entry ->
+                        DiscoverFeedback.entries.find { it.name == entry.feedback }?.let { entry.seriesId to it }
+                    }.toMap(),
                 )
             }
             if (options.extensionStores) {
@@ -208,9 +211,10 @@ class BackupRestorer(
             .onEach { it.tracking = kitsuScoreScale.convert(it.tracking) }
             .chunked(100)
             .collect { chunk ->
+                val skipped = mutableSetOf<String>()
                 val restoredAsBatch = try {
                     ensureActive()
-                    mangaRestorer.restore(chunk, backupCategories)
+                    mangaRestorer.restore(chunk, backupCategories) { skipped.add(it) }
                     true
                 } catch (e: Exception) {
                     ensureActive()
@@ -225,7 +229,7 @@ class BackupRestorer(
                         ensureActive()
 
                         try {
-                            mangaRestorer.restore(listOf(it), backupCategories)
+                            mangaRestorer.restore(listOf(it), backupCategories) { title -> skipped.add(title) }
                         } catch (e: Exception) {
                             ensureActive()
                             val sourceName = sourceMapping[it.source] ?: it.source.toString()
@@ -236,6 +240,7 @@ class BackupRestorer(
                     }
                 }
 
+                skipped.forEach { title -> errors.add(Clock.System.now() to "$title: invalid catalogue data") }
                 notifier.showRestoreProgress(chunk.last().title, restoreProgress.load(), restoreAmount, isSync)
             }
     }

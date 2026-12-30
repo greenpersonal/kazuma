@@ -14,7 +14,6 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.core.preference.asState
-import eu.kanade.core.util.addOrRemove
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.updates.UpdatesUiModel
@@ -70,7 +69,7 @@ import kotlin.time.Duration.Companion.seconds
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class UpdatesViewModel(
     @AppCoroutineScope private val appScope: CoroutineScope,
-    private val context: Context,
+    context: Context,
     private val sourceManager: SourceManager,
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,
@@ -93,8 +92,8 @@ class UpdatesViewModel(
 
     val lastUpdated by libraryPreferences.lastUpdatedTimestamp.asState(viewModelScope)
 
-    // First and last selected index in list
-    private val selectedPositions: Array<Int> = arrayOf(-1, -1)
+    private val workManager = context.applicationContext.workManager
+    private var selectionAnchor: Long? = null
     private val selectedChapterIds = MutableStateFlow(emptySet<Long>())
 
     private val dialog = MutableStateFlow<Dialog?>(null)
@@ -259,7 +258,7 @@ class UpdatesViewModel(
     }
 
     suspend fun updateLibrary(): Boolean {
-        val started = LibraryUpdateWorker.startNow(context.workManager)
+        val started = LibraryUpdateWorker.startNow(workManager)
         _events.send(Event.LibraryUpdateTriggered(started))
         return started
     }
@@ -279,11 +278,10 @@ class UpdatesViewModel(
                     startDownloadingNow(chapterId)
                 }
                 ChapterDownloadAction.CANCEL -> {
-                    val chapterId = items.singleOrNull()?.update?.chapterId ?: return@launch
-                    cancelDownload(chapterId)
+                    items.forEach { cancelDownload(it.update.chapterId) }
                 }
                 ChapterDownloadAction.DELETE -> {
-                    deleteChapters(items)
+                    showConfirmDeleteChapters(items)
                 }
             }
             toggleAllSelection(false)
@@ -376,58 +374,12 @@ class UpdatesViewModel(
     fun toggleSelection(
         item: UpdatesItem,
         selected: Boolean,
-        fromLongPress: Boolean = false,
+        visibleRange: List<Long>,
     ) {
-        val items = state.value.items
-        val selectedIndex = items.indexOfFirst { it.update.chapterId == item.update.chapterId }
-        if (selectedIndex < 0) return
-
-        // Read selection from its own flow, not the derived items, which lag behind it.
-        val currentSelection = selectedChapterIds.value
-        if ((item.update.chapterId in currentSelection) == selected) return
-
-        // Only visible items count, since the id set can retain ids filtered out of the list
-        val firstSelection = items.none { it.update.chapterId in currentSelection }
-        val newSelection = currentSelection.toHashSet()
-        newSelection.addOrRemove(item.update.chapterId, selected)
-
-        if (selected && fromLongPress) {
-            if (firstSelection) {
-                selectedPositions[0] = selectedIndex
-                selectedPositions[1] = selectedIndex
-            } else {
-                // Try to select the items in-between when possible
-                val range: IntRange
-                if (selectedIndex < selectedPositions[0]) {
-                    range = selectedIndex + 1..<selectedPositions[0]
-                    selectedPositions[0] = selectedIndex
-                } else if (selectedIndex > selectedPositions[1]) {
-                    range = (selectedPositions[1] + 1)..<selectedIndex
-                    selectedPositions[1] = selectedIndex
-                } else {
-                    // Just select itself
-                    range = IntRange.EMPTY
-                }
-
-                range.forEach { newSelection.add(items[it].update.chapterId) }
-            }
-        } else if (!fromLongPress) {
-            if (!selected) {
-                if (selectedIndex == selectedPositions[0]) {
-                    selectedPositions[0] = items.indexOfFirst { it.update.chapterId in newSelection }
-                } else if (selectedIndex == selectedPositions[1]) {
-                    selectedPositions[1] = items.indexOfLast { it.update.chapterId in newSelection }
-                }
-            } else {
-                if (selectedIndex < selectedPositions[0]) {
-                    selectedPositions[0] = selectedIndex
-                } else if (selectedIndex > selectedPositions[1]) {
-                    selectedPositions[1] = selectedIndex
-                }
-            }
-        }
-
-        selectedChapterIds.update { newSelection }
+        val id = item.update.chapterId
+        val current = selectedChapterIds.value
+        selectedChapterIds.value = updateSelection(current, selectionAnchor, id, selected, visibleRange)
+        selectionAnchor = id.takeIf { selected }
     }
 
     fun toggleGroupSelection(items: List<UpdatesItem>) {
@@ -435,16 +387,14 @@ class UpdatesViewModel(
         selectedChapterIds.update { current ->
             if (current.containsAll(ids)) current - ids else current + ids
         }
-        selectedPositions[0] = -1
-        selectedPositions[1] = -1
+        selectionAnchor = null
     }
 
     fun toggleAllSelection(selected: Boolean) {
         val ids = if (selected) state.value.items.map { it.update.chapterId }.toSet() else emptySet()
         selectedChapterIds.update { ids }
 
-        selectedPositions[0] = -1
-        selectedPositions[1] = -1
+        selectionAnchor = null
     }
 
     fun invertSelection() {
@@ -455,8 +405,7 @@ class UpdatesViewModel(
             .toSet()
         selectedChapterIds.update { ids }
 
-        selectedPositions[0] = -1
-        selectedPositions[1] = -1
+        selectionAnchor = null
     }
 
     fun setDialog(dialog: Dialog?) {
@@ -542,6 +491,20 @@ class UpdatesViewModel(
         data object InternalError : Event
         data class LibraryUpdateTriggered(val started: Boolean) : Event
     }
+}
+
+internal fun updateSelection(
+    current: Set<Long>,
+    anchor: Long?,
+    id: Long,
+    selected: Boolean,
+    visible: List<Long>,
+): Set<Long> {
+    if (!selected) return current - id
+    val start = anchor?.takeIf { it in current }?.let(visible::indexOf) ?: -1
+    val end = visible.indexOf(id)
+    if (start < 0 || end < 0) return current + id
+    return current + visible.subList(minOf(start, end), maxOf(start, end) + 1)
 }
 
 private fun TriState.toBooleanOrNull(): Boolean? {
