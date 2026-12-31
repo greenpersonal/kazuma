@@ -21,25 +21,38 @@ import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
+import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.KAZUMA_API_USER_AGENT
+import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.util.editCover
 import eu.kanade.tachiyomi.util.system.getBitmapOrNull
 import eu.kanade.tachiyomi.util.system.startActivityOrToast
 import eu.kanade.tachiyomi.util.system.toShareIntent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import mihon.domain.discover.interactor.GetOnlineCovers
+import mihon.domain.discover.model.OnlineCover
+import okhttp3.Headers.Companion.headersOf
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.image.LocalCoverManager
+import tachiyomi.source.local.isLocal
+import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
 @AssistedInject
@@ -50,6 +63,8 @@ class MangaCoverViewModel(
     private val coverCache: CoverCache,
     private val updateManga: UpdateManga,
     private val coverManager: LocalCoverManager,
+    private val getOnlineCovers: GetOnlineCovers,
+    private val network: NetworkHelper,
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
 ) : ViewModel() {
 
@@ -63,6 +78,73 @@ class MangaCoverViewModel(
     val state: StateFlow<Manga?> = getManga.subscribe(mangaId)
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), null)
+
+    private val mutableOnlineState = MutableStateFlow(OnlineState())
+    val onlineState = mutableOnlineState.asStateFlow()
+
+    fun loadOnlineCovers() {
+        val manga = state.value ?: return
+        if (mutableOnlineState.value.loading) return
+        val currentUrl = mutableOnlineState.value.currentUrl
+        mutableOnlineState.value = OnlineState(loading = true, currentUrl = currentUrl)
+        viewModelScope.launch {
+            try {
+                val result = getOnlineCovers.await(manga)
+                mutableOnlineState.value = OnlineState(
+                    covers = result.covers,
+                    failed = result.hasFailed,
+                    currentUrl = currentUrl,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e)
+                mutableOnlineState.value = OnlineState(failed = true, currentUrl = currentUrl)
+            }
+        }
+    }
+
+    fun applyOnlineCover(context: Context, cover: OnlineCover, onApplied: () -> Unit) {
+        val manga = state.value ?: return
+        if (mutableOnlineState.value.applying || (!manga.favorite && !manga.isLocal())) return
+        mutableOnlineState.value = mutableOnlineState.value.copy(applying = true)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val temp = File.createTempFile("online-cover", ".img", context.cacheDir)
+                    try {
+                        val request = GET(cover.url, headers = headersOf("User-Agent", KAZUMA_API_USER_AGENT))
+                        network.client.newCall(request).awaitSuccess().use { response ->
+                            temp.outputStream().use { output -> response.body.byteStream().copyTo(output) }
+                        }
+                        check(ImageUtil.findImageType { temp.inputStream() } != null)
+                        val latest = getManga.await(mangaId) ?: error("Manga removed")
+                        check(latest.favorite || latest.isLocal())
+                        temp.inputStream().use { latest.editCover(coverManager, it, updateManga, coverCache) }
+                    } finally {
+                        temp.delete()
+                    }
+                }
+                mutableOnlineState.value = mutableOnlineState.value.copy(currentUrl = cover.url)
+                onApplied()
+                notifyCoverUpdated(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notifyFailedCoverUpdate(context, e)
+            } finally {
+                mutableOnlineState.value = mutableOnlineState.value.copy(applying = false)
+            }
+        }
+    }
+
+    data class OnlineState(
+        val covers: List<OnlineCover> = emptyList(),
+        val loading: Boolean = false,
+        val failed: Boolean = false,
+        val applying: Boolean = false,
+        val currentUrl: String? = null,
+    )
 
     fun hasCustomCover(): Boolean = coverCache.hasCustomCover(mangaId)
 
@@ -142,6 +224,7 @@ class MangaCoverViewModel(
             context.contentResolver.openInputStream(data)?.use {
                 try {
                     manga.editCover(coverManager, it, updateManga, coverCache)
+                    mutableOnlineState.value = mutableOnlineState.value.copy(currentUrl = null)
                     notifyCoverUpdated(context)
                 } catch (e: Exception) {
                     notifyFailedCoverUpdate(context, e)
@@ -155,6 +238,7 @@ class MangaCoverViewModel(
             try {
                 coverCache.deleteCustomCover(mangaId)
                 updateManga.awaitUpdateCoverLastModified(mangaId)
+                mutableOnlineState.value = mutableOnlineState.value.copy(currentUrl = null)
                 notifyCoverUpdated(context)
             } catch (e: Exception) {
                 notifyFailedCoverUpdate(context, e)

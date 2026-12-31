@@ -18,6 +18,7 @@ import mihon.data.discover.CatalogueClient.Companion.myAnimeListHeaders
 import mihon.domain.discover.model.SeriesReview
 import mihon.domain.discover.model.SeriesReviewPage
 import mihon.domain.discover.model.SeriesTrackerInfo
+import mihon.domain.discover.model.TrackerTag
 import mihon.domain.discover.repository.SeriesCommunityRepository
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -39,6 +40,9 @@ class SeriesCommunityRepositoryImpl(private val client: CatalogueClient) : Serie
         MangaTracker.AniList -> getAniListInfo(remoteId)
         MangaTracker.MyAnimeList -> getMyAnimeListInfo(remoteId)
         MangaTracker.MangaUpdates -> getMangaUpdatesInfo(remoteId)
+        MangaTracker.Kitsu -> getKitsuInfo(remoteId)
+        MangaTracker.Shikimori -> getShikimoriInfo(remoteId)
+        MangaTracker.Bangumi -> getBangumiInfo(remoteId)
         else -> null
     }
 
@@ -61,6 +65,10 @@ class SeriesCommunityRepositoryImpl(private val client: CatalogueClient) : Serie
             endDate = data.endDate?.format(),
             alternateTitles = data.synonyms.orEmpty().filterNotNull(),
             scoreDistribution = distribution,
+            tags = data.genres.orEmpty().filterNotNull().map { TrackerTag(it) } +
+                data.tags.orEmpty().filterNotNull().map {
+                    TrackerTag(it.name, it.isMediaSpoiler || it.isGeneralSpoiler)
+                },
         )
         aniListInfoCache.put(id, TimeSource.Monotonic.markNow() to info)
         return info
@@ -70,7 +78,7 @@ class SeriesCommunityRepositoryImpl(private val client: CatalogueClient) : Serie
         val url = "$MY_ANIME_LIST_URL/manga/$id".toHttpUrl().newBuilder()
             .addQueryParameter(
                 "fields",
-                "mean,rank,popularity,num_list_users,num_scoring_users,num_chapters,num_volumes,start_date,end_date,serialization,alternative_titles",
+                "mean,rank,popularity,num_list_users,num_scoring_users,num_chapters,num_volumes,start_date,end_date,serialization,alternative_titles,genres",
             )
             .build()
         val data = client.getOrNull<MalInfo>(url, myAnimeListHeaders) ?: return null
@@ -88,6 +96,7 @@ class SeriesCommunityRepositoryImpl(private val client: CatalogueClient) : Serie
             endDate = data.endDate,
             serialization = data.serialization.orEmpty().mapNotNull { it.node?.name },
             alternateTitles = data.alternativeTitles?.let { it.synonyms + listOfNotNull(it.en, it.ja) }.orEmpty(),
+            tags = data.genres.orEmpty().map { TrackerTag(it.name) },
         )
     }
 
@@ -99,6 +108,50 @@ class SeriesCommunityRepositoryImpl(private val client: CatalogueClient) : Serie
             score = data.bayesianRating?.takeIf { it > 0 },
             ratingCount = data.ratingVotes,
             startDate = data.year,
+            tags = data.genres.orEmpty().map { TrackerTag(it.genre) } +
+                data.categories.orEmpty().map { TrackerTag(it.category) },
+        )
+    }
+
+    private suspend fun getKitsuInfo(id: Long): SeriesTrackerInfo? {
+        val url = "https://kitsu.app/api/edge/manga/$id".toHttpUrl().newBuilder()
+            .addQueryParameter("include", "categories")
+            .build()
+        val data = client.getOrNull<KitsuInfo>(url) ?: return null
+        return SeriesTrackerInfo(
+            tracker = MangaTracker.Kitsu,
+            remoteId = id,
+            tags = data.included.orEmpty().mapNotNull { it.attributes?.title?.let { title -> TrackerTag(title) } },
+        )
+    }
+
+    private suspend fun getShikimoriInfo(id: Long): SeriesTrackerInfo? {
+        val data = client.getOrNull<NamedTags>("https://shikimori.io/api/mangas/$id".toHttpUrl()) ?: return null
+        return SeriesTrackerInfo(
+            tracker = MangaTracker.Shikimori,
+            remoteId = id,
+            tags = data.genres.orEmpty().map { TrackerTag(it.name) },
+        )
+    }
+
+    private suspend fun getBangumiInfo(id: Long): SeriesTrackerInfo? {
+        val data = client.getOrNull<NamedTags>("https://api.bgm.tv/v0/subjects/$id".toHttpUrl()) ?: return null
+        return SeriesTrackerInfo(
+            tracker = MangaTracker.Bangumi,
+            remoteId = id,
+            tags = data.tags.orEmpty().map { TrackerTag(it.name) },
+        )
+    }
+
+    override suspend fun getHikkaInfo(slug: String, remoteId: Long): SeriesTrackerInfo? {
+        val url = "https://api.hikka.io/manga".toHttpUrl().newBuilder().addPathSegment(slug).build()
+        val data = client.getOrNull<HikkaInfo>(url) ?: return null
+        return SeriesTrackerInfo(
+            tracker = MangaTracker.Hikka,
+            remoteId = remoteId,
+            tags = data.genres.orEmpty().mapNotNull { genre ->
+                (genre.nameEn ?: genre.nameUa)?.let { TrackerTag(it) }
+            },
         )
     }
 
@@ -188,6 +241,8 @@ class SeriesCommunityRepositoryImpl(private val client: CatalogueClient) : Serie
         val endDate: Date? = null,
         val synonyms: List<String?>? = null,
         val stats: Stats? = null,
+        val genres: List<String?>? = null,
+        val tags: List<AniTag?>? = null,
     )
 
     @Serializable
@@ -216,6 +271,7 @@ class SeriesCommunityRepositoryImpl(private val client: CatalogueClient) : Serie
         @SerialName("start_date") val startDate: String? = null,
         @SerialName("end_date") val endDate: String? = null,
         val serialization: List<Serialization>? = null,
+        val genres: List<NamedTag>? = null,
         @SerialName("alternative_titles") val alternativeTitles: AlternateTitles? = null,
     )
 
@@ -237,7 +293,46 @@ class SeriesCommunityRepositoryImpl(private val client: CatalogueClient) : Serie
         @SerialName("bayesian_rating") val bayesianRating: Double? = null,
         @SerialName("rating_votes") val ratingVotes: Int? = null,
         val year: String? = null,
+        val genres: List<MuGenre>? = null,
+        val categories: List<MuCategory>? = null,
     )
+
+    @Serializable
+    private data class AniTag(
+        val name: String,
+        val isMediaSpoiler: Boolean = false,
+        val isGeneralSpoiler: Boolean = false,
+    )
+
+    @Serializable
+    private data class NamedTag(val name: String)
+
+    @Serializable
+    private data class NamedTags(val genres: List<NamedTag>? = null, val tags: List<NamedTag>? = null)
+
+    @Serializable
+    private data class MuGenre(val genre: String)
+
+    @Serializable
+    private data class MuCategory(val category: String)
+
+    @Serializable
+    private data class HikkaInfo(val genres: List<HikkaGenre>? = null)
+
+    @Serializable
+    private data class HikkaGenre(
+        @SerialName("name_en") val nameEn: String? = null,
+        @SerialName("name_ua") val nameUa: String? = null,
+    )
+
+    @Serializable
+    private data class KitsuInfo(val included: List<KitsuCategory>? = null)
+
+    @Serializable
+    private data class KitsuCategory(val attributes: KitsuCategoryAttributes? = null)
+
+    @Serializable
+    private data class KitsuCategoryAttributes(val title: String? = null)
 
     @Serializable
     private data class AniListReviewsResponse(val data: ReviewsData? = null) {
@@ -307,7 +402,8 @@ class SeriesCommunityRepositoryImpl(private val client: CatalogueClient) : Serie
         private val INFO_QUERY = $$"""
             query($id: Int!) {
                 Media(id: $id, type: MANGA) {
-                    averageScore popularity chapters volumes synonyms
+                    averageScore popularity chapters volumes synonyms genres
+                    tags { name isMediaSpoiler isGeneralSpoiler }
                     startDate { year month day }
                     endDate { year month day }
                     stats { scoreDistribution { score amount } }

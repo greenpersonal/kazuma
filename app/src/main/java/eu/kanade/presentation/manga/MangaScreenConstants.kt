@@ -11,6 +11,7 @@ enum class DownloadAction {
 
 enum class EditCoverAction {
     EDIT,
+    ONLINE,
     DELETE,
     ADD_TO_LIBRARY,
 }

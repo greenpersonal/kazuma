@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
+import eu.kanade.tachiyomi.network.KAZUMA_API_USER_AGENT
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.interceptor.rateLimit
@@ -127,7 +128,7 @@ class CatalogueClient(
         const val MY_ANIME_LIST_URL = "https://api.myanimelist.net/v2"
         const val ANILIST_URL = "https://graphql.anilist.co"
 
-        val userAgent = headersOf("User-Agent", "Kazuma (Android)")
+        val userAgent = headersOf("User-Agent", KAZUMA_API_USER_AGENT)
 
         // The ID is the one the tracker signs in with
         val myAnimeListHeaders = userAgent.newBuilder()

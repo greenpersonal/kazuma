@@ -14,6 +14,7 @@ internal fun TrackerManager.catalogueTracker(trackerId: Long): MangaTracker? = w
     shikimori.id -> MangaTracker.Shikimori
     kitsu.id -> MangaTracker.Kitsu
     mangaUpdates.id -> MangaTracker.MangaUpdates
+    bangumi.id -> MangaTracker.Bangumi
     else -> null
 }
 

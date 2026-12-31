@@ -312,7 +312,7 @@ private fun MangaScreenSmallImpl(
                 label = "Top Bar Background",
             )
             MangaToolbar(
-                title = state.displayedManga.title,
+                title = state.manga.title,
                 hasFilters = state.filterActive,
                 navigateUp = navigateUp,
                 onClickFilter = onFilterClicked,
@@ -395,7 +395,7 @@ private fun MangaScreenSmallImpl(
                         MangaInfoBox(
                             isTabletUi = false,
                             appBarPadding = topPadding,
-                            manga = state.displayedManga,
+                            manga = state.manga,
                             source = remember { state.source },
                             sourceName = state.sourceName,
                             isStubSource = remember { state.source is StubSource },
@@ -429,8 +429,8 @@ private fun MangaScreenSmallImpl(
                         val navigator = LocalNavigator.current
                         ExpandableMangaDescription(
                             defaultExpandState = state.isFromSource,
-                            description = state.displayedManga.description,
-                            tagsProvider = { state.displayedManga.genre },
+                            description = state.manga.description,
+                            tagsProvider = { state.manga.genre },
                             notes = state.manga.notes,
                             onTagSearch = onTagSearch,
                             onDiscoverTagSearch = {
@@ -556,7 +556,7 @@ fun MangaScreenLargeImpl(
         topBar = {
             MangaToolbar(
                 modifier = Modifier.onSizeChanged { topBarHeight = it.height },
-                title = state.displayedManga.title,
+                title = state.manga.title,
                 hasFilters = state.filterActive,
                 navigateUp = navigateUp,
                 onClickFilter = onFilterButtonClicked,
@@ -638,7 +638,7 @@ fun MangaScreenLargeImpl(
                         MangaInfoBox(
                             isTabletUi = true,
                             appBarPadding = contentPadding.calculateTopPadding(),
-                            manga = state.displayedManga,
+                            manga = state.manga,
                             source = remember { state.source },
                             sourceName = state.sourceName,
                             isStubSource = remember { state.source is StubSource },
@@ -660,8 +660,8 @@ fun MangaScreenLargeImpl(
                         val navigator = LocalNavigator.current
                         ExpandableMangaDescription(
                             defaultExpandState = true,
-                            description = state.displayedManga.description,
-                            tagsProvider = { state.displayedManga.genre },
+                            description = state.manga.description,
+                            tagsProvider = { state.manga.genre },
                             notes = state.manga.notes,
                             onTagSearch = onTagSearch,
                             onDiscoverTagSearch = {

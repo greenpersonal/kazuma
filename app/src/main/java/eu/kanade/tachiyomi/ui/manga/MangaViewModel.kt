@@ -82,7 +82,6 @@ import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.discover.interactor.GetLinkedSeries
 import mihon.domain.discover.interactor.SetLinkedSeries
 import mihon.domain.discover.model.CatalogueSeries
-import mihon.domain.discover.model.withCatalogueDetails
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
@@ -1176,9 +1175,6 @@ class MangaViewModel(
             val downloadedOnly: Boolean = false,
             val linkedSeries: CatalogueSeries? = null,
         ) : State {
-            /** For display only, as the source and the downloads need [manga]'s own title. */
-            val displayedManga by lazy { linkedSeries?.let(manga::withCatalogueDetails) ?: manga }
-
             val processedChapters by lazy {
                 chapters.applyChapterFilters(manga, downloadedOnly).toList()
             }

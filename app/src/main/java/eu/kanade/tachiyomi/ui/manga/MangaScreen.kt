@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -30,6 +31,7 @@ import eu.kanade.presentation.manga.EditCoverAction
 import eu.kanade.presentation.manga.MangaScreen
 import eu.kanade.presentation.manga.components.DeleteChaptersDialog
 import eu.kanade.presentation.manga.components.MangaCoverDialog
+import eu.kanade.presentation.manga.components.OnlineCoverPicker
 import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
@@ -164,7 +166,7 @@ fun MangaScreen(
                     navigator.push(
                         TrackInfoDialogRoute(
                             mangaId = successState.manga.id,
-                            mangaTitle = successState.displayedManga.title,
+                            mangaTitle = successState.manga.title,
                             sourceId = successState.source.id,
                         ),
                     )
@@ -296,27 +298,50 @@ fun MangaScreen(
                                 context.toast(MR.strings.missing_storage_permission)
                             }
                         }
-                    MangaCoverDialog(
-                        manga = manga!!,
-                        snackbarHostState = vm.snackbarHostState,
-                        isCustomCover = remember(manga) { vm.hasCustomCover() },
-                        onShareClick = { vm.shareCover(context) },
-                        onSaveClick = {
-                            if (context.hasLegacyStoragePermission()) {
-                                vm.saveCover(context)
-                            } else {
-                                requestStoragePermission.launch(LEGACY_STORAGE_PERMISSION)
+                    var onlinePicker by rememberSaveable { mutableStateOf(false) }
+                    if (onlinePicker) {
+                        val onlineState by vm.onlineState.collectAsStateWithLifecycle()
+                        LaunchedEffect(Unit) {
+                            if (!onlineState.loading && onlineState.covers.isEmpty() && !onlineState.failed) {
+                                vm.loadOnlineCovers()
                             }
-                        },
-                        onEditClick = {
-                            when (it) {
-                                EditCoverAction.EDIT -> getContent.launchOrToast(context, "image/*")
-                                EditCoverAction.DELETE -> vm.deleteCustomCover(context)
-                                EditCoverAction.ADD_TO_LIBRARY -> vm.addToLibraryWarning(context)
-                            }
-                        },
-                        onDismissRequest = onDismissRequest,
-                    )
+                        }
+                        OnlineCoverPicker(
+                            manga = manga!!,
+                            state = onlineState,
+                            isCustomCover = remember(manga) { vm.hasCustomCover() },
+                            snackbarHostState = vm.snackbarHostState,
+                            onRetry = vm::loadOnlineCovers,
+                            onApply = { vm.applyOnlineCover(context, it) { onlinePicker = false } },
+                            onDismissRequest = { onlinePicker = false },
+                        )
+                    } else {
+                        MangaCoverDialog(
+                            manga = manga!!,
+                            snackbarHostState = vm.snackbarHostState,
+                            isCustomCover = remember(manga) { vm.hasCustomCover() },
+                            onShareClick = { vm.shareCover(context) },
+                            onSaveClick = {
+                                if (context.hasLegacyStoragePermission()) {
+                                    vm.saveCover(context)
+                                } else {
+                                    requestStoragePermission.launch(LEGACY_STORAGE_PERMISSION)
+                                }
+                            },
+                            onEditClick = {
+                                when (it) {
+                                    EditCoverAction.EDIT -> getContent.launchOrToast(context, "image/*")
+                                    EditCoverAction.ONLINE -> {
+                                        vm.loadOnlineCovers()
+                                        onlinePicker = true
+                                    }
+                                    EditCoverAction.DELETE -> vm.deleteCustomCover(context)
+                                    EditCoverAction.ADD_TO_LIBRARY -> vm.addToLibraryWarning(context)
+                                }
+                            },
+                            onDismissRequest = onDismissRequest,
+                        )
+                    }
                 } else {
                     LoadingScreen(Modifier.systemBarsPadding())
                 }
@@ -413,7 +438,7 @@ private fun performSearch(
  *
  * @param genreName the search genre to the parent controller
  */
-private fun performGenreSearch(
+internal fun performGenreSearch(
     navigator: Navigator,
     resultEventBus: ResultEventBus,
     genreName: String,

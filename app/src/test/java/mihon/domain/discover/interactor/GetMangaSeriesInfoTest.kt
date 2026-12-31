@@ -34,6 +34,7 @@ class GetMangaSeriesInfoTest {
         id = 8,
         title = "Series",
         author = "Author",
+        genre = listOf("Source tag"),
         favoriteAt = Instant.fromEpochSeconds(1),
     )
     private val entry = CatalogueEntry(
@@ -63,9 +64,10 @@ class GetMangaSeriesInfoTest {
     private val trackers = mockk<TrackerManager> {
         every { aniList.isLoggedInFlow } returns flowOf(false)
     }
+    private val linkedSeries = mockk<GetLinkedSeries> { every { subscribe(manga.id) } returns flowOf(null) }
     private val interactor = GetMangaSeriesInfo(
         getManga = mockk { coEvery { await(manga.id) } returns manga },
-        getLinkedSeries = mockk { every { subscribe(manga.id) } returns flowOf(null) },
+        getLinkedSeries = linkedSeries,
         findCatalogueEntry = FindMangaCatalogueEntry(
             repository,
             mockk {
@@ -87,6 +89,20 @@ class GetMangaSeriesInfoTest {
             MangaTracker.AniList to 9.0,
             MangaTracker.MyAnimeList to 8.0,
         )
+    }
+
+    @Test
+    fun `Linked catalogue details remain separate when offline`() = runTest {
+        val linked = entry.series.copy(title = "Catalogue title", genres = listOf("Catalogue tag"))
+        every { linkedSeries.subscribe(manga.id) } returns flowOf(linked)
+        coEvery { repository.getById(linked.id) } throws IOException()
+
+        val info = interactor.await(manga.id)
+        info.manga shouldBe manga
+        info.manga.genre shouldBe listOf("Source tag")
+        info.series shouldBe linked
+        info.trackers.single().tags.map { it.name } shouldBe listOf("Catalogue tag")
+        info.hasFailed shouldBe true
     }
 
     @Test

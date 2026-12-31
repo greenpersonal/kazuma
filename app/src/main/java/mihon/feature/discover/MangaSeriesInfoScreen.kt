@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +40,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -78,22 +81,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.result.LocalResultEventBus
 import coil3.compose.AsyncImage
 import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.manga.components.MangaTagChips
 import eu.kanade.presentation.manga.components.MarkdownRender
 import eu.kanade.presentation.theme.MangaTheme
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.ui.manga.performGenreSearch
+import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
+import mihon.core.navigation.DiscoverFilterRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.discover.interactor.GetMangaSeriesInfo
 import mihon.domain.discover.model.OwnSeriesReview
 import mihon.domain.discover.model.SeriesReview
 import mihon.domain.discover.model.SeriesTrackerInfo
+import mihon.domain.discover.model.mergeTrackerTags
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
 import mihon.icons.materialsymbols.rounded.Book
@@ -107,6 +117,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
@@ -115,6 +126,8 @@ import java.text.NumberFormat
 @Composable
 fun MangaSeriesInfoScreen(mangaId: Long) {
     val navigator = LocalNavigator.current
+    val context = LocalContext.current
+    val resultEventBus = LocalResultEventBus.current
     val model = assistedMetroViewModel<MangaSeriesInfoViewModel, MangaSeriesInfoViewModel.Factory> { create(mangaId) }
     val state by model.state.collectAsStateWithLifecycle()
     val loggedIn by model.aniListLoggedIn.collectAsStateWithLifecycle()
@@ -195,7 +208,23 @@ fun MangaSeriesInfoScreen(mangaId: Long) {
                             contentPadding = PaddingValues(vertical = MaterialTheme.padding.small),
                             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                         ) {
-                            overview(info) { details = true }
+                            overview(
+                                info = info,
+                                onDetails = { details = true },
+                                onTagSearch = { tag ->
+                                    scope.launch {
+                                        val source = context.appGraph.sourceManager.getOrStub(info.manga.source)
+                                        navigator.pop()
+                                        performGenreSearch(navigator, resultEventBus, tag, source)
+                                    }
+                                },
+                                onDiscoverTagSearch = { tag ->
+                                    navigator.push(
+                                        DiscoverFilterRoute(tag, creator = false, fallbackToGlobalSearch = false),
+                                    )
+                                },
+                                onCopyTag = { tag -> context.copyToClipboard(tag, tag) },
+                            )
                             if (state.infoFailed) {
                                 item {
                                     TextButton(onClick = model::load, enabled = !state.isLoading) {
@@ -213,7 +242,7 @@ fun MangaSeriesInfoScreen(mangaId: Long) {
                             ) {
                                 MangaCover.Book(data = info.manga.asMangaCover(), modifier = Modifier.width(42.dp))
                                 Text(
-                                    info.catalogue?.series?.title ?: info.manga.title,
+                                    info.series?.title ?: info.manga.title,
                                     style = MaterialTheme.typography.titleSmall,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -252,8 +281,14 @@ fun MangaSeriesInfoScreen(mangaId: Long) {
     }
 }
 
-private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info, onDetails: () -> Unit) {
-    val series = info.catalogue?.series
+private fun LazyListScope.overview(
+    info: GetMangaSeriesInfo.Info,
+    onDetails: () -> Unit,
+    onTagSearch: (String) -> Unit,
+    onDiscoverTagSearch: (String) -> Unit,
+    onCopyTag: (String) -> Unit,
+) {
+    val series = info.series
     val manga = info.manga
     val featured = info.trackers.firstOrNull { it.score != null && it.scoreDistribution.isNotEmpty() }
         ?: info.trackers.firstOrNull { it.score != null }
@@ -330,15 +365,108 @@ private fun LazyListScope.overview(info: GetMangaSeriesInfo.Info, onDetails: () 
             }
         }
     }
+    if (info.trackers.any { it.tags.isNotEmpty() }) {
+        item(key = "tracker-tags") {
+            SeriesTags(info.trackers, onTagSearch, onDiscoverTagSearch, onCopyTag)
+        }
+    }
     item(key = "ratings") {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text(stringResource(MR.strings.series_community), style = MaterialTheme.typography.titleMedium)
             if (info.trackers.isEmpty()) {
                 Text(stringResource(MR.strings.series_info_no_match), style = MaterialTheme.typography.bodyMedium)
             }
-            info.trackers.forEachIndexed { index, tracker ->
+            info.trackers.filter { it.tracker in communityRatingTrackers }.forEachIndexed { index, tracker ->
                 if (index > 0) HorizontalDivider()
                 TrackerRating(tracker)
+            }
+        }
+    }
+}
+
+private val communityRatingTrackers = setOf(
+    MangaTracker.MangaBaka,
+    MangaTracker.AniList,
+    MangaTracker.MyAnimeList,
+    MangaTracker.MangaUpdates,
+)
+
+@Composable
+private fun SeriesTags(
+    trackers: List<SeriesTrackerInfo>,
+    onTagSearch: (String) -> Unit,
+    onDiscoverTagSearch: (String) -> Unit,
+    onCopyTag: (String) -> Unit,
+) {
+    val allTags = remember(trackers) { mergeTrackerTags(trackers) }
+    val providers = remember(trackers) { trackers.filter { it.tags.isNotEmpty() }.map { it.tracker }.distinct() }
+    var selected by rememberSaveable { mutableStateOf<MangaTracker?>(null) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var spoilers by rememberSaveable { mutableStateOf(false) }
+    val matching = allTags.filter { selected?.let { provider -> provider in it.trackers } != false }
+    val visible = matching.filter { spoilers || !it.isSpoiler }
+    Column(Modifier.fillMaxWidth().animateContentSize(animationSpec = spring())) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(MR.strings.discover_genres_and_tags),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                pluralStringResource(MR.plurals.series_tags_count, visible.size, visible.size),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (providers.size > 1) {
+            FlowRow(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(selected = selected == null, onClick = {
+                    selected = null
+                    expanded = false
+                }, label = {
+                    Text(stringResource(MR.strings.bulk_all))
+                })
+                providers.forEach { provider ->
+                    FilterChip(
+                        selected = selected == provider,
+                        onClick = {
+                            selected = provider
+                            expanded = false
+                        },
+                        label = { Text(provider.name) },
+                    )
+                }
+            }
+        }
+        MangaTagChips(
+            tags = (if (expanded) visible else visible.take(8)).map { it.name },
+            expanded = true,
+            onTagSearch = onTagSearch,
+            onCopyTagToClipboard = onCopyTag,
+            onDiscoverTagSearch = onDiscoverTagSearch,
+        )
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (visible.size > 8) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    ExpansionArrow(expanded)
+                    val label = if (expanded) MR.strings.manga_info_collapse else MR.strings.series_tags_show_all
+                    Text(stringResource(label))
+                }
+            }
+            if (matching.any { it.isSpoiler }) {
+                TextButton(onClick = { spoilers = !spoilers }) {
+                    val label = if (spoilers) {
+                        MR.strings.series_tags_hide_spoilers
+                    } else {
+                        MR.strings.series_tags_show_spoilers
+                    }
+                    Text(stringResource(label))
+                }
             }
         }
     }
@@ -396,7 +524,7 @@ private fun FeaturedScore(info: SeriesTrackerInfo) {
 }
 
 private fun LazyListScope.seriesDetails(info: GetMangaSeriesInfo.Info, onClose: () -> Unit) {
-    val series = info.catalogue?.series
+    val series = info.series
     val publication = info.catalogue?.publication
     val trackerDetails = info.trackers.filter { it.tracker != MangaTracker.MangaBaka }
     val manga = info.manga

@@ -9,7 +9,7 @@ class SetLinkedSeries(
     private val discoverRepository: DiscoverRepository,
 ) {
 
-    /** @param series null to show the source's own details again */
+    /** @param series null to remove the catalogue association */
     suspend fun await(mangaId: Long, series: CatalogueSeries?, previousMangaId: Long? = null) {
         if (series != null) {
             discoverRepository.linkSeries(mangaId, series, previousMangaId)

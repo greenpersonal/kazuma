@@ -11,6 +11,8 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import kotlin.time.Duration.Companion.minutes
 
+const val KAZUMA_API_USER_AGENT = "Kazuma (Android)"
+
 private val DEFAULT_CACHE_CONTROL = CacheControl.Builder().maxAge(10.minutes).build()
 private val DEFAULT_HEADERS = Headers.Builder().build()
 private val DEFAULT_BODY: RequestBody = FormBody.Builder().build()

@@ -279,76 +279,93 @@ fun ExpandableMangaDescription(
                 .padding(horizontal = 16.dp)
                 .clickableNoIndication { onExpanded(!expanded) },
         )
-        val tags = tagsProvider()
-        if (!tags.isNullOrEmpty()) {
-            Box(
-                modifier = Modifier
-                    .padding(top = 8.dp)
-                    .padding(vertical = 12.dp)
-                    .animateContentSize(animationSpec = spring())
-                    .fillMaxWidth(),
+        MangaTagChips(
+            tags = tagsProvider().orEmpty(),
+            expanded = expanded,
+            onTagSearch = onTagSearch,
+            onCopyTagToClipboard = onCopyTagToClipboard,
+            onDiscoverTagSearch = onDiscoverTagSearch,
+            modifier = Modifier.padding(top = 8.dp).padding(vertical = 12.dp),
+        )
+    }
+}
+
+@Composable
+internal fun MangaTagChips(
+    tags: List<String>,
+    expanded: Boolean,
+    onTagSearch: (String) -> Unit,
+    onCopyTagToClipboard: (String) -> Unit,
+    onDiscoverTagSearch: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val uniqueTags = remember(tags) { tags.distinct() }
+    if (uniqueTags.isNotEmpty()) {
+        Box(
+            modifier = modifier
+                .animateContentSize(animationSpec = spring())
+                .fillMaxWidth(),
+        ) {
+            var showMenu by remember { mutableStateOf(false) }
+            var tagSelected by remember { mutableStateOf("") }
+            DropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false },
             ) {
-                var showMenu by remember { mutableStateOf(false) }
-                var tagSelected by remember { mutableStateOf("") }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                ) {
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(MR.strings.action_search)) },
+                    onClick = {
+                        onTagSearch(tagSelected)
+                        showMenu = false
+                    },
+                )
+                if (onDiscoverTagSearch != null) {
                     DropdownMenuItem(
-                        text = { Text(text = stringResource(MR.strings.action_search)) },
+                        text = { Text(text = stringResource(MR.strings.discover_search_tag)) },
                         onClick = {
-                            onTagSearch(tagSelected)
                             showMenu = false
-                        },
-                    )
-                    if (onDiscoverTagSearch != null) {
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(MR.strings.discover_search_tag)) },
-                            onClick = {
-                                showMenu = false
-                                onDiscoverTagSearch(tagSelected)
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(MR.strings.action_copy_to_clipboard)) },
-                        onClick = {
-                            onCopyTagToClipboard(tagSelected)
-                            showMenu = false
+                            onDiscoverTagSearch(tagSelected)
                         },
                     )
                 }
-                if (expanded) {
-                    FlowRow(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-                    ) {
-                        tags.forEach {
-                            TagsChip(
-                                modifier = DefaultTagChipModifier,
-                                text = it,
-                                onClick = {
-                                    tagSelected = it
-                                    showMenu = true
-                                },
-                            )
-                        }
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(MR.strings.action_copy_to_clipboard)) },
+                    onClick = {
+                        onCopyTagToClipboard(tagSelected)
+                        showMenu = false
+                    },
+                )
+            }
+            if (expanded) {
+                FlowRow(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                ) {
+                    uniqueTags.forEach {
+                        TagsChip(
+                            modifier = DefaultTagChipModifier,
+                            text = it,
+                            onClick = {
+                                tagSelected = it
+                                showMenu = true
+                            },
+                        )
                     }
-                } else {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium),
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-                    ) {
-                        items(items = tags) {
-                            TagsChip(
-                                modifier = DefaultTagChipModifier,
-                                text = it,
-                                onClick = {
-                                    tagSelected = it
-                                    showMenu = true
-                                },
-                            )
-                        }
+                }
+            } else {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                ) {
+                    items(items = uniqueTags) {
+                        TagsChip(
+                            modifier = DefaultTagChipModifier,
+                            text = it,
+                            onClick = {
+                                tagSelected = it
+                                showMenu = true
+                            },
+                        )
                     }
                 }
             }

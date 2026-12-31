@@ -17,6 +17,7 @@ data class SeriesTrackerInfo(
     val serialization: List<String> = emptyList(),
     val alternateTitles: List<String> = emptyList(),
     val scoreDistribution: Map<Int, Int> = emptyMap(),
+    val tags: List<TrackerTag> = emptyList(),
 )
 
 data class SeriesReview(
@@ -45,3 +46,18 @@ data class OwnSeriesReview(
     val score: Int,
     val isPrivate: Boolean = false,
 )
+
+data class MergedTrackerTag(val name: String, val trackers: Set<MangaTracker>, val isSpoiler: Boolean)
+
+fun mergeTrackerTags(trackers: List<SeriesTrackerInfo>): List<MergedTrackerTag> {
+    return trackers.flatMap { info -> info.tags.map { info.tracker to it } }
+        .filter { (_, tag) -> tag.name.isNotBlank() }
+        .groupBy { (_, tag) -> tag.name.trim().lowercase() }
+        .values.map { tags ->
+            MergedTrackerTag(
+                name = tags.first().second.name.trim(),
+                trackers = tags.map { it.first }.toSet(),
+                isSpoiler = tags.any { it.second.isSpoiler },
+            )
+        }
+}

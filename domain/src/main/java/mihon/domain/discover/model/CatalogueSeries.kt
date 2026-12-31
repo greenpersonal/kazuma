@@ -26,7 +26,7 @@ data class CatalogueSeries(
 )
 
 /**
- * Shows the catalogue's details in place of the source's, which fill in what the catalogue doesn't have.
+ * Builds a presentation model for a catalogue preview.
  */
 fun Manga.withCatalogueDetails(series: CatalogueSeries): Manga {
     return copy(

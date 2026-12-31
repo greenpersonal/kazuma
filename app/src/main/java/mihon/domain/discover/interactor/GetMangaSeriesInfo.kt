@@ -9,8 +9,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import logcat.LogPriority
 import mihon.domain.discover.model.CatalogueEntry
+import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.OwnSeriesReview
 import mihon.domain.discover.model.SeriesTrackerInfo
+import mihon.domain.discover.model.TrackerTag
 import mihon.domain.discover.repository.SeriesCommunityRepository
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
@@ -34,21 +36,39 @@ class GetMangaSeriesInfo(
         val catalogue = attempt { findCatalogueEntry.await(manga, linked?.id) }
         val entry = catalogue.getOrNull()
         val ids = entry?.trackerIds.orEmpty() + localIds
-        val communityIds = listOf(MangaTracker.MyAnimeList, MangaTracker.AniList, MangaTracker.MangaUpdates)
-        val details = communityIds.mapNotNull { tracker ->
+        val communityIds = listOf(
+            MangaTracker.MyAnimeList,
+            MangaTracker.AniList,
+            MangaTracker.MangaUpdates,
+            MangaTracker.Kitsu,
+            MangaTracker.Shikimori,
+            MangaTracker.Bangumi,
+        )
+        val trackerDetails = communityIds.mapNotNull { tracker ->
             ids[tracker]?.let { id -> async { attempt { community.getInfo(tracker, id) } } }
-        }.awaitAll()
-        val catalogueInfo = entry?.let {
+        }
+        val hikkaDetails = async {
+            attempt {
+                findCatalogueEntry.hikkaLink(manga)?.let { (id, slug) -> community.getHikkaInfo(slug, id) }
+            }
+        }
+        val details = (trackerDetails + hikkaDetails).awaitAll()
+        val series = entry?.series ?: linked
+        val catalogueInfo = series?.let {
             SeriesTrackerInfo(
                 tracker = MangaTracker.MangaBaka,
                 remoteId = it.id,
-                score = it.rating?.takeIf { rating -> rating > 0 }?.div(10),
-                popularityRank = it.popularityRank,
+                score = entry?.rating?.takeIf { rating -> rating > 0 }?.div(10),
+                popularityRank = entry?.popularityRank,
+                tags = entry?.tags.orEmpty().sortedByDescending { tag -> tag.weight }.map { tag ->
+                    TrackerTag(tag.tag.name, tag.isSpoiler)
+                } + it.genres.map { genre -> TrackerTag(genre) },
             )
         }
         Info(
             manga = manga,
             catalogue = entry,
+            series = series,
             trackerIds = ids,
             trackers = listOfNotNull(catalogueInfo) + details.mapNotNull { it.getOrNull() },
             hasFailed = catalogue.isFailure || details.any { it.isFailure },
@@ -83,6 +103,7 @@ class GetMangaSeriesInfo(
         val trackerIds: Map<MangaTracker, Long>,
         val trackers: List<SeriesTrackerInfo>,
         val hasFailed: Boolean,
+        val series: CatalogueSeries? = catalogue?.series,
     ) {
         val aniListId get() = trackerIds[MangaTracker.AniList]
     }

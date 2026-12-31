@@ -285,5 +285,7 @@ internal fun Map<String, NetworkSeries.SourceEntry>.toTrackerIds(): Map<MangaTra
     sites["anilist"]?.id?.toLongOrNull()?.let { put(MangaTracker.AniList, it) }
     sites["my_anime_list"]?.id?.toLongOrNull()?.let { put(MangaTracker.MyAnimeList, it) }
     sites["kitsu"]?.id?.toLongOrNull()?.let { put(MangaTracker.Kitsu, it) }
+    sites["shikimori"]?.id?.toLongOrNull()?.let { put(MangaTracker.Shikimori, it) }
+    sites["bangumi"]?.id?.toLongOrNull()?.let { put(MangaTracker.Bangumi, it) }
     sites["manga_updates"]?.id?.toLongOrNull(36)?.let { put(MangaTracker.MangaUpdates, it) }
 }

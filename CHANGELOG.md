@@ -12,6 +12,18 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [v1.5.0] - 2026-12-31
+
+### Added
+- Browse online tracker covers by provider, language, and type, and apply a cover from the manga cover editor.
+- View and search tracker tags in series info and reviews.
+
+### Changed
+- Show the selected source's metadata and complete tag list on linked manga pages, with catalogue details in series info.
+
+### Fixed
+- Align online cover filter arrows and display volume cover labels.
+
 ## [v1.4.0] - 2026-12-31
 
 ### Added
