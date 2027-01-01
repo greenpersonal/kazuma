@@ -191,6 +191,32 @@ class DiscoverRankerTest {
         rows.last().picks.map { it.series.id }.toSet() shouldBe (100L..<106L).toSet()
     }
 
+    @Test
+    fun `additional picks reuse quality and taste limits without changing the original shelves`() {
+        val candidates = (10L..90L).map { entry(it, sports) } + listOf(
+            entry(101, sports, rating = 60.0),
+            entry(102, horror),
+            entry(103, sports).copy(isFollowUp = true),
+            entry(104, sports).copy(relatedIds = setOf(1L)),
+        )
+        val original = rank(listOf(likedSports), *candidates.toTypedArray())
+        val used = original.flatMap { it.picks }.mapTo(hashSetOf()) { it.series.id }
+        val ranker = DiscoverRanker(listOf(likedSports), emptyMap(), candidates)
+        val extra = ranker.rankAdditional(used, 20)
+        extra.size shouldBe 20
+        extra.all { it.series.id !in used && it.series.id <= 90L } shouldBe true
+        extra.all { it.seedTitle == likedSports.title && it.sharedTags.isNotEmpty() } shouldBe true
+        ranker.rank() shouldBe original
+    }
+
+    @Test
+    fun `additional picks can be sparse and never pad results with unrelated entries`() {
+        val candidates = listOf(entry(2, sports), entry(3, horror), entry(4, sports, author = "Author 2"))
+        val ranker = DiscoverRanker(listOf(likedSports), emptyMap(), candidates)
+        ranker.rankAdditional(emptySet(), 16).size shouldBe 1
+        DiscoverRanker(emptyList(), emptyMap(), candidates).rankAdditional(emptySet(), 16) shouldBe emptyList()
+    }
+
     private fun rank(
         taste: List<TasteEntry>,
         vararg candidates: CatalogueEntry,

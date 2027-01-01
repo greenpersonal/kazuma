@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import mihon.domain.discover.interactor.ExpandDiscoverFeed
 import mihon.domain.discover.interactor.GetCatalogueSeries
 import mihon.domain.discover.interactor.GetDiscoverFeed
 import mihon.domain.discover.interactor.GetDiscoverFeedback
@@ -50,6 +51,7 @@ import kotlin.time.Duration.Companion.seconds
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class DiscoverViewModel(
     private val getDiscoverFeed: GetDiscoverFeed,
+    private val expansion: ExpandDiscoverFeed,
     private val getCatalogueSeries: GetCatalogueSeries,
     private val setDiscoverFeedback: SetDiscoverFeedback,
     getDiscoverFeedback: GetDiscoverFeedback,
@@ -71,32 +73,51 @@ class DiscoverViewModel(
         getDiscoverFeedback.subscribe(),
         discoverPreferences.contentRatings.changes(),
         discoverPreferences.pickFilter.changes(),
-        refresh,
-    ) { feed, feedback, contentRatings, filter, refresh ->
+        expansion.results,
+    ) { feed, feedback, contentRatings, filter, results ->
+        val effective = filter.copy(contentRatings = filter.contentRatings intersect contentRatings)
+        val base = feed?.rows?.map { row ->
+            row.copy(
+                picks = row.picks.filter {
+                    it.series.id !in feedback && effective.accepts(it.series, contentRatings)
+                },
+            )
+        }?.filter { it.picks.isNotEmpty() }
+        val count = base.orEmpty().sumOf { it.picks.size }
+        val request = ExpandDiscoverFeed.request(feed, effective, contentRatings, count)
+        val result = request?.let { results[it.key] }
+        val extra = result?.picks.orEmpty().filter {
+            it.series.id !in feedback && effective.accepts(it.series, contentRatings)
+        }.take(request?.needed ?: 0)
         State(
             isLoading = false,
-            rows = feed?.rows
-                ?.map { row ->
-                    row.copy(
-                        picks = row.picks.filter {
-                            it.series.id !in feedback && filter.accepts(it.series, contentRatings)
-                        },
-                    )
-                }
-                ?.filter { it.picks.isNotEmpty() },
-            refresh = refresh,
-            filter = filter.copy(contentRatings = filter.contentRatings intersect contentRatings),
+            rows = if (extra.isEmpty()) base else base.orEmpty() + DiscoverRow(DiscoverRow.Type.MoreForYou, extra),
+            filter = effective,
             allowedRatings = contentRatings,
+            request = request,
+            expanding = request != null && result?.finished != true,
+            expansionFailed = result?.failed == true,
         )
     }
+        .combine(refresh) { state, refresh -> state.copy(refresh = refresh) }
         // The picks don't have to wait for it
         .combine(getLibraryMatcher.subscribe().onStart<LibraryMatcher?> { emit(null) }) { state, library ->
             if (library == null) return@combine state
             val series = state.rows.orEmpty().flatMap { it.picks }.map { it.series }
+            val libraryIds = series
+                .filter { library.has(CatalogueListing(it, rating = null, trackerIds = emptyMap())) }
+                .mapTo(HashSet()) { it.id }
             state.copy(
-                libraryIds = series
-                    .filter { library.has(CatalogueListing(it, rating = null, trackerIds = emptyMap())) }
-                    .mapTo(HashSet()) { it.id },
+                libraryIds = libraryIds,
+                rows = if (state.request == null || libraryIds.isEmpty()) {
+                    state.rows
+                } else {
+                    state.rows?.mapNotNull { row ->
+                        if (row.type != DiscoverRow.Type.MoreForYou) return@mapNotNull row
+                        val picks = row.picks.filterNot { it.series.id in libraryIds }
+                        if (picks.isEmpty()) null else row.copy(picks = picks)
+                    }
+                },
             )
         }
         .flowOn(Dispatchers.Default)
@@ -147,6 +168,8 @@ class DiscoverViewModel(
         }
     }
 
+    suspend fun expand(request: ExpandDiscoverFeed.Request, retry: Boolean) = expansion.await(request, retry)
+
     fun setFilter(filter: PickFilter) = discoverPreferences.pickFilter.set(
         filter.copy(contentRatings = filter.contentRatings intersect discoverPreferences.contentRatings.get()),
     )
@@ -161,6 +184,8 @@ class DiscoverViewModel(
 
     /** Picks the reader has seen a few times make room for others. */
     fun onPickSeen(seriesId: Long) {
+        val last = state.value.rows?.lastOrNull()
+        if (last?.type == DiscoverRow.Type.MoreForYou && last.picks.any { it.series.id == seriesId }) return
         unsavedSeen += seriesId
         if (saveSeenJob?.isActive == true) return
         saveSeenJob = appScope.launch(Dispatchers.Main.immediate) {
@@ -186,6 +211,9 @@ class DiscoverViewModel(
     @Immutable
     data class State(
         val isLoading: Boolean = true,
+        val request: ExpandDiscoverFeed.Request? = null,
+        val expanding: Boolean = false,
+        val expansionFailed: Boolean = false,
         /** Null until the first picks are made. */
         val rows: List<DiscoverRow>? = null,
         val refresh: Refresh = Refresh.Idle,

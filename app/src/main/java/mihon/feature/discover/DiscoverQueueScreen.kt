@@ -41,6 +41,7 @@ fun DiscoverQueueScreen() {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val feedbackHandler = rememberDiscoverFeedbackHandler(viewModel, snackbarHostState)
 
+    val retry = rememberExpansionRetry(viewModel, state, enabled = true)
     val picks = remember(state.rows) { state.rows.orEmpty().flatMap { it.picks } }
     // The last page says that there are no more
     val pagerState = rememberPagerState { picks.size + 1 }
@@ -88,7 +89,11 @@ fun DiscoverQueueScreen() {
         ) { page ->
             val pick = picks.getOrNull(page)
             if (pick == null) {
-                EmptyScreen(stringRes = MR.strings.discover_queue_end)
+                if (state.expanding || state.expansionFailed) {
+                    ExpansionStatus(state.expansionFailed, retry)
+                } else {
+                    EmptyScreen(stringRes = MR.strings.discover_queue_end)
+                }
                 return@HorizontalPager
             }
             LazyColumn(

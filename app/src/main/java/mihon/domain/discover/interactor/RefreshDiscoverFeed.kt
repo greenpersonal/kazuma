@@ -22,6 +22,7 @@ import kotlin.time.Duration.Companion.hours
 @Inject
 class RefreshDiscoverFeed(
     private val getTaste: GetTaste,
+    private val expandDiscoverFeed: ExpandDiscoverFeed,
     private val refreshTrackerLists: RefreshTrackerLists,
     private val catalogueRepository: CatalogueRepository,
     private val discoverRepository: DiscoverRepository,
@@ -76,16 +77,16 @@ class RefreshDiscoverFeed(
             pastSubjects = pastSubjects,
         )
             .rank()
-        discoverRepository.setFeed(
-            DiscoverFeed(
-                rows = rows,
-                createdAt = Clock.System.now(),
-                timesShown = timesShown,
-                contentRatings = contentRatings,
-                trackers = trackers,
-                pastSubjects = pastSubjects,
-            ),
+        val feed = DiscoverFeed(
+            rows = rows,
+            createdAt = Clock.System.now(),
+            timesShown = timesShown,
+            contentRatings = contentRatings,
+            trackers = trackers,
+            pastSubjects = pastSubjects,
         )
+        discoverRepository.setFeed(feed)
+        expandDiscoverFeed.remember(feed, taste, suggestions, candidates.values)
     }
 
     private suspend fun getVotes(

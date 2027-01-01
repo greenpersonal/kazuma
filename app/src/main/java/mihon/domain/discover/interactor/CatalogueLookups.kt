@@ -23,6 +23,10 @@ class CatalogueLookups(
     private val total = AtomicInteger()
     private val failed = AtomicInteger()
 
+    @Volatile
+    var hadFailures = false
+        private set
+
     /** @param isOptional whether the picks can do without all of them, such as when one tracker is down */
     suspend fun <T, R> map(
         items: List<T>,
@@ -51,6 +55,7 @@ class CatalogueLookups(
     }
 
     private fun recordFailure(e: Exception, isOptional: Boolean) {
+        hadFailures = true
         logcat(LogPriority.WARN, e) { "A catalogue lookup failed" }
         if (!isOptional && failed.incrementAndGet() > MAX_FAILED) throw e
     }

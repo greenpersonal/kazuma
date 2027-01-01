@@ -12,8 +12,11 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [v1.6.0] - 2027-01-01
+
 ### Added
 
+- Find more personalized picks when filters leave fewer than 20 in For You.
 - Browse by mood in Discover. Choose one mood, mix two or let Kazuma surprise you.
 
 ## [v1.5.0] - 2026-12-31

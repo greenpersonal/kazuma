@@ -7,6 +7,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,7 +94,8 @@ private fun discoverForYouTab(searchAction: AppBar.Action): TabContent {
             filterAction(isFiltered = state.filter.isActive, onClick = { isFiltering = true }),
         ),
         content = { contentPadding, snackbarHostState ->
-            ForYouContent(viewModel, state, contentPadding, snackbarHostState)
+            val retry = rememberExpansionRetry(viewModel, state, enabled = !isFiltering)
+            ForYouContent(viewModel, state, contentPadding, snackbarHostState, retry)
             if (isFiltering) {
                 PickFilterSheet(
                     state = state,
@@ -108,11 +110,26 @@ private fun discoverForYouTab(searchAction: AppBar.Action): TabContent {
 }
 
 @Composable
+internal fun rememberExpansionRetry(
+    viewModel: DiscoverViewModel,
+    state: DiscoverViewModel.State,
+    enabled: Boolean,
+): () -> Unit {
+    val request = state.request.takeUnless { !enabled || state.refresh is DiscoverViewModel.Refresh.Running }
+    var retry by remember(request) { mutableIntStateOf(0) }
+    LaunchedEffect(request, retry) {
+        if (request != null) viewModel.expand(request, retry > 0)
+    }
+    return { retry++ }
+}
+
+@Composable
 private fun ForYouContent(
     viewModel: DiscoverViewModel,
     state: DiscoverViewModel.State,
     contentPadding: PaddingValues,
     snackbarHostState: SnackbarHostState,
+    retry: () -> Unit,
 ) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
@@ -123,6 +140,7 @@ private fun ForYouContent(
         state = state,
         contentPadding = contentPadding,
         onRefresh = viewModel::refresh,
+        onRetryExpansion = retry,
         onMood = { navigator.push(DiscoverMoodRoute) },
         onClickPick = { navigator.push(DiscoverMangaRoute(it.series.id)) },
         onLongClickPick = { pickInSheet = it },

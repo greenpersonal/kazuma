@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.domain.discover.interactor.ExpandDiscoverFeed
 import mihon.domain.discover.interactor.FindSeriesOnSources
 import mihon.domain.discover.interactor.GetCatalogueSeries
 import mihon.domain.discover.interactor.GetDiscoverFeed
@@ -38,6 +39,7 @@ class DiscoverMangaViewModel(
     @Assisted private val tracker: MangaTracker,
     @Assisted private val remoteId: Long,
     private val getDiscoverFeed: GetDiscoverFeed,
+    private val expansion: ExpandDiscoverFeed,
     private val getCatalogueSeries: GetCatalogueSeries,
     private val getLinkedSeries: GetLinkedSeries,
     private val getLibraryMatcher: GetLibraryMatcher,
@@ -67,7 +69,8 @@ class DiscoverMangaViewModel(
         viewModelScope.launch {
             val knownId = remoteId.takeIf { tracker == MangaTracker.MangaBaka }
             val listing = try {
-                knownId?.let { getDiscoverFeed.awaitPick(it) }?.series?.let { CatalogueListing(it, null, emptyMap()) }
+                knownId?.let { getDiscoverFeed.awaitPick(it) ?: expansion.findPick(it) }
+                    ?.series?.let { CatalogueListing(it, null, emptyMap()) }
                     ?: getCatalogueSeries.await(tracker, remoteId)
             } catch (e: CancellationException) {
                 throw e
@@ -77,7 +80,7 @@ class DiscoverMangaViewModel(
             }
             val series = listing?.series
             val seriesId = series?.id ?: knownId
-            val pick = seriesId?.let { getDiscoverFeed.awaitPick(it) }
+            val pick = seriesId?.let { getDiscoverFeed.awaitPick(it) ?: expansion.findPick(it) }
             val linkedMangaId = seriesId?.let { getLinkedSeries.awaitMangaId(it) }
             // The one they have needs no searching for
             val ownMangaId = if (linkedMangaId == null && listing != null) {

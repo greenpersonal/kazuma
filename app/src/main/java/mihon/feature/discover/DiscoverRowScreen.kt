@@ -14,6 +14,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,13 @@ fun DiscoverRowScreen(type: DiscoverRow.Type, subject: String?) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val feedbackHandler = rememberDiscoverFeedbackHandler(viewModel, snackbarHostState)
     var isFiltering by remember { mutableStateOf(false) }
+    val isExtra = type == DiscoverRow.Type.MoreForYou
+    val retry = rememberExpansionRetry(viewModel, state, enabled = isExtra && !isFiltering)
+    LaunchedEffect(isFiltering, state.isLoading, state.request) {
+        if (isExtra && !isFiltering && !state.isLoading && state.request == null) {
+            val _ = navigator.pop()
+        }
+    }
     val picks = state.rows.orEmpty().find { it.type == type && it.subject == subject }?.picks.orEmpty()
     var pickInSheet by remember { mutableStateOf<DiscoverPick?>(null) }
 
@@ -66,12 +74,19 @@ fun DiscoverRowScreen(type: DiscoverRow.Type, subject: String?) {
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
         if (picks.isEmpty() && state.rows != null) {
+            if (isExtra && (state.expanding || state.expansionFailed)) {
+                ExpansionStatus(state.expansionFailed, retry, Modifier.padding(contentPadding))
+                return@Scaffold
+            }
             tachiyomi.presentation.core.screens.EmptyScreen(
                 stringRes = MR.strings.no_results_found,
                 modifier = Modifier.padding(contentPadding),
             )
         }
         FastScrollLazyColumn(contentPadding = contentPadding) {
+            if (isExtra && (state.expanding || state.expansionFailed)) {
+                item { ExpansionStatus(state.expansionFailed, retry) }
+            }
             items(
                 items = picks,
                 key = { it.series.id },

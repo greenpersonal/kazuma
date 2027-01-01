@@ -47,6 +47,7 @@ data class DiscoverRow(
         HiddenGems,
         Older,
         Different,
+        MoreForYou,
     }
 }
 

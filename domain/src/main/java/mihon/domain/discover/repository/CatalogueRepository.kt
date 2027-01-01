@@ -26,6 +26,9 @@ interface CatalogueRepository {
      */
     suspend fun search(query: CatalogueQuery, page: Int, randomSeed: Float): CataloguePage
 
+    /** Full entries for ranking by tag, with the reader's filters applied. */
+    suspend fun getRecommendationCandidates(query: CatalogueQuery): List<CatalogueEntry>
+
     suspend fun getTags(): List<BrowsableTag>
 
     /** Those of the series that fit [name] best, which can have others among them. */

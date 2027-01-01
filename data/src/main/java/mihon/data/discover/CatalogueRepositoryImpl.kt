@@ -216,6 +216,21 @@ class CatalogueRepositoryImpl(
         ).data.toEntries()
     }
 
+    override suspend fun getRecommendationCandidates(query: CatalogueQuery): List<CatalogueEntry> {
+        val allowed = discoverPreferences.contentRatings.get() intersect query.contentRatings
+        if (allowed.isEmpty() || query.includedTags.isEmpty()) return emptyList()
+        val url = seriesUrl("search").newBuilder()
+            .addQueryParameter("limit", "50")
+            .addQueryParameter("sort_by", "score_desc")
+            .addContentRatings(allowed)
+            .addFilters(query)
+            .build()
+        return catalogueClient.get<NetworkResponse<List<NetworkSeries>>>(
+            url,
+            catalogueClient.searchClient,
+        ).data.toEntries()
+    }
+
     override suspend fun getSimilar(id: Long): List<RelatedEntry> = getRelated(id, "similar")
 
     override suspend fun getReadersAlsoLike(id: Long): List<RelatedEntry> = getRelated(id, "readers-also-like")

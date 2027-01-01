@@ -39,7 +39,11 @@ internal fun PickFilterSheet(
     onDismissRequest: () -> Unit,
 ) {
     val filter = state.filter
-    val showLabel = stringResource(MR.strings.discover_filter_show, formatCount(count))
+    val showLabel = if (state.expanding) {
+        stringResource(MR.strings.discover_show_results)
+    } else {
+        stringResource(MR.strings.discover_filter_show, formatCount(count))
+    }
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         LazyColumn {
             sheetHeader(

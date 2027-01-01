@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,6 +53,7 @@ fun DiscoverScreen(
     state: DiscoverViewModel.State,
     contentPadding: PaddingValues,
     onRefresh: () -> Unit,
+    onRetryExpansion: () -> Unit,
     onMood: () -> Unit,
     onClickPick: (DiscoverPick) -> Unit,
     onLongClickPick: (DiscoverPick) -> Unit,
@@ -62,7 +64,9 @@ fun DiscoverScreen(
     val refresh = state.refresh
     val rows = state.rows.orEmpty()
     // Another filter can bring back rows above the first one it shows
-    val listState = rememberSaveable(state.filter, saver = LazyListState.Saver) { LazyListState() }
+    val originalList = rememberLazyListState()
+    val filteredList = rememberSaveable(state.filter, saver = LazyListState.Saver) { LazyListState() }
+    val listState = if (state.filter.isActive) filteredList else originalList
     Column(modifier = Modifier.fillMaxSize()) {
         if (refresh is DiscoverViewModel.Refresh.Running && rows.isNotEmpty()) {
             RefreshProgress(
@@ -83,6 +87,9 @@ fun DiscoverScreen(
             ) {
                 DiscoverRows(
                     rows = rows,
+                    expanding = state.expanding && refresh !is DiscoverViewModel.Refresh.Running,
+                    expansionFailed = state.expansionFailed,
+                    onRetryExpansion = onRetryExpansion,
                     onMood = onMood,
                     libraryIds = state.libraryIds,
                     listState = listState,
@@ -95,6 +102,16 @@ fun DiscoverScreen(
             }
             refresh is DiscoverViewModel.Refresh.Running -> MakingPicks(
                 progress = refresh.progress,
+                modifier = Modifier.padding(contentPadding),
+            )
+            state.expanding && refresh !is DiscoverViewModel.Refresh.Failed ->
+                LoadingScreen(Modifier.padding(contentPadding))
+            state.expansionFailed -> EmptyScreen(
+                stringRes = MR.strings.discover_more_failed,
+                actions = listOf(
+                    EmptyScreenAction(MR.strings.action_retry, MaterialSymbols.Rounded.Refresh, onRetryExpansion),
+                    moodAction,
+                ),
                 modifier = Modifier.padding(contentPadding),
             )
             refresh is DiscoverViewModel.Refresh.Failed -> EmptyScreen(
@@ -112,6 +129,23 @@ fun DiscoverScreen(
                 actions = listOf(moodAction),
                 modifier = Modifier.padding(contentPadding),
             )
+        }
+    }
+}
+
+@Composable
+internal fun ExpansionStatus(failed: Boolean, retry: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (failed) {
+            Text(stringResource(MR.strings.discover_more_failed))
+            TextButton(onClick = retry) { Text(stringResource(MR.strings.action_retry)) }
+        } else {
+            Text(stringResource(MR.strings.discover_more_loading), style = MaterialTheme.typography.bodyMedium)
+            LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
 }
@@ -147,6 +181,9 @@ private fun MakingPicks(progress: Float?, modifier: Modifier = Modifier) {
 @Composable
 private fun DiscoverRows(
     rows: List<DiscoverRow>,
+    expanding: Boolean,
+    expansionFailed: Boolean,
+    onRetryExpansion: () -> Unit,
     onMood: () -> Unit,
     libraryIds: Set<Long>,
     listState: LazyListState,
@@ -210,6 +247,9 @@ private fun DiscoverRows(
                 }
             }
         }
+        if (expanding || expansionFailed) {
+            item(key = "expansion") { ExpansionStatus(expansionFailed, onRetryExpansion) }
+        }
         item(key = "credit") {
             Text(
                 text = stringResource(MR.strings.discover_credit),
@@ -244,6 +284,7 @@ internal fun DiscoverPick.reason(): String {
 @Composable
 internal fun rowTitle(type: DiscoverRow.Type, subject: String?): String {
     return when (type) {
+        DiscoverRow.Type.MoreForYou -> stringResource(MR.strings.discover_more_for_you)
         DiscoverRow.Type.ForYou -> stringResource(MR.strings.discover_row_for_you)
         DiscoverRow.Type.BecauseOf -> stringResource(MR.strings.discover_row_because_of, subject.orEmpty())
         DiscoverRow.Type.TopIn -> stringResource(MR.strings.discover_row_top_in, subject.orEmpty())
@@ -258,6 +299,7 @@ private fun rowSubtitle(type: DiscoverRow.Type): String {
     if (type == DiscoverRow.Type.ForYou || type == DiscoverRow.Type.BecauseOf) return ""
     return stringResource(
         when (type) {
+            DiscoverRow.Type.MoreForYou -> MR.strings.discover_more_summary
             DiscoverRow.Type.ForYou -> MR.strings.discover_row_for_you_summary
             DiscoverRow.Type.BecauseOf -> MR.strings.discover_row_because_of_summary
             DiscoverRow.Type.TopIn -> MR.strings.discover_row_top_in_summary

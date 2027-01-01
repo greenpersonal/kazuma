@@ -54,6 +54,15 @@ class DiscoverRanker(
         .mapTo(HashSet()) { TitleMatcher.normalize(it) }
     private val relatedToKnown = taste.flatMapTo(HashSet()) { it.entry.relatedIds }
 
+    fun rankAdditional(excluded: Set<Long>, limit: Int): List<DiscoverPick> {
+        if (liked.isEmpty() || limit <= 0) return emptyList()
+        addUpSuggestions()
+        val eligible = entries.values.filter { it.id !in excluded && isEligible(it) && !isLikeDisliked(it) }
+        val fits = fits(eligible)
+        val ranked = eligible.sortedByDescending { score(it, fits.getValue(it.id), 0.7) }
+        return pickRow(ranked, limit, SEED_LIMIT, MIN_CLOSENESS)
+    }
+
     fun rank(): List<DiscoverRow> {
         if (liked.isEmpty()) return emptyList()
         addUpSuggestions()
@@ -138,7 +147,11 @@ class DiscoverRanker(
         return closest > liked.maxOf { similarity(entry.id, it.entry.id) }
     }
 
+    private var suggestionsAdded = false
+
     private fun addUpSuggestions() {
+        if (suggestionsAdded) return
+        suggestionsAdded = true
         suggestions.forEach { (seedId, suggestion) ->
             val seedWeight = seedStrength(known[seedId]?.weight ?: return@forEach)
             suggestion.coRead.forEach { (id, score) ->

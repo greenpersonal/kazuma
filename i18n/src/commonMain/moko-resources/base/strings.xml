@@ -1187,6 +1187,10 @@
     <string name="donationCampaign.dismiss">Dismiss</string>
     <string name="label_discover">Discover</string>
     <string name="label_recent">Recent</string>
+    <string name="discover_more_for_you">More for you</string>
+    <string name="discover_more_summary">Based on your reading and filters</string>
+    <string name="discover_more_loading">Finding more picks…</string>
+    <string name="discover_more_failed">Couldn’t load more picks</string>
     <string name="discover_row_for_you">Top picks for you</string>
     <string name="discover_row_because_of">Because you liked %s</string>
     <string name="discover_row_hidden_gems">Hidden gems</string>
