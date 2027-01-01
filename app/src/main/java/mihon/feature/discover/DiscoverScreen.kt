@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +34,7 @@ import mihon.domain.discover.model.DiscoverPick
 import mihon.domain.discover.model.DiscoverRow
 import mihon.domain.discover.model.withCatalogueDetails
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
@@ -49,11 +52,13 @@ fun DiscoverScreen(
     state: DiscoverViewModel.State,
     contentPadding: PaddingValues,
     onRefresh: () -> Unit,
+    onMood: () -> Unit,
     onClickPick: (DiscoverPick) -> Unit,
     onLongClickPick: (DiscoverPick) -> Unit,
     onClickRow: (DiscoverRow) -> Unit,
     onPickSeen: (DiscoverPick) -> Unit,
 ) {
+    val moodAction = EmptyScreenAction(MR.strings.mood_browse, MaterialSymbols.AutoMirroredRounded.ArrowForward, onMood)
     val refresh = state.refresh
     val rows = state.rows.orEmpty()
     // Another filter can bring back rows above the first one it shows
@@ -78,6 +83,7 @@ fun DiscoverScreen(
             ) {
                 DiscoverRows(
                     rows = rows,
+                    onMood = onMood,
                     libraryIds = state.libraryIds,
                     listState = listState,
                     contentPadding = contentPadding,
@@ -96,12 +102,14 @@ fun DiscoverScreen(
                 modifier = Modifier.padding(contentPadding),
                 actions = listOf(
                     EmptyScreenAction(MR.strings.action_retry, MaterialSymbols.Rounded.Refresh, onRefresh),
+                    moodAction,
                 ),
             )
             // Nothing was made yet, and the first refresh is about to start
             state.rows == null -> LoadingScreen(Modifier.padding(contentPadding))
             else -> EmptyScreen(
                 stringRes = if (state.filter.isActive) MR.strings.no_results_found else MR.strings.discover_empty,
+                actions = listOf(moodAction),
                 modifier = Modifier.padding(contentPadding),
             )
         }
@@ -139,6 +147,7 @@ private fun MakingPicks(progress: Float?, modifier: Modifier = Modifier) {
 @Composable
 private fun DiscoverRows(
     rows: List<DiscoverRow>,
+    onMood: () -> Unit,
     libraryIds: Set<Long>,
     listState: LazyListState,
     contentPadding: PaddingValues,
@@ -148,45 +157,55 @@ private fun DiscoverRows(
     onPickSeen: (DiscoverPick) -> Unit,
 ) {
     LazyColumn(state = listState, contentPadding = contentPadding) {
-        items(
-            items = rows,
-            key = { "${it.type}-${it.subject}" },
-        ) { row ->
-            GlobalSearchResultItem(
-                title = rowTitle(row.type, row.subject),
-                subtitle = rowSubtitle(row.type),
-                onClick = { onClickRow(row) },
-            ) {
-                val listState = rememberLazyListState()
-                DisposableEffect(row.picks) {
-                    // The list stays at the first card it shows, which would hide one that an undo brings back before it
-                    if (!listState.canScrollBackward) listState.requestScrollToItem(0)
-                    onDispose {}
-                }
-                LazyRow(
-                    state = listState,
-                    contentPadding = PaddingValues(MaterialTheme.padding.small),
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+        rows.forEachIndexed { index, row ->
+            item(key = "${row.type}-${row.subject}") {
+                GlobalSearchResultItem(
+                    title = rowTitle(row.type, row.subject),
+                    subtitle = rowSubtitle(row.type),
+                    onClick = { onClickRow(row) },
                 ) {
-                    items(
-                        items = row.picks,
-                        key = { it.series.id },
-                    ) { pick ->
-                        Box(
-                            modifier = Modifier
-                                .animateItem()
-                                .width(96.dp)
-                                .onSeen { onPickSeen(pick) },
-                        ) {
-                            MangaComfortableGridItem(
-                                title = pick.series.title,
-                                titleMaxLines = 3,
-                                coverData = pick.series.toMangaCover(),
-                                coverBadgeStart = { InLibraryBadge(enabled = pick.series.id in libraryIds) },
-                                onClick = { onClickPick(pick) },
-                                onLongClick = { onLongClickPick(pick) },
-                            )
+                    val listState = rememberLazyListState()
+                    DisposableEffect(row.picks) {
+                        // The list stays at the first card it shows, which would hide one that an undo brings back before it
+                        if (!listState.canScrollBackward) listState.requestScrollToItem(0)
+                        onDispose {}
+                    }
+                    LazyRow(
+                        state = listState,
+                        contentPadding = PaddingValues(MaterialTheme.padding.small),
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                    ) {
+                        items(
+                            items = row.picks,
+                            key = { it.series.id },
+                        ) { pick ->
+                            Box(
+                                modifier = Modifier
+                                    .animateItem()
+                                    .width(96.dp)
+                                    .onSeen { onPickSeen(pick) },
+                            ) {
+                                MangaComfortableGridItem(
+                                    title = pick.series.title,
+                                    titleMaxLines = 3,
+                                    coverData = pick.series.toMangaCover(),
+                                    coverBadgeStart = { InLibraryBadge(enabled = pick.series.id in libraryIds) },
+                                    onClick = { onClickPick(pick) },
+                                    onLongClick = { onLongClickPick(pick) },
+                                )
+                            }
                         }
+                    }
+                }
+            }
+            if (index == minOf(1, rows.lastIndex)) {
+                item(key = "browse-by-mood") {
+                    FilledTonalButton(
+                        onClick = onMood,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(stringResource(MR.strings.mood_browse), Modifier.weight(1f))
+                        Icon(MaterialSymbols.AutoMirroredRounded.ArrowForward, contentDescription = null)
                     }
                 }
             }

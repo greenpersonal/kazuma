@@ -48,6 +48,7 @@ import mihon.domain.discover.model.DiscoverRow
 import mihon.feature.bulklink.BulkLinkTrackersScreen
 import mihon.feature.discover.DiscoverChartScreen
 import mihon.feature.discover.DiscoverMangaScreen
+import mihon.feature.discover.DiscoverMoodScreen
 import mihon.feature.discover.DiscoverQueueScreen
 import mihon.feature.discover.DiscoverRowScreen
 import mihon.feature.discover.MangaSeriesInfoScreen
@@ -95,6 +96,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
     entry<RelatedMangaRoute> { route ->
         RelatedMangaScreen(route.mangaId)
     }
+    entry<DiscoverMoodRoute> { DiscoverMoodScreen() }
     entry<DiscoverQueueRoute> {
         DiscoverQueueScreen()
     }

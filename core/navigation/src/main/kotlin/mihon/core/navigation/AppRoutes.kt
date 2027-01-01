@@ -42,6 +42,9 @@ data class RelatedMangaRoute(val mangaId: Long) : NavKey
 data object DiscoverQueueRoute : NavKey
 
 @Serializable
+data object DiscoverMoodRoute : NavKey
+
+@Serializable
 data class DiscoverFilterRoute(
     val term: String,
     val creator: Boolean,

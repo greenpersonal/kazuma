@@ -19,6 +19,7 @@ import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import kotlinx.coroutines.launch
 import mihon.core.navigation.DiscoverMangaRoute
+import mihon.core.navigation.DiscoverMoodRoute
 import mihon.core.navigation.DiscoverQueueRoute
 import mihon.core.navigation.DiscoverRowRoute
 import mihon.core.navigation.LocalNavigator
@@ -122,6 +123,7 @@ private fun ForYouContent(
         state = state,
         contentPadding = contentPadding,
         onRefresh = viewModel::refresh,
+        onMood = { navigator.push(DiscoverMoodRoute) },
         onClickPick = { navigator.push(DiscoverMangaRoute(it.series.id)) },
         onLongClickPick = { pickInSheet = it },
         onClickRow = { navigator.push(DiscoverRowRoute(it.type.name, it.subject)) },

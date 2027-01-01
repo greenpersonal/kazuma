@@ -12,6 +12,10 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+### Added
+
+- Browse by mood in Discover. Choose one mood, mix two or let Kazuma surprise you.
+
 ## [v1.5.0] - 2026-12-31
 
 ### Added
