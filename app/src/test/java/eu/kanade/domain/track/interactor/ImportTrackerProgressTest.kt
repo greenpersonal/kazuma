@@ -12,6 +12,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
+import mihon.core.common.MangaOrdinal
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.chapter.model.Chapter
@@ -21,7 +22,14 @@ import tachiyomi.domain.track.model.Track
 
 class ImportTrackerProgressTest {
     private val chapters = (1L..5L).map {
-        Chapter.create().copy(id = it, number = "$it", mangaId = 7, sourceOrder = 5 - it, read = it == 1L)
+        Chapter.create().copy(
+            id = it,
+            number = MangaOrdinal.parse("$it"),
+            mangaId = 7,
+            sourceOrder = 5 - it,
+            read =
+            it == 1L,
+        )
     }
     private val paused = mockk<Preference<Boolean>>(relaxed = true) { every { get() } returns false }
     private val prefs = mockk<TrackPreferences> {
@@ -29,7 +37,7 @@ class ImportTrackerProgressTest {
         every { progressPaused(7) } returns paused
     }
     private val base = mockk<BasePreferences> { every { incognitoMode.get() } returns false }
-    private val first = Track(1, 7, 1, 10, null, "Series", 1.0, 5, 1, 0.0, "", null, null, false)
+    private val first = Track(1, 7, 1, 10, null, "Series", 0.0, 1.0, 0, 5, 1, 0.0, "", null, null, false)
     private val second = first.copy(id = 2, trackerId = 2, status = 0)
     private val tracks = mockk<GetTracks> { coEvery { requireTracks(7) } returns listOf(first, second) }
     private val repo = mockk<ChapterRepository> {
@@ -43,7 +51,7 @@ class ImportTrackerProgressTest {
         every { getReadingStatus() } returns item.status
         every { getRereadingStatus() } returns 6
         every { getCompletionStatus() } returns 2
-        coEvery { readProgress(any()) } returns item.copy(lastChapterRead = progress).toDbTrack()
+        coEvery { readProgress(any()) } returns item.copy(lastReadChapter = progress).toDbTrack()
     }
 
     private val one = service(first, 3.0)
@@ -95,7 +103,7 @@ class ImportTrackerProgressTest {
     fun manualMoveDuringLookupCancelsImport() = runTest {
         coEvery { two.readProgress(any()) } answers {
             every { paused.get() } returns true
-            second.copy(lastChapterRead = 5.0).toDbTrack()
+            second.copy(lastReadChapter = 5.0).toDbTrack()
         }
         importer.await(7, true) shouldBe null
         coVerify(exactly = 0) { val _ = repo.updateReadIfUnchanged(any(), any(), any(), any()) }
@@ -103,8 +111,8 @@ class ImportTrackerProgressTest {
 
     @Test
     fun completedIsEligibleAndPlanToReadIsIgnored() = runTest {
-        coEvery { one.readProgress(any()) } returns first.copy(lastChapterRead = 5.0, status = 2).toDbTrack()
-        coEvery { two.readProgress(any()) } returns second.copy(lastChapterRead = 10.0, status = 4).toDbTrack()
+        coEvery { one.readProgress(any()) } returns first.copy(lastReadChapter = 5.0, status = 2).toDbTrack()
+        coEvery { two.readProgress(any()) } returns second.copy(lastReadChapter = 10.0, status = 4).toDbTrack()
         importer.await(7, false)?.service shouldBe "Tracker 1"
     }
 
@@ -130,7 +138,7 @@ class ImportTrackerProgressTest {
         chaptersToImport(gap, 3.0) shouldBe emptyList()
         chaptersToImport(gap, 4.5) shouldBe listOf(chapters[3])
         chaptersToImport(chapters, Double.NaN) shouldBe emptyList()
-        chaptersToImport(chapters + chapters.last().copy(number = "1"), 5.0) shouldBe emptyList()
+        chaptersToImport(chapters + chapters.last().copy(number = MangaOrdinal("1")), 5.0) shouldBe emptyList()
         chaptersToImport(chapters.map { it.copy(lastPageRead = 2) }, 4.0) shouldBe emptyList()
     }
 }

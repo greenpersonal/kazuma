@@ -87,7 +87,7 @@ class ImportTrackerProgress(
             if (!enabled(id)) return@withLock null
             synchronized(checks) { checks[id] = TimeSource.Monotonic.markNow() }
             val pending = chaptersToImport(before, highest)
-            val number = pending.maxOfOrNull { it.chapterNumber } ?: return@withLock null
+            val number = pending.maxOfOrNull { requireNotNull(it.number).value } ?: return@withLock null
             val ids = pending.mapTo(mutableSetOf()) { it.id }
             if (!chapters.updateReadIfUnchanged(id, before, ids, true)) return@withLock null
             Change(id, name, number, ids, before.map { if (it.id in ids) it.copy(read = true) else it })
@@ -105,12 +105,17 @@ class ImportTrackerProgress(
 
 internal fun chaptersToImport(chapters: List<Chapter>, progress: Double): List<Chapter> {
     if (!progress.isFinite() || progress <= 0) return emptyList()
-    val ordered = chapters.filter { it.isRecognizedNumber && it.chapterNumber.isFinite() }
+    val ordered = chapters.filter { it.number?.value?.isFinite() == true }
         .sortedByDescending { it.sourceOrder }
-    val local = ordered.filter { it.read }.maxOfOrNull { it.chapterNumber } ?: 0.0
+    val local = ordered.filter { it.read }.maxOfOrNull { requireNotNull(it.number).value } ?: 0.0
     if (progress <= local) return emptyList()
     // Volume resets make tracker numbers ambiguous. Never skip over an in-progress chapter.
-    if (ordered.zipWithNext().any { (a, b) -> b.chapterNumber < a.chapterNumber }) return emptyList()
-    val pending = ordered.filter { !it.read && it.chapterNumber > local && it.chapterNumber <= progress }
+    if (ordered.zipWithNext().any { (a, b) -> requireNotNull(b.number).value < requireNotNull(a.number).value }) {
+        return emptyList()
+    }
+    val pending = ordered.filter {
+        !it.read && requireNotNull(it.number).value > local &&
+            requireNotNull(it.number).value <= progress
+    }
     return if (pending.any { it.lastPageRead > 0 }) emptyList() else pending
 }

@@ -39,7 +39,6 @@ class AnilistApi(
     val trackerId: Long,
     val client: OkHttpClient,
     interceptor: AnilistInterceptor,
-    private val timeZoneContext: TimeZoneContext,
 ) {
 
     private val authClient = client.newBuilder()
@@ -86,6 +85,7 @@ class AnilistApi(
             .mutation(
                 AniListAddMangaMutation(
                     manga_id = track.remote_id.toInt(),
+                    progressVolumes = track.last_volume_read.toInt(),
                     progress = track.last_chapter_read.toInt(),
                     status = track.toApiStatus(),
                     private = track.private,
@@ -112,6 +112,7 @@ class AnilistApi(
             .mutation(
                 AniListUpdateMangaMutation(
                     library_id = libraryId.toInt(),
+                    progressVolumes = track.last_volume_read.toInt(),
                     progress = track.last_chapter_read.toInt(),
                     status = track.toApiStatus(),
                     private = track.private,
@@ -263,7 +264,7 @@ class AnilistApi(
 
     private fun createFuzzyDate(trackDate: TrackDate?): FuzzyDateInput {
         // all absent/null
-        val date = trackDate?.toLocalDate(timeZoneContext.currentTimeZone()) ?: return FuzzyDateInput()
+        val date = trackDate?.toLocalDate(TimeZoneContext.System.currentTimeZone()) ?: return FuzzyDateInput()
 
         return FuzzyDateInput(
             year = Optional.present(date.year),

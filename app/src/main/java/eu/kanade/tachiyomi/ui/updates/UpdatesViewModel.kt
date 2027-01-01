@@ -80,7 +80,6 @@ class UpdatesViewModel(
     private val getChapter: GetChapter,
     private val libraryPreferences: LibraryPreferences,
     private val updatesPreferences: UpdatesPreferences,
-    private val timeZoneContext: TimeZoneContext,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -166,7 +165,7 @@ class UpdatesViewModel(
             .distinctUntilChanged()
             .flatMapLatest {
                 getUpdates.subscribe(
-                    Clock.System.now().minus(3, DateTimeUnit.MONTH, timeZoneContext.currentTimeZone()),
+                    Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZoneContext.System.currentTimeZone()),
                     unread = it.filterUnread.toBooleanOrNull(),
                     started = it.filterStarted.toBooleanOrNull(),
                     bookmarked = it.filterBookmarked.toBooleanOrNull(),

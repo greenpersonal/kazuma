@@ -120,7 +120,6 @@ private fun HistoryScreenContent(
     val timeFormatter = remember(timeFormat, locale, is24HourSystem) {
         UiPreferences.timeFormat(timeFormat, locale.platformLocale, is24HourSystem)
     }
-    val timeZone = context.appGraph.timeZoneContext.currentTimeZone()
 
     FastScrollLazyColumn(
         contentPadding = contentPadding,
@@ -158,7 +157,6 @@ private fun HistoryScreenContent(
                         onLongClick = { onToggleSelection(value.id) },
                         history = value,
                         timeFormatter = timeFormatter,
-                        timeZone = timeZone,
                         onClickCover = { onClickCover(value) },
                         onClickResume = {
                             if (selectedIds.isEmpty()) onClickResume(value) else onToggleSelection(value.id)

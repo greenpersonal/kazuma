@@ -1,6 +1,8 @@
 package eu.kanade.domain.track.interactor
 
 import dev.zacsweers.metro.Inject
+import eu.kanade.domain.track.model.hasNewChapter
+import eu.kanade.domain.track.model.hasNewVolume
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.tachiyomi.data.database.models.Track
@@ -13,6 +15,8 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.toReadingProgress
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.interactor.UpsertTrack
@@ -27,50 +31,74 @@ class AddTracks(
     private val getHistory: GetHistory,
 ) {
 
-    // TODO: update all trackers based on common data
     suspend fun bind(tracker: Tracker, item: Track, mangaId: Long) = withContext(Dispatchers.IO) {
         val allChapters = getChaptersByMangaId.await(mangaId)
         val hasReadChapters = allChapters.any { it.read }
         val bound = tracker.bind(item, hasReadChapters)
 
-        var track = requireNotNull(bound.toDomainTrack(idRequired = false)).copy(mangaId = mangaId)
-
+        val track = requireNotNull(bound.toDomainTrack(idRequired = false)).copy(mangaId = mangaId)
         upsertTrack.save(track)
 
-        // TODO: merge into [SyncChapterProgressWithTrack]?
-        // Update chapter progress if newer chapters marked read locally
-        if (hasReadChapters) {
-            val latestLocalReadChapterNumber = allChapters
-                .filter { it.isRecognizedNumber }
-                .sortedBy { it.chapterNumber }
-                .takeWhile { it.read }
-                .lastOrNull()
-                ?.chapterNumber ?: -1.0
-
-            val readDates = getHistory.await(mangaId).mapNotNull { it.readAt }
-            val startDate = track.startDate ?: readDates.minOrNull()?.let(tracker::toTrackDate)
-            val progress = maxOf(track.lastChapterRead, latestLocalReadChapterNumber)
-            val completed = progress > track.lastChapterRead && track.totalChapters > 0 &&
-                progress == track.totalChapters.toDouble()
-            val finishDate = if (completed && tracker.supportsReadingDates) {
-                track.finishDate ?: tracker.toTrackDate(readDates.maxOrNull() ?: Clock.System.now())
-            } else {
-                track.finishDate
-            }
-            val synced = track.copy(
-                lastChapterRead = progress,
-                startDate = if (tracker.supportsReadingDates) startDate else track.startDate,
-                finishDate = finishDate,
-                status = if (completed) tracker.getCompletionStatus() else track.status,
-            )
-            if (synced != track) {
-                val updated = tracker.update(synced.toDbTrack())
-                track = requireNotNull(updated.toDomainTrack(idRequired = false)).copy(mangaId = mangaId)
-                upsertTrack.save(track)
-            }
+        if (tracker is EnhancedTracker) {
+            syncChapterProgressWithTrack.await(mangaId, track, tracker)
+            return@withContext
         }
 
-        syncChapterProgressWithTrack.await(mangaId, track, tracker)
+        if (!hasReadChapters) return@withContext
+
+        val progress = allChapters.filter { it.number?.isKnown == true }
+            .sortedWith(Chapter.naturalSort)
+            .takeWhile { it.read }
+            .toReadingProgress()
+        val hasNewVolume = progress.hasNewVolume(track, tracker)
+        val hasNewChapter = progress.hasNewChapter(track, tracker)
+        val lastReadChapter = progress.number ?: 0.0
+        val readDates = if (tracker.supportsReadingDates) {
+            getHistory.await(mangaId).mapNotNull { it.readAt }
+        } else {
+            emptyList()
+        }
+        val startDate = if (tracker.supportsReadingDates) {
+            track.startDate ?: readDates.minOrNull()?.let(tracker::toTrackDate)
+        } else {
+            track.startDate
+        }
+        val isCompleting = hasNewChapter &&
+            track.totalChapters > 0 &&
+            lastReadChapter.toLong() == track.totalChapters
+        val finishDate = if (isCompleting && tracker.supportsReadingDates) {
+            track.finishDate
+                ?: readDates.maxOrNull()?.let(tracker::toTrackDate)
+                ?: tracker.toTrackDate(Clock.System.now())
+        } else {
+            track.finishDate
+        }
+
+        if (!hasNewVolume && !hasNewChapter && startDate == track.startDate && finishDate == track.finishDate) {
+            return@withContext
+        }
+
+        val progressVolume = progress.volume?.takeIf { tracker.supportsVolumes } ?: 0.0
+        val completedVolume = if (isCompleting && tracker.supportsVolumes && track.totalVolumes > 0) {
+            track.totalVolumes.toDouble()
+        } else {
+            0.0
+        }
+        val updatedTrack = track
+            .copy(
+                lastReadVolume = maxOf(track.lastReadVolume, progressVolume, completedVolume),
+                lastReadChapter = if (hasNewChapter) {
+                    maxOf(track.lastReadChapter, lastReadChapter)
+                } else {
+                    track.lastReadChapter
+                },
+                status = if (isCompleting) tracker.getCompletionStatus() else track.status,
+                startDate = startDate,
+                finishDate = finishDate,
+            )
+            .toDbTrack()
+        val updated = tracker.update(updatedTrack, hasNewChapter)
+        upsertTrack.save(requireNotNull(updated.toDomainTrack(idRequired = false)).copy(mangaId = mangaId))
     }
 
     suspend fun bindEnhancedTrackers(manga: Manga, source: Source) = withContext(Dispatchers.IO) {
@@ -81,14 +109,7 @@ class AddTracks(
                 try {
                     service.match(manga)?.let { track ->
                         track.manga_id = manga.id
-                        val _ = (service as Tracker).bind(track)
-                        upsertTrack.await(track.toDomainTrack(idRequired = false)!!)
-
-                        syncChapterProgressWithTrack.await(
-                            manga.id,
-                            track.toDomainTrack(idRequired = false)!!,
-                            service,
-                        )
+                        bind(service as Tracker, track, manga.id)
                     }
                 } catch (e: Exception) {
                     logcat(

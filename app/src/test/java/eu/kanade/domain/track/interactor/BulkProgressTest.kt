@@ -8,6 +8,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
+import mihon.core.common.MangaOrdinal
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
@@ -17,7 +18,7 @@ import tachiyomi.domain.track.interactor.UpsertTrack
 class BulkProgressTest {
     private val chapters = mockk<GetChaptersByMangaId> {
         coEvery { await(7) } returns (1..4).map {
-            Chapter.create().copy(number = it.toString(), read = it != 3)
+            Chapter.create().copy(number = MangaOrdinal.of(it.toDouble()), read = it != 3)
         }
     }
     private val history = mockk<GetHistory> { coEvery { await(7) } returns emptyList() }
@@ -30,6 +31,8 @@ class BulkProgressTest {
     }
     private val tracker = mockk<Tracker> {
         every { supportsReadingDates } returns false
+        every { supportsVolumes } returns false
+        every { supportsFractionalChapters } returns true
         coEvery { bind(any(), true) } returns item
         coEvery { update(any(), any()) } answers { firstArg() }
     }
@@ -37,8 +40,8 @@ class BulkProgressTest {
     @Test
     fun `Uploads only continuous local progress when linking`() = runTest {
         addTracks.bind(tracker, item, 7)
-        coVerify(exactly = 1) { val _ = tracker.update(match { it.last_chapter_read == 2.0 }, false) }
-        coVerify { store.save(match { it.lastChapterRead == 2.0 && it.mangaId == 7L }) }
+        coVerify(exactly = 1) { val _ = tracker.update(match { it.last_chapter_read == 2.0 }, true) }
+        coVerify { store.save(match { it.lastReadChapter == 2.0 && it.mangaId == 7L }) }
     }
 
     @Test
@@ -46,7 +49,7 @@ class BulkProgressTest {
         item.last_chapter_read = 10.0
         addTracks.bind(tracker, item, 7)
         coVerify(exactly = 0) { val _ = tracker.update(any(), any()) }
-        coVerify { store.save(match { it.lastChapterRead == 10.0 }) }
+        coVerify { store.save(match { it.lastReadChapter == 10.0 }) }
     }
 
     @Test

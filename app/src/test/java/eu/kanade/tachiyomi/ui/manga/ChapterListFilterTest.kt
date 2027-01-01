@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.manga
 
 import eu.kanade.tachiyomi.data.download.model.Download
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -11,7 +12,7 @@ class ChapterListFilterTest {
         ChapterList.Item(
             chapter = Chapter.create().copy(
                 id = id,
-                number = id.toString(),
+                number = MangaOrdinal.parse(id.toString()),
                 read = id == 3L,
                 bookmark = id != 4L,
             ),

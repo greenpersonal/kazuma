@@ -16,7 +16,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import eu.kanade.presentation.components.AppBar
@@ -29,7 +28,7 @@ import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-import mihon.app.di.appGraph
+import kotlinx.datetime.TimeZoneContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.CalendarMonth
 import mihon.icons.materialsymbols.rounded.Delete
@@ -103,7 +102,7 @@ fun UpdateScreen(
                         )
                     }
                 } else {
-                    val timeZone = LocalContext.current.appGraph.timeZoneContext.currentTimeZone()
+                    val timeZone = TimeZoneContext.System.currentTimeZone()
                     val uiModels = remember(state.items, timeZone, expanded) {
                         state.getUiModel(timeZone, expanded.toSet())
                     }

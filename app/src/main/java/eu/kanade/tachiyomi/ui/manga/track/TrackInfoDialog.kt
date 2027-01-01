@@ -64,6 +64,7 @@ import eu.kanade.presentation.track.TrackerSearch
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.util.lang.toLocalDate
@@ -116,6 +117,7 @@ import tachiyomi.presentation.core.components.material.AlertDialogContent
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Clock
+import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
 
 @Serializable
 data class TrackInfoDialogHomeRoute(
@@ -321,7 +323,10 @@ class TrackInfoDialogHomeViewModel(
 
     fun togglePrivate(item: TrackItem) {
         appScope.launch {
-            item.tracker.setRemotePrivate(item.track!!.toDbTrack(), !item.track.private)
+            val track = item.track!!
+            item.tracker.updateWithRefresh(track, context) {
+                item.tracker.setRemotePrivate(it, !track.private)
+            }
         }
     }
 
@@ -350,6 +355,7 @@ data class TrackStatusSelectorRoute(
 @Composable
 fun TrackStatusSelectorScreen(track: Track, serviceId: Long) {
     val navigator = LocalNavigator.current
+    val context = LocalContext.current.applicationContext
     val viewModel =
         assistedMetroViewModel<TrackStatusSelectorViewModel, TrackStatusSelectorViewModel.Factory> {
             create(track = track, trackerId = serviceId)
@@ -360,7 +366,7 @@ fun TrackStatusSelectorScreen(track: Track, serviceId: Long) {
         onSelectionChange = viewModel::setSelection,
         selections = remember { viewModel.getSelections() },
         onConfirm = {
-            viewModel.setStatus()
+            viewModel.setStatus(context)
             navigator.pop()
         },
         onDismissRequest = navigator::pop,
@@ -395,9 +401,11 @@ class TrackStatusSelectorViewModel(
         state.update { it.copy(selection = selection) }
     }
 
-    fun setStatus() {
+    fun setStatus(context: Context) {
         appScope.launch {
-            tracker.setRemoteStatus(track.toDbTrack(), state.value.selection)
+            tracker.updateWithRefresh(track, context) {
+                tracker.setRemoteStatus(it, state.value.selection)
+            }
         }
     }
 
@@ -416,6 +424,7 @@ data class TrackChapterSelectorRoute(
 @Composable
 fun TrackChapterSelectorScreen(track: Track, serviceId: Long) {
     val navigator = LocalNavigator.current
+    val context = LocalContext.current.applicationContext
     val viewModel =
         assistedMetroViewModel<TrackChapterSelectorViewModel, TrackChapterSelectorViewModel.Factory> {
             create(track = track, trackerId = serviceId)
@@ -427,7 +436,7 @@ fun TrackChapterSelectorScreen(track: Track, serviceId: Long) {
         onSelectionChange = viewModel::setSelection,
         range = remember { viewModel.getRange() },
         onConfirm = {
-            viewModel.setChapter()
+            viewModel.setChapter(context)
             navigator.pop()
         },
         onDismissRequest = navigator::pop,
@@ -443,7 +452,7 @@ class TrackChapterSelectorViewModel(
 ) : ViewModel() {
 
     val state: StateFlow<TrackChapterSelectorViewModel.State>
-        field = MutableStateFlow<TrackChapterSelectorViewModel.State>(State(track.lastChapterRead.toInt()))
+        field = MutableStateFlow<TrackChapterSelectorViewModel.State>(State(track.lastReadChapter.toInt()))
 
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey
@@ -467,9 +476,11 @@ class TrackChapterSelectorViewModel(
         state.update { it.copy(selection = selection) }
     }
 
-    fun setChapter() {
+    fun setChapter(context: Context) {
         appScope.launch {
-            tracker.setRemoteLastChapterRead(track.toDbTrack(), state.value.selection)
+            tracker.updateWithRefresh(track, context) {
+                tracker.setRemoteLastChapterRead(it, state.value.selection)
+            }
         }
     }
 
@@ -488,6 +499,7 @@ data class TrackScoreSelectorRoute(
 @Composable
 fun TrackScoreSelectorScreen(track: Track, serviceId: Long) {
     val navigator = LocalNavigator.current
+    val context = LocalContext.current.applicationContext
     val viewModel =
         assistedMetroViewModel<TrackScoreSelectorViewModel, TrackScoreSelectorViewModel.Factory> {
             create(track = track, trackerId = serviceId)
@@ -499,7 +511,7 @@ fun TrackScoreSelectorScreen(track: Track, serviceId: Long) {
         onSelectionChange = viewModel::setSelection,
         selections = remember { viewModel.getSelections() },
         onConfirm = {
-            viewModel.setScore()
+            viewModel.setScore(context)
             navigator.pop()
         },
         onDismissRequest = navigator::pop,
@@ -538,9 +550,11 @@ class TrackScoreSelectorViewModel(
         state.update { it.copy(selection = selection) }
     }
 
-    fun setScore() {
+    fun setScore(context: Context) {
         appScope.launch {
-            tracker.setRemoteScore(track.toDbTrack(), state.value.selection)
+            tracker.updateWithRefresh(track, context) {
+                tracker.setRemoteScore(it, state.value.selection)
+            }
         }
     }
 
@@ -626,7 +640,7 @@ fun TrackDateSelectorScreen(
         formattedTime = time?.let { timeFormatter.format(it.toJavaLocalTime()) }.orEmpty(),
         canConfirm = trackDate != null,
         onConfirm = {
-            viewModel.setDate(trackDate!!)
+            viewModel.setDate(context.applicationContext, trackDate!!)
             navigator.pop()
         },
         onRemove = { viewModel.confirmRemoveDate(navigator) }.takeIf { canRemove },
@@ -640,7 +654,6 @@ class TrackDateSelectorViewModel(
     @Assisted private val trackerId: Long,
     @Assisted private val start: Boolean,
     @AppCoroutineScope private val appScope: CoroutineScope,
-    private val timeZoneContext: TimeZoneContext,
     trackerManager: TrackerManager,
 ) : ViewModel() {
 
@@ -656,7 +669,7 @@ class TrackDateSelectorViewModel(
     val needsTime: Boolean = tracker.keepsTimeOfReadingDates
 
     private val initial: LocalDateTime = run {
-        val timeZone = timeZoneContext.currentTimeZone()
+        val timeZone = TimeZoneContext.System.currentTimeZone()
         val current = (if (start) track.startDate else track.finishDate)?.toInstant(timeZone) ?: Clock.System.now()
         current.toLocalDateTime(timeZone)
     }
@@ -664,7 +677,7 @@ class TrackDateSelectorViewModel(
     val initialTime: LocalTime = initial.time
 
     fun getSelectableDates(): TrackSelectableDates {
-        val timeZone = timeZoneContext.currentTimeZone()
+        val timeZone = TimeZoneContext.System.currentTimeZone()
         return TrackSelectableDates(
             start = start,
             startDate = track.startDate?.toLocalDate(timeZone),
@@ -674,7 +687,7 @@ class TrackDateSelectorViewModel(
     }
 
     private fun getSelectableTimes(date: LocalDate): TrackSelectableTimes {
-        val timeZone = timeZoneContext.currentTimeZone()
+        val timeZone = TimeZoneContext.System.currentTimeZone()
         return TrackSelectableTimes(
             date = date,
             start = start,
@@ -692,12 +705,14 @@ class TrackDateSelectorViewModel(
         return getSelectableTimes(date).select(time)?.let(TrackDate::Moment)
     }
 
-    fun setDate(date: TrackDate) {
+    fun setDate(context: Context, date: TrackDate) {
         appScope.launch {
-            if (start) {
-                tracker.setRemoteStartDate(track.toDbTrack(), date)
-            } else {
-                tracker.setRemoteFinishDate(track.toDbTrack(), date)
+            tracker.updateWithRefresh(track, context) {
+                if (start) {
+                    tracker.setRemoteStartDate(it, date)
+                } else {
+                    tracker.setRemoteFinishDate(it, date)
+                }
             }
         }
     }
@@ -721,6 +736,7 @@ fun TrackDateRemoverScreen(
     start: Boolean,
 ) {
     val navigator = LocalNavigator.current
+    val context = LocalContext.current.applicationContext
     val viewModel = assistedMetroViewModel<TrackDateRemoverViewModel, TrackDateRemoverViewModel.Factory> {
         create(track = track, trackerId = serviceId, start = start)
     }
@@ -758,7 +774,7 @@ fun TrackDateRemoverScreen(
                 }
                 FilledTonalButton(
                     onClick = {
-                        viewModel.removeDate()
+                        viewModel.removeDate(context)
                         navigator.popTo { it is TrackInfoDialogHomeRoute }
                     },
                     colors = ButtonDefaults.filledTonalButtonColors(
@@ -793,15 +809,40 @@ class TrackDateRemoverViewModel(
 
     fun getServiceName() = tracker.name
 
-    fun removeDate() {
+    fun removeDate(context: Context) {
         appScope.launch {
-            if (start) {
-                tracker.setRemoteStartDate(track.toDbTrack(), null)
-            } else {
-                tracker.setRemoteFinishDate(track.toDbTrack(), null)
+            tracker.updateWithRefresh(track, context) {
+                if (start) {
+                    tracker.setRemoteStartDate(it, null)
+                } else {
+                    tracker.setRemoteFinishDate(it, null)
+                }
             }
         }
     }
+}
+
+private suspend fun Tracker.updateWithRefresh(
+    track: Track,
+    context: Context,
+    update: suspend (DbTrack) -> Unit,
+) {
+    val dbTrack = track.toDbTrack()
+    val current = if (supportsVolumes) {
+        try {
+            withContext(Dispatchers.IO) { refresh(dbTrack) }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.ERROR, e) { "Failed to refresh track data id=$id" }
+            withContext(Dispatchers.Main) {
+                context.toast(context.stringResource(MR.strings.track_error, name, e.message ?: ""))
+            }
+            return
+        }
+    } else {
+        dbTrack
+    }
+    update(current)
 }
 
 @Serializable
@@ -857,6 +898,7 @@ class TrackerSearchViewModel(
     @Assisted private val trackerId: Long,
     @AppCoroutineScope private val appScope: CoroutineScope,
     trackerManager: TrackerManager,
+    getManga: GetManga,
 ) : ViewModel() {
 
     val state: StateFlow<TrackerSearchViewModel.State>
@@ -883,11 +925,16 @@ class TrackerSearchViewModel(
     init {
         // Run search on first launch
         if (initialQuery.isNotBlank()) {
-            trackingSearch(initialQuery)
+            viewModelScope.launch {
+                val trackers = getManga.await(mangaId)?.trackers.orEmpty()
+                val remoteId = trackers.entries.find { it.key.trackerId == trackerId }?.value
+                val isTracked = currentUrl != null
+                trackingSearch(initialQuery, remoteId.takeUnless { isTracked })
+            }
         }
     }
 
-    fun trackingSearch(query: String) {
+    fun trackingSearch(query: String, remoteId: String? = null) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             // To show loading state
@@ -895,7 +942,9 @@ class TrackerSearchViewModel(
 
             val result = withContext(Dispatchers.IO) {
                 try {
-                    val results = tracker.search(query).distinctBy { it.remote_id }
+                    val results = remoteId?.let { findById(it) }.orEmpty()
+                        .ifEmpty { tracker.search(query) }
+                        .distinctBy { it.remote_id }
                     Result.success(results)
                 } catch (e: Throwable) {
                     if (e is CancellationException) throw e
@@ -908,6 +957,16 @@ class TrackerSearchViewModel(
                     selected = result.getOrNull()?.find { it.tracking_url == currentUrl },
                 )
             }
+        }
+    }
+
+    private suspend fun findById(remoteId: String): List<TrackSearch> {
+        return try {
+            tracker.search("id:$remoteId")
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.ERROR, e)
+            emptyList()
         }
     }
 

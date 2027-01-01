@@ -23,10 +23,9 @@ class MangaRestorer(
     private val fetchInterval: FetchInterval,
     private val sourceManager: SourceManager,
     private val json: Json,
-    timeZoneContext: TimeZoneContext,
 ) {
 
-    private val timeZone = timeZoneContext.currentTimeZone()
+    private val timeZone = TimeZoneContext.System.currentTimeZone()
     private val now = Clock.System.now().toLocalDateTime(timeZone)
     private val currentFetchWindow = fetchInterval.getWindow(now.date)
 

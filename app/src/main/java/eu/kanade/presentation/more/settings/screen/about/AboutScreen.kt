@@ -42,6 +42,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import logcat.LogPriority
 import mihon.app.di.appGraph
@@ -274,7 +275,7 @@ internal fun getFormattedBuildTime(context: Context): String {
     return try {
         val uiPreferences = context.appGraph.uiPreferences
         Instant.parse(BuildConfig.BUILD_TIME)
-            .toLocalDateTime(context.appGraph.timeZoneContext.currentTimeZone())
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
             .toDateTimestampString(
                 UiPreferences.dateTimeFormat(
                     uiPreferences.dateFormat.get(),

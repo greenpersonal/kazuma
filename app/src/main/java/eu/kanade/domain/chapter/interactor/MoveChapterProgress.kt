@@ -54,18 +54,28 @@ class MoveChapterProgress(
                 failed = true
                 continue
             }
-            if (track.lastChapterRead == progress && progress == 0.0) continue
+            val volume = if (tracker.supportsVolumes) {
+                plan.trackerVolume ?: track.lastReadVolume
+            } else {
+                track.lastReadVolume
+            }
+            if (track.lastReadChapter == progress && track.lastReadVolume == volume && progress == 0.0) continue
             try {
-                val rewind = progress < track.lastChapterRead
+                val rewind = progress < track.lastReadChapter || volume < track.lastReadVolume
                 val status = when {
                     track.status == tracker.getRereadingStatus() -> track.status
                     track.status == tracker.getCompletionStatus() && !rewind -> track.status
                     progress > 0 || track.status == tracker.getCompletionStatus() -> tracker.getReadingStatus()
                     else -> track.status
                 }
-                if (track.lastChapterRead == progress && track.status == status) continue
+                if (track.lastReadChapter == progress && track.lastReadVolume == volume &&
+                    track.status == status
+                ) {
+                    continue
+                }
                 val updated = track.copy(
-                    lastChapterRead = progress,
+                    lastReadChapter = progress,
+                    lastReadVolume = volume,
                     status = status,
                     finishDate = track.finishDate.takeUnless {
                         rewind && track.status == tracker.getCompletionStatus()

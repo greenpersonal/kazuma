@@ -12,6 +12,26 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+### Added
+- Save more details from the source in ComicInfo.xml when downloading, and read them in local source ([@AntsyLich](https://github.com/AntsyLich))
+- Add entry level ComicInfo.xml for downloads, which local source can read ([@AntsyLich](https://github.com/AntsyLich))
+- Look up an entry on a tracker by the ID its source gives instead of its title, and find duplicates by that ID ([@AntsyLich](https://github.com/AntsyLich))
+- Use the other titles of an entry in the duplicate check ([@AntsyLich](https://github.com/AntsyLich))
+- Use the other titles of an entry in migration ([@AntsyLich](https://github.com/AntsyLich))
+- Use the other titles of an entry in library and history search ([@AntsyLich](https://github.com/AntsyLich))
+- Show and search an entry's own language in the library instead of the source's ([@AntsyLich](https://github.com/AntsyLich))
+- Update the read volumes on supported trackers ([@AntsyLich](https://github.com/AntsyLich))
+
+### Changed
+- Sort chapters by volume before chapter number, and order chapter numbers like versions so 1.10 comes after 1.9 ([@AntsyLich](https://github.com/AntsyLich))
+
+### Improved
+- Find entries in migration even if their title is in capitals ([@AntsyLich](https://github.com/AntsyLich))
+
+### Fixed
+- Fix updates to Hikka removing the read volumes and the note set there ([@AntsyLich](https://github.com/AntsyLich))
+- Fix chapters without a number and chapters in different volumes being treated as duplicates of each other ([@AntsyLich](https://github.com/AntsyLich))
+
 ## [v1.6.0] - 2027-01-01
 
 ### Added

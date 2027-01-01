@@ -7,12 +7,13 @@ data class MoveProgressPlan(
     val read: List<Chapter>,
     val unread: List<Chapter>,
     val trackerProgress: Double?,
+    val trackerVolume: Double?,
 ) {
     companion object {
         fun create(chapters: List<Chapter>, selectedId: Long): MoveProgressPlan? {
             val selected = chapters.find { it.id == selectedId } ?: return null
-            val earlier = if (chapters.all { it.isRecognizedNumber }) {
-                chapters.partition { it.chapterNumber < selected.chapterNumber }
+            val earlier = if (chapters.all { it.number?.isKnown == true }) {
+                chapters.partition { Chapter.naturalSort.compare(it, selected) < 0 }
             } else {
                 // Source order increases towards older chapters.
                 chapters.partition { it.sourceOrder > selected.sourceOrder }
@@ -20,10 +21,15 @@ data class MoveProgressPlan(
             val (before, remaining) = earlier
             val progress = when {
                 before.isEmpty() -> 0.0
-                before.all { it.isRecognizedNumber } -> before.maxOf { it.chapterNumber }
+                before.all { it.number?.isKnown == true } -> before.maxWith(Chapter.naturalSort).number?.value
                 else -> null
             }
-            return MoveProgressPlan(before, remaining, progress)
+            val volume = when {
+                before.isEmpty() -> 0.0
+                before.all { it.volume?.isKnown == true } -> before.maxWith(Chapter.naturalSort).volume?.value
+                else -> null
+            }
+            return MoveProgressPlan(before, remaining, progress, volume)
         }
     }
 }
