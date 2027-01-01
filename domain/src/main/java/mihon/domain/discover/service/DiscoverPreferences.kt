@@ -6,6 +6,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.serialization.json.Json
 import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.ChartFilter
+import mihon.domain.discover.model.MoodRelationship
 import mihon.domain.discover.model.PickFilter
 import mihon.domain.discover.model.SavedSearch
 import mihon.domain.discover.model.SeriesContentRating
@@ -40,6 +41,11 @@ class DiscoverPreferences(
             clearUnavailableRatings(globalContentRatings.get())
         }
     }
+
+    val hiddenMoodRelationships = preferenceStore.getEnumSet<MoodRelationship>(
+        "discover_mood_hidden_relationships",
+        emptySet(),
+    )
 
     val pickFilter: Preference<PickFilter> = preferenceStore.getObjectFromString(
         "discover_pick_filter",

@@ -50,7 +50,11 @@ class SearchMoods(
         if (sort == null) {
             val personal = feed.await()?.rows.orEmpty().flatMap { row -> row.picks.map { it.series.id } }.toSet()
             Batch(
-                matches = rankMoodMatches(loaded.flatMap { it.held }, personal),
+                matches = rankMoodMatches(
+                    loaded.flatMap { it.held },
+                    personal,
+                    mature = selection.moods.any { it.isMature },
+                ),
                 next = loaded.filter { it.page != null }.map { it.copy(held = emptyList()) },
             )
         } else {
@@ -64,7 +68,9 @@ class SearchMoods(
         val evidence = query.includedTags.mapTo(linkedSetOf()) { it.name }
         return copy(
             page = if (result.hasNext) page + 1 else null,
-            held = result.entries.map { MoodMatch(it, evidence, strength) },
+            held = result.entries
+                .filter { query.contentRatings.isEmpty() || it.series.contentRating in query.contentRatings }
+                .map { MoodMatch(it, evidence, strength) },
         )
     }
 

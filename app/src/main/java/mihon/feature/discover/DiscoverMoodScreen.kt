@@ -4,17 +4,25 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,7 +68,7 @@ fun DiscoverMoodScreen() {
     val model = metroViewModel<DiscoverMoodViewModel>()
     val state by model.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    val picker = rememberLazyGridState()
+    val picker = rememberLazyListState()
     BackHandler(enabled = state.results) { model.edit() }
     Scaffold(
         topBar = {
@@ -71,7 +79,7 @@ fun DiscoverMoodScreen() {
                     AppBarActions(
                         listOf(
                             filterAction(
-                                isFiltered = state.filter.isActive || state.sort != null,
+                                isFiltered = state.isFiltered || state.sort != null,
                                 onClick = { model.showFilters(true) },
                             ),
                         ),
@@ -88,18 +96,24 @@ fun DiscoverMoodScreen() {
             }
             val selected = state.selected
             val width = (148 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(width),
-                state = picker,
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(stringResource(MR.strings.mood_question), style = MaterialTheme.typography.headlineSmall)
-                }
-                items(Mood.entries, key = { it.name }) { mood ->
-                    MoodCard(mood, mood in selected, selected.size < 2 || mood in selected) { model.toggle(mood) }
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                val columns = ((maxWidth + 12.dp) / (width + 12.dp)).toInt().coerceAtLeast(1)
+                LazyColumn(state = picker, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        Text(stringResource(MR.strings.mood_question), style = MaterialTheme.typography.headlineSmall)
+                    }
+                    val (mature, general) = state.moods.partition { it.isMature }
+                    moodRows(general, columns, state, model::toggle)
+                    if (mature.isNotEmpty()) {
+                        item(key = "mature") {
+                            Text(
+                                stringResource(MR.strings.mood_mature),
+                                modifier = Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                        moodRows(mature, columns, state, model::toggle)
+                    }
                 }
             }
             val hint = when (selected.size) {
@@ -130,29 +144,52 @@ fun DiscoverMoodScreen() {
         MoodFilterSheet(
             state = state,
             onFilterChange = model::setFilter,
+            onHideRelationships = model::hideRelationships,
             onSortChange = model::setSort,
             onDismissRequest = { model.showFilters(false) },
         )
     }
 }
 
+private fun LazyListScope.moodRows(
+    moods: List<Mood>,
+    columns: Int,
+    state: DiscoverMoodViewModel.State,
+    toggle: (Mood) -> Unit,
+) {
+    items(moods.chunked(columns), key = { it.first().name }) { row ->
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            row.forEach { mood ->
+                MoodCard(mood, mood in state.selected, state.canPick(mood), Modifier.weight(1f).fillMaxHeight()) {
+                    toggle(mood)
+                }
+            }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
 @Composable
-private fun MoodCard(mood: Mood, checked: Boolean, enabled: Boolean, toggle: () -> Unit) {
+private fun MoodCard(mood: Mood, checked: Boolean, enabled: Boolean, modifier: Modifier, toggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     val tint = when (mood) {
-        Mood.Cozy, Mood.Butterflies, Mood.Warm, Mood.Laugh -> colors.tertiary
-        Mood.Guess, Mood.Think, Mood.Scare, Mood.Dark -> colors.secondary
+        Mood.Cozy, Mood.Butterflies, Mood.Warm, Mood.Laugh, Mood.Hungry, Mood.Nostalgia -> colors.tertiary
+        Mood.Guess, Mood.Think, Mood.Scare, Mood.Dark, Mood.Danger, Mood.Desires, Mood.Brutal -> colors.secondary
         else -> colors.primary
     }
     val path = remember(mood) { PathParser().parsePathString(mood.drawing).toPath() }
     Surface(
         shape = shape,
         color = if (checked) colors.primaryContainer else colors.surfaceContainer,
-        modifier = Modifier.then(if (checked) Modifier.border(2.dp, colors.primary, shape) else Modifier),
+        modifier = modifier.then(if (checked) Modifier.border(2.dp, colors.primary, shape) else Modifier),
     ) {
         Column(
-            Modifier.toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = { toggle() })
+            Modifier.fillMaxSize()
+                .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = { toggle() })
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -210,6 +247,13 @@ private fun MoodResults(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(bottom = 16.dp)) {
                 when {
+                    state.selected.any { it.requiresAdultRating } && state.filter.contentRatings.isNotEmpty() &&
+                        state.filter.contentRatings.none { it.isAdult } -> {
+                        Text(stringResource(MR.strings.mood_rating_conflict))
+                        TextButton(onClick = { model.showFilters(true) }) {
+                            Text(stringResource(MR.strings.action_filter))
+                        }
+                    }
                     state.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     state.failed -> {
                         Text(stringResource(MR.strings.mood_error))
@@ -274,6 +318,22 @@ private val Mood.drawing: String
         Mood.Inspire -> "M16 29V17Q15 4 29 4Q29 17 16 17 M16 23Q3 23 3 11Q16 11 16 23 M10 29H22"
         Mood.Dark -> "M20 3A13 13 0 1 0 29 21Q10 24 20 3Z M25 6V14 M21 10H29"
         Mood.Warm -> "M16 28L5 17C-4 5 11 0 16 10C21 0 36 5 27 17Z M10 16H14L16 13L18 19L20 16H23"
+        Mood.Hungry -> "M4 15H28Q28 27 16 27Q4 27 4 15Z M12 15L18 3 M17 15L25 5"
+        Mood.Nostalgia -> "M6 4H26V28H6Z M10 8H22V20H10Z M12 24H20"
+        Mood.Edge ->
+            "M16 3C17 9 24 12 24 17A8 7 0 0 1 8 17C8 13 11 12 12 9C14 11 16 8 16 3Z " +
+                "M7 29L25 25 M7 25L25 29"
+        Mood.Era -> "M3 5Q16 9 29 5 M6 13H26 M9 7V29 M23 7V29 M16 8V13"
+        Mood.Heat -> "M13 6A3 3 0 0 1 19 6V18A6 6 0 1 1 13 18Z M16 12V23 M23 7H27 M23 12H27"
+        Mood.Hours -> "M3 16A13 13 0 1 0 29 16A13 13 0 1 0 3 16 M16 8V16L21 20"
+        Mood.Danger -> "M16 28L5 17C-4 5 11 0 16 10C21 0 36 5 27 17Z M16 10L12 15L19 18L15 23"
+        Mood.Guilty -> "M5 4H27L16 17Z M16 17V28 M10 28H22 M10 9H22 M21 2L15 10"
+        Mood.Messy -> "M3 6C3 20 29 12 29 21C29 31 12 30 12 17C12 4 20 4 20 17C20 30 3 31 3 21C3 12 29 20 29 6"
+        Mood.Desires -> "M3 8Q16 13 29 8V16C29 25 21 27 16 20C11 27 3 25 3 16Z M8 15L13 17 M24 15L19 17"
+        Mood.Casual ->
+            "M13 21L10 24A5 5 0 0 1 3 17L9 11A5 5 0 0 1 16 11 " +
+                "M19 11L22 8A5 5 0 0 1 29 15L23 21A5 5 0 0 1 16 21 M11 4V7 M21 25V28"
+        Mood.Brutal -> "M5 4L23 22 M27 4L9 22 M19 26L27 18 M5 18L13 26 M23 22L28 28 M9 22L4 28"
     }
 
 private val Mood.label: StringResource
@@ -290,6 +350,18 @@ private val Mood.label: StringResource
         Mood.Inspire -> MR.strings.mood_inspire
         Mood.Dark -> MR.strings.mood_dark
         Mood.Warm -> MR.strings.mood_warm
+        Mood.Hungry -> MR.strings.mood_hungry
+        Mood.Nostalgia -> MR.strings.mood_nostalgia
+        Mood.Edge -> MR.strings.mood_edge
+        Mood.Era -> MR.strings.mood_era
+        Mood.Heat -> MR.strings.mood_heat
+        Mood.Hours -> MR.strings.mood_hours
+        Mood.Danger -> MR.strings.mood_danger
+        Mood.Guilty -> MR.strings.mood_guilty
+        Mood.Messy -> MR.strings.mood_messy
+        Mood.Desires -> MR.strings.mood_desires
+        Mood.Casual -> MR.strings.mood_casual
+        Mood.Brutal -> MR.strings.mood_brutal
     }
 
 private val Mood.hint: StringResource
@@ -306,4 +378,16 @@ private val Mood.hint: StringResource
         Mood.Inspire -> MR.strings.mood_inspire_hint
         Mood.Dark -> MR.strings.mood_dark_hint
         Mood.Warm -> MR.strings.mood_warm_hint
+        Mood.Hungry -> MR.strings.mood_hungry_hint
+        Mood.Nostalgia -> MR.strings.mood_nostalgia_hint
+        Mood.Edge -> MR.strings.mood_edge_hint
+        Mood.Era -> MR.strings.mood_era_hint
+        Mood.Heat -> MR.strings.mood_heat_hint
+        Mood.Hours -> MR.strings.mood_hours_hint
+        Mood.Danger -> MR.strings.mood_danger_hint
+        Mood.Guilty -> MR.strings.mood_guilty_hint
+        Mood.Messy -> MR.strings.mood_messy_hint
+        Mood.Desires -> MR.strings.mood_desires_hint
+        Mood.Casual -> MR.strings.mood_casual_hint
+        Mood.Brutal -> MR.strings.mood_brutal_hint
     }

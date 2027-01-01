@@ -12,6 +12,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabbedDialog
 import mihon.domain.discover.model.CatalogueQuery.Sort
 import mihon.domain.discover.model.ChartFilter
+import mihon.domain.discover.model.MoodRelationship
 import mihon.domain.discover.model.MoodSearch
 import mihon.domain.discover.model.PickFilter
 import mihon.domain.discover.model.SeriesContentRating
@@ -94,6 +95,7 @@ private fun LazyListScope.pickFilterItems(
 @Composable
 internal fun MoodFilterSheet(
     state: DiscoverMoodViewModel.State,
+    onHideRelationships: (Set<MoodRelationship>) -> Unit,
     onFilterChange: (PickFilter) -> Unit,
     onSortChange: (Sort?) -> Unit,
     onDismissRequest: () -> Unit,
@@ -107,10 +109,28 @@ internal fun MoodFilterSheet(
             if (page == 0) {
                 sheetHeader(
                     showLabel = showLabel,
-                    isResetEnabled = state.filter.isActive,
+                    isResetEnabled = state.isFiltered,
                     onShow = onDismissRequest,
-                    onReset = { onFilterChange(PickFilter()) },
+                    onReset = {
+                        onFilterChange(PickFilter())
+                        onHideRelationships(emptySet())
+                    },
                 )
+                item(key = "relationships") {
+                    HeadingItem(MR.strings.mood_hide_relationships)
+                    ToggleChips(
+                        options = MoodRelationship.entries,
+                        selected = state.hiddenRelationships,
+                        titleRes = {
+                            when (it) {
+                                MoodRelationship.BoysLove -> MR.strings.mood_bl
+                                MoodRelationship.GirlsLove -> MR.strings.mood_gl
+                                MoodRelationship.Heterosexual -> MR.strings.mood_heterosexual
+                            }
+                        },
+                        onChange = onHideRelationships,
+                    )
+                }
                 pickFilterItems(state.filter, state.allowedRatings, onFilterChange)
             } else {
                 moodSortItems(state.sort, onSortChange)

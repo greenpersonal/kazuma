@@ -102,6 +102,23 @@ class SearchMoodsTest {
         coVerify(exactly = 5) { val _ = catalogue.await(any(), any(), any()) }
     }
 
+    @Test
+    fun `adult moods drop unexpected and unknown ratings even if the catalogue returns them`() = runTest {
+        val adult = SeriesContentRating.Erotica
+        val mood = MoodSearch(setOf(Mood.Casual), PickFilter(contentRatings = setOf(adult)))
+        coEvery { tags.await() } returns listOf(
+            BrowsableTag(1118, "Sex Friends", "Relationship", false, 1, adult),
+            BrowsableTag(158, "Primarily Adult Cast", "Character Types", false, 1, SeriesContentRating.Safe),
+        )
+        val entries = (SeriesContentRating.entries + listOf(null)).mapIndexed { index, rating ->
+            val item = listing(index.toDouble())
+            item.copy(series = item.series.copy(contentRating = rating))
+        }
+        coEvery { catalogue.await(any(), 1, any()) } returns CataloguePage(entries, entries.size, false)
+        val results = search.await(mood, null)
+        results.matches.map { it.listing.series.contentRating } shouldBe listOf(adult)
+    }
+
     /** The same rating is the same series. */
     private fun listing(rating: Double?): CatalogueListing {
         val series = CatalogueSeries(

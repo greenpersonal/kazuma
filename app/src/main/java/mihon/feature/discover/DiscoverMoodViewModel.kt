@@ -24,6 +24,7 @@ import mihon.domain.discover.interactor.SearchMoods
 import mihon.domain.discover.model.CatalogueQuery.Sort
 import mihon.domain.discover.model.Mood
 import mihon.domain.discover.model.MoodMatch
+import mihon.domain.discover.model.MoodRelationship
 import mihon.domain.discover.model.MoodSearch
 import mihon.domain.discover.model.PickFilter
 import mihon.domain.discover.model.ReadingStatus
@@ -35,7 +36,7 @@ import mihon.domain.discover.service.DiscoverPreferences
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class DiscoverMoodViewModel(
     private val searchMoods: SearchMoods,
-    preferences: DiscoverPreferences,
+    private val preferences: DiscoverPreferences,
     library: GetLibraryMatcher,
     reading: GetReadingStatuses,
     feedback: GetDiscoverFeedback,
@@ -44,6 +45,7 @@ class DiscoverMoodViewModel(
     data class State(
         val selected: Set<Mood> = emptySet(),
         val filter: PickFilter = PickFilter(),
+        val hiddenRelationships: Set<MoodRelationship> = emptySet(),
         val sort: Sort? = null,
         val allowedRatings: Set<SeriesContentRating> = emptySet(),
         val isFiltering: Boolean = false,
@@ -52,11 +54,23 @@ class DiscoverMoodViewModel(
         val loading: Boolean = false,
         val failed: Boolean = false,
         val more: Boolean = false,
-    )
+    ) {
+        val isFiltered: Boolean
+            get() = filter.isActive || hiddenRelationships.isNotEmpty()
+
+        val moods: List<Mood>
+            get() = Mood.available(allowedRatings)
+
+        fun canPick(mood: Mood): Boolean = mood in selected || (selected.size < 2 && selected.all { it.canMix(mood) })
+    }
 
     // Starts with what's chosen for the picks, and leaves that alone
     private val session = MutableStateFlow(
-        State(filter = preferences.pickFilter.get(), allowedRatings = preferences.contentRatings.get()),
+        State(
+            filter = preferences.pickFilter.get(),
+            allowedRatings = preferences.contentRatings.get(),
+            hiddenRelationships = preferences.hiddenMoodRelationships.get(),
+        ),
     )
     private var shownSearch: MoodSearch? = null
     private var pending: Job? = null
@@ -86,15 +100,24 @@ class DiscoverMoodViewModel(
                 session.update {
                     it.copy(
                         allowedRatings = allowed,
+                        selected = it.selected intersect Mood.available(allowed).toSet(),
                         filter = it.filter.copy(contentRatings = it.filter.contentRatings intersect allowed),
                     )
                 }
-                if (session.value.results) show(session.value.selected)
+                val current = session.value
+                if (current.results) {
+                    if (current.selected.isEmpty()) edit() else show(current.selected)
+                }
             }
         }
     }
 
     fun setFilter(filter: PickFilter) = session.update { it.copy(filter = filter) }
+
+    fun hideRelationships(hidden: Set<MoodRelationship>) {
+        preferences.hiddenMoodRelationships.set(hidden)
+        session.update { it.copy(hiddenRelationships = hidden) }
+    }
 
     fun setSort(sort: Sort?) = session.update { it.copy(sort = sort) }
 
@@ -109,7 +132,7 @@ class DiscoverMoodViewModel(
         val selected = current.selected
         if (mood in selected) {
             session.value = current.copy(selected = selected - mood)
-        } else if (selected.size < 2) {
+        } else if (current.canPick(mood)) {
             session.value = current.copy(selected = selected + mood)
         }
     }
@@ -123,7 +146,7 @@ class DiscoverMoodViewModel(
         pending?.cancel()
         next = null
         val moods = selected.ifEmpty {
-            val choice = Mood.entries.filter { it != lastSurprise }.random()
+            val choice = Mood.entries.filter { it != lastSurprise && !it.isMature }.random()
             lastSurprise = choice
             setOf(choice)
         }
@@ -164,5 +187,5 @@ class DiscoverMoodViewModel(
         }
     }
 
-    private fun State.toSearch() = MoodSearch(selected, filter, sort)
+    private fun State.toSearch() = MoodSearch(selected, filter, sort, hiddenRelationships)
 }

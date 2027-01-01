@@ -14,6 +14,9 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ### Added
 - Sort and filter Browse by mood, both while choosing moods and in the results
+- Add more moods: Make me hungry, Take me back, On the edge and Another era
+- Align mood cards within each row and remember relationship tags hidden in Browse by mood.
+- Add eight mature moods when adult ratings are enabled in Settings → Sources. Seven focus on adult-rated relationships. Raw and brutal matches graphic violence across the ratings you allow.
 
 ## [v1.7.0] - 2027-01-01
 
