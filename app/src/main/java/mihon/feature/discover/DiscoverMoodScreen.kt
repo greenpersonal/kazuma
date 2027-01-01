@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -46,11 +45,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.library.components.MangaComfortableGridItem
 import mihon.core.navigation.DiscoverMangaRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.discover.model.Mood
-import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -68,6 +67,16 @@ fun DiscoverMoodScreen() {
             AppBar(
                 title = stringResource(MR.strings.mood_browse),
                 navigateUp = { if (state.results) model.edit() else navigator.pop() },
+                actions = {
+                    AppBarActions(
+                        listOf(
+                            filterAction(
+                                isFiltered = state.filter.isActive || state.sort != null,
+                                onClick = { model.showFilters(true) },
+                            ),
+                        ),
+                    )
+                },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -116,6 +125,14 @@ fun DiscoverMoodScreen() {
                 )
             }
         }
+    }
+    if (state.isFiltering) {
+        MoodFilterSheet(
+            state = state,
+            onFilterChange = model::setFilter,
+            onSortChange = model::setSort,
+            onDismissRequest = { model.showFilters(false) },
+        )
     }
 }
 
@@ -166,10 +183,6 @@ private fun MoodResults(
     val navigator = LocalNavigator.current
     val feedback = rememberDiscoverFeedbackHandler(metroViewModel<DiscoverViewModel>(), snackbar)
     var previewId by remember { mutableStateOf<Long?>(null) }
-    val filter = state.filter
-    val inherited = filter.seriesTypes.map { stringResource(it.titleRes) } +
-        filter.statuses.mapNotNull { it.titleRes?.let { res -> stringResource(res) } } +
-        filter.contentRatings.map { stringResource(it.titleRes) }
     val heading = state.selected.map { stringResource(it.label) }.joinToString(" + ")
     LazyVerticalGrid(
         columns = GridCells.Adaptive(COLUMN_WIDTH),
@@ -179,26 +192,8 @@ private fun MoodResults(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 Text(heading, style = MaterialTheme.typography.headlineSmall)
-                if (inherited.isNotEmpty()) {
-                    Text(
-                        stringResource(MR.strings.mood_filters, inherited.joinToString()),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = model::edit, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(MR.strings.mood_change))
-                    }
-                    if (filter.statuses.isEmpty() ||
-                        (MangaStatus.Completed in filter.statuses && filter.statuses.size > 1)
-                    ) {
-                        FilterChip(
-                            selected = state.completed,
-                            onClick = { model.show(state.selected, !state.completed) },
-                            label = { Text(stringResource(MR.strings.mood_done)) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                TextButton(onClick = model::edit) {
+                    Text(stringResource(MR.strings.mood_change))
                 }
             }
         }

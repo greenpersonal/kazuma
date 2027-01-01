@@ -35,6 +35,10 @@ data class NetworkListing(
     @SerialName("content_rating")
     val contentRating: String? = null,
     val rating: Double? = null,
+    val popularity: NetworkSeries.Popularity? = null,
+    @SerialName("total_chapters")
+    @Serializable(with = LenientStringSerializer::class)
+    val totalChapters: String? = null,
     val source: Map<String, NetworkSeries.SourceEntry>? = null,
 ) {
 
@@ -60,6 +64,9 @@ data class NetworkListing(
             ),
             rating = rating,
             trackerIds = source.orEmpty().toTrackerIds(),
+            popularityRank = popularity?.global?.current,
+            startDate = published?.startDate,
+            chapters = totalChapters?.toIntOrNull(),
         )
     }
 

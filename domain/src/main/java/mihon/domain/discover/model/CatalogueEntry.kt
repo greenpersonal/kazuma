@@ -25,7 +25,14 @@ data class CatalogueEntry(
         return trackerIds.map { it.toPair() } + (MangaTracker.MangaBaka to id)
     }
 
-    fun toListing() = CatalogueListing(series, rating, trackerIds)
+    fun toListing() = CatalogueListing(
+        series = series,
+        rating = rating,
+        trackerIds = trackerIds,
+        popularityRank = popularityRank,
+        startDate = publication.startDate,
+        chapters = publication.chapters,
+    )
 }
 
 data class CataloguePublication(

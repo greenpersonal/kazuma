@@ -15,23 +15,26 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mihon.domain.discover.interactor.GetDiscoverFeedback
 import mihon.domain.discover.interactor.GetLibraryMatcher
 import mihon.domain.discover.interactor.GetReadingStatuses
 import mihon.domain.discover.interactor.SearchMoods
+import mihon.domain.discover.model.CatalogueQuery.Sort
 import mihon.domain.discover.model.Mood
 import mihon.domain.discover.model.MoodMatch
 import mihon.domain.discover.model.MoodSearch
 import mihon.domain.discover.model.PickFilter
 import mihon.domain.discover.model.ReadingStatus
+import mihon.domain.discover.model.SeriesContentRating
 import mihon.domain.discover.service.DiscoverPreferences
 
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class DiscoverMoodViewModel(
-    private val search: SearchMoods,
+    private val searchMoods: SearchMoods,
     preferences: DiscoverPreferences,
     library: GetLibraryMatcher,
     reading: GetReadingStatuses,
@@ -41,7 +44,9 @@ class DiscoverMoodViewModel(
     data class State(
         val selected: Set<Mood> = emptySet(),
         val filter: PickFilter = PickFilter(),
-        val completed: Boolean = false,
+        val sort: Sort? = null,
+        val allowedRatings: Set<SeriesContentRating> = emptySet(),
+        val isFiltering: Boolean = false,
         val results: Boolean = false,
         val matches: List<MoodMatch> = emptyList(),
         val loading: Boolean = false,
@@ -49,7 +54,11 @@ class DiscoverMoodViewModel(
         val more: Boolean = false,
     )
 
-    private val session = MutableStateFlow(State(filter = preferences.pickFilter.get()))
+    // Starts with what's chosen for the picks, and leaves that alone
+    private val session = MutableStateFlow(
+        State(filter = preferences.pickFilter.get(), allowedRatings = preferences.contentRatings.get()),
+    )
+    private var shownSearch: MoodSearch? = null
     private var pending: Job? = null
     private var next: List<SearchMoods.Source>? = null
     private var lastSurprise: Mood? = null
@@ -73,14 +82,26 @@ class DiscoverMoodViewModel(
 
     init {
         viewModelScope.launch {
-            combine(preferences.pickFilter.changes(), preferences.contentRatings.changes()) { filter, allowed ->
-                filter.copy(contentRatings = filter.contentRatings intersect allowed)
-            }.collect { filter ->
-                val current = session.value
-                session.value = current.copy(filter = filter)
-                if (current.results) show(current.selected, current.completed && filter.statuses.isEmpty())
+            preferences.contentRatings.changes().collect { allowed ->
+                session.update {
+                    it.copy(
+                        allowedRatings = allowed,
+                        filter = it.filter.copy(contentRatings = it.filter.contentRatings intersect allowed),
+                    )
+                }
+                if (session.value.results) show(session.value.selected)
             }
         }
+    }
+
+    fun setFilter(filter: PickFilter) = session.update { it.copy(filter = filter) }
+
+    fun setSort(sort: Sort?) = session.update { it.copy(sort = sort) }
+
+    fun showFilters(isShown: Boolean) {
+        session.update { it.copy(isFiltering = isShown) }
+        val current = session.value
+        if (!isShown && current.results && current.toSearch() != shownSearch) show(current.selected)
     }
 
     fun toggle(mood: Mood) {
@@ -98,7 +119,7 @@ class DiscoverMoodViewModel(
         session.value = session.value.copy(results = false, matches = emptyList(), loading = false)
     }
 
-    fun show(selected: Set<Mood>, completed: Boolean = session.value.completed) {
+    fun show(selected: Set<Mood>) {
         pending?.cancel()
         next = null
         val moods = selected.ifEmpty {
@@ -106,28 +127,42 @@ class DiscoverMoodViewModel(
             lastSurprise = choice
             setOf(choice)
         }
-        session.value = State(selected = moods, filter = session.value.filter, results = true, completed = completed)
+        session.update {
+            it.copy(
+                selected = moods,
+                results = true,
+                matches = emptyList(),
+                loading = false,
+                failed = false,
+                more = false,
+            )
+        }
+        shownSearch = session.value.toSearch()
         load()
     }
 
     fun load() {
-        val current = session.value
-        if (current.loading) return
-        session.value = current.copy(loading = true, failed = false)
+        val search = shownSearch ?: return
+        if (session.value.loading) return
+        session.update { it.copy(loading = true, failed = false) }
         pending = viewModelScope.launch {
             try {
-                val batch = search.await(MoodSearch(current.selected, current.filter, current.completed), next)
+                val batch = searchMoods.await(search, next)
                 next = batch.next
-                session.value = current.copy(
-                    matches = (current.matches + batch.matches).distinctBy { it.listing.series.id },
-                    more = batch.next.isNotEmpty(),
-                    failed = false,
-                )
+                session.update { current ->
+                    current.copy(
+                        matches = (current.matches + batch.matches).distinctBy { it.listing.series.id },
+                        loading = false,
+                        more = batch.next.isNotEmpty(),
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                session.value = current.copy(failed = true)
+                session.update { it.copy(loading = false, failed = true) }
             }
         }
     }
+
+    private fun State.toSearch() = MoodSearch(selected, filter, sort)
 }

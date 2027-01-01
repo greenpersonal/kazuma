@@ -910,7 +910,7 @@ internal fun SearchNameDialog(
     )
 }
 
-private val Sort.By.titleRes: StringResource
+internal val Sort.By.titleRes: StringResource
     get() = when (this) {
         Sort.By.Popularity -> MR.strings.discover_sort_popularity
         Sort.By.Rating -> MR.strings.discover_sort_rating

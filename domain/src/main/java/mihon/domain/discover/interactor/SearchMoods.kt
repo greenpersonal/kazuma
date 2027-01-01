@@ -7,6 +7,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import mihon.domain.discover.model.CatalogueListing
 import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.MoodMatch
 import mihon.domain.discover.model.MoodSearch
@@ -23,7 +24,16 @@ class SearchMoods(
         val next: List<Source>,
     )
 
-    data class Source(val query: CatalogueQuery, val strength: Int, val page: Int = 1)
+    /**
+     * @property page the one to load next, or null when there are no more
+     * @property held loaded already, but something from another source could still come before it
+     */
+    data class Source(
+        val query: CatalogueQuery,
+        val strength: Int,
+        val page: Int? = 1,
+        val held: List<MoodMatch> = emptyList(),
+    )
 
     suspend fun await(selection: MoodSearch, remaining: List<Source>?): Batch = withContext(Dispatchers.Default) {
         val sources = remaining ?: selection.queries(tags.await()).mapIndexed { index, query ->
@@ -31,21 +41,50 @@ class SearchMoods(
             Source(query, strength)
         }
         val permits = Semaphore(2)
-        val pages = sources.map { source ->
+        val loaded = sources.map { source ->
             async {
-                permits.withPermit {
-                    source to search.await(source.query, source.page, 0f)
-                }
+                permits.withPermit { source.load() }
             }
         }.awaitAll()
-        val matches = pages.flatMap { (source, page) ->
-            val evidence = source.query.includedTags.mapTo(linkedSetOf()) { it.name }
-            page.entries.map { MoodMatch(it, evidence, source.strength) }
+        val sort = selection.sort
+        if (sort == null) {
+            val personal = feed.await()?.rows.orEmpty().flatMap { row -> row.picks.map { it.series.id } }.toSet()
+            Batch(
+                matches = rankMoodMatches(loaded.flatMap { it.held }, personal),
+                next = loaded.filter { it.page != null }.map { it.copy(held = emptyList()) },
+            )
+        } else {
+            merge(loaded, sort.comparator())
         }
-        val personal = feed.await()?.rows.orEmpty().flatMap { row -> row.picks.map { it.series.id } }.toSet()
-        Batch(
-            rankMoodMatches(matches, personal),
-            pages.mapNotNull { (source, page) -> if (page.hasNext) source.copy(page = source.page + 1) else null },
+    }
+
+    private suspend fun Source.load(): Source {
+        if (page == null || held.isNotEmpty()) return this
+        val result = search.await(query, page, 0f)
+        val evidence = query.includedTags.mapTo(linkedSetOf()) { it.name }
+        return copy(
+            page = if (result.hasNext) page + 1 else null,
+            held = result.entries.map { MoodMatch(it, evidence, strength) },
+        )
+    }
+
+    /** Takes from the sources in order, until one runs out that has more pages and so may have what comes next. */
+    private fun merge(sources: List<Source>, order: Comparator<CatalogueListing>): Batch {
+        val queues = sources.map { it to ArrayDeque(it.held) }
+        val merged = mutableListOf<MoodMatch>()
+        while (queues.none { (source, queue) -> queue.isEmpty() && source.page != null }) {
+            val (_, first) = queues.filter { (_, queue) -> queue.isNotEmpty() }
+                .minWithOrNull(compareBy(order) { (_, queue) -> queue.first().listing })
+                ?: break
+            merged += first.removeFirst()
+        }
+        val matches = merged.groupBy { it.listing.series.id }.values.map { group ->
+            group.first().copy(evidence = group.flatMapTo(linkedSetOf()) { it.evidence })
+        }
+        return Batch(
+            matches = matches,
+            next = queues.map { (source, queue) -> source.copy(held = queue.toList()) }
+                .filter { it.page != null || it.held.isNotEmpty() },
         )
     }
 }

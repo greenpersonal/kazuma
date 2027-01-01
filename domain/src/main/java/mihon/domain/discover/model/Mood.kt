@@ -1,7 +1,6 @@
 package mihon.domain.discover.model
 
 import mihon.domain.discover.model.CatalogueQuery.Tag
-import tachiyomi.domain.manga.model.MangaStatus
 
 /** Alternatives are ordered by specificity. Each inner list is an all-tag search. */
 enum class Mood(
@@ -108,7 +107,8 @@ private val groups = mapOf(
 data class MoodSearch(
     val moods: Set<Mood>,
     val filter: PickFilter,
-    val completed: Boolean,
+    /** Null for what fits the moods best. */
+    val sort: CatalogueQuery.Sort? = null,
 ) {
     init {
         require(moods.size in 1..2)
@@ -140,8 +140,6 @@ data class MoodSearch(
         }
         val avoid = ordered.flatMap { it.avoid }.toSet()
         val exclusions = avoid.mapNotNull { available[it] }
-        val statuses = if (completed) setOf(MangaStatus.Completed) else filter.statuses
-        if (completed && filter.statuses.isNotEmpty() && MangaStatus.Completed !in filter.statuses) return emptyList()
 
         return alternatives
             .mapNotNull { names ->
@@ -150,11 +148,22 @@ data class MoodSearch(
                     includedTags = included,
                     excludedTags = exclusions.filterNot { it.name in names },
                     seriesTypes = filter.seriesTypes,
-                    statuses = statuses,
+                    statuses = filter.statuses,
                     contentRatings = filter.contentRatings,
+                    sort = sort,
                 )
             }
             .distinct()
+    }
+
+    companion object {
+        val SORTS = listOf(
+            CatalogueQuery.Sort.By.Popularity,
+            CatalogueQuery.Sort.By.Rating,
+            CatalogueQuery.Sort.By.StartDate,
+            CatalogueQuery.Sort.By.Chapters,
+            CatalogueQuery.Sort.By.Title,
+        )
     }
 }
 

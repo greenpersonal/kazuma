@@ -8,20 +8,24 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import mihon.domain.discover.model.BrowsableTag
+import mihon.domain.discover.model.CatalogueListing
 import mihon.domain.discover.model.CataloguePage
 import mihon.domain.discover.model.CatalogueQuery
+import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.Mood
 import mihon.domain.discover.model.MoodSearch
 import mihon.domain.discover.model.PickFilter
 import mihon.domain.discover.model.SeriesContentRating
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.model.MangaStatus
 import java.util.concurrent.atomic.AtomicInteger
 
 class SearchMoodsTest {
 
-    private val selection = MoodSearch(setOf(Mood.Cozy), PickFilter(), false)
+    private val selection = MoodSearch(setOf(Mood.Cozy), PickFilter())
     private val tags = mockk<GetCatalogueTags> {
         coEvery { await() } returns listOf(
             BrowsableTag(1, "Iyashikei", "Themes", false, 3, SeriesContentRating.Safe),
@@ -69,5 +73,49 @@ class SearchMoodsTest {
         active.get() shouldBe 0
         coVerify(exactly = 2) { val _ = catalogue.await(any(), any(), any()) }
         coVerify(exactly = 0) { val _ = feed.await() }
+    }
+
+    @Test
+    fun `keeps the chosen order across searches and pages`() = runTest {
+        // By tag and page, in the order each search gives them
+        val ratings = mapOf(
+            1L to listOf(listOf(90.0, 70.0), listOf(60.0, 50.0)),
+            2L to listOf(listOf(80.0, 75.0), listOf(74.0, null)),
+            3L to listOf(listOf(90.0, 40.0)),
+        )
+        coEvery { catalogue.await(any(), any(), any()) } answers {
+            val tag = firstArg<CatalogueQuery>().includedTags.first().id
+            val pages = ratings.getValue(tag)
+            val page = secondArg<Int>()
+            CataloguePage(pages[page - 1].map(::listing), 0, page < pages.size)
+        }
+        val sorted = selection.copy(sort = CatalogueQuery.Sort(CatalogueQuery.Sort.By.Rating))
+        val batches = generateSequence(runBlocking { search.await(sorted, null) }) { batch ->
+            batch.next.ifEmpty { null }?.let { runBlocking { search.await(sorted, it) } }
+        }.toList()
+
+        batches.first().matches.map { it.listing.rating } shouldBe listOf(90.0, 80.0, 75.0)
+        batches.first().matches.first().evidence shouldBe setOf("Iyashikei", "Wholesome", "Slice of Life")
+        batches.flatMap { it.matches }.map { it.listing.rating } shouldBe
+            listOf(90.0, 80.0, 75.0, 74.0, 70.0, 60.0, 50.0, 40.0, null)
+        // Nothing is loaded twice
+        coVerify(exactly = 5) { val _ = catalogue.await(any(), any(), any()) }
+    }
+
+    /** The same rating is the same series. */
+    private fun listing(rating: Double?): CatalogueListing {
+        val series = CatalogueSeries(
+            id = rating?.toLong() ?: 0,
+            title = "Title",
+            altTitles = emptyList(),
+            authors = emptyList(),
+            artists = emptyList(),
+            description = null,
+            genres = emptyList(),
+            status = MangaStatus.Ongoing,
+            coverUrl = null,
+            year = null,
+        )
+        return CatalogueListing(series, rating, emptyMap())
     }
 }

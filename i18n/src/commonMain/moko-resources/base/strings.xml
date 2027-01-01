@@ -1490,13 +1490,11 @@
     <string name="mood_both">Show picks for both</string>
     <string name="mood_surprise">Surprise me</string>
     <string name="mood_change">Change moods</string>
-    <string name="mood_done">Completed only</string>
     <string name="mood_more">Look for more</string>
     <string name="mood_few">Few matches for both. Try one mood on its own.</string>
     <string name="mood_empty">No new matches with these filters. Try another mood.</string>
     <string name="mood_error">Couldn’t load matches. Check your connection or use a downloaded catalogue.</string>
     <string name="mood_why">Matched through %s</string>
-    <string name="mood_filters">For You filters · %s</string>
     <string name="mood_one">One selected. Pick one more or show results.</string>
     <string name="mood_alone">%s only</string>
     <string name="mood_none_visible">No new matches on this page.</string>

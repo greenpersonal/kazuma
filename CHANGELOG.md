@@ -12,6 +12,9 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+### Added
+- Sort and filter Browse by mood, both while choosing moods and in the results
+
 ## [v1.7.0] - 2027-01-01
 
 Synced with Mihon through January 1, 2027.

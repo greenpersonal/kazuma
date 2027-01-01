@@ -112,7 +112,14 @@ data class NetworkSeries(
     }
 
     fun toListing(): CatalogueListing {
-        return CatalogueListing(toCatalogueSeries(), rating, source.orEmpty().toTrackerIds())
+        return CatalogueListing(
+            series = toCatalogueSeries(),
+            rating = rating,
+            trackerIds = source.orEmpty().toTrackerIds(),
+            popularityRank = popularity?.global?.current,
+            startDate = published?.startDate,
+            chapters = totalChapters?.toIntOrNull(),
+        )
     }
 
     fun toCatalogueSeries(): CatalogueSeries {

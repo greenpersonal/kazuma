@@ -53,6 +53,26 @@ data class CatalogueQuery(
         val by: By,
         val isDescending: Boolean = by != By.Title,
     ) {
+        /** Puts listings of several searches in this order, for what the listings tell. */
+        fun comparator(): Comparator<CatalogueListing> = when (by) {
+            // The most popular is the lowest rank
+            By.Popularity -> compareBy(isDescending = !isDescending) { it.popularityRank }
+            By.Rating -> compareBy(isDescending) { it.rating }
+            By.StartDate -> compareBy(isDescending) { it.startDate }
+            By.Chapters -> compareBy(isDescending) { it.chapters }
+            By.Title -> compareBy(isDescending) { it.series.title.lowercase() }
+            else -> throw IllegalArgumentException("Listings don't tell $by")
+        }
+
+        /** Those where it isn't known come last either way, like in the catalogue. */
+        private fun <T : Comparable<T>> compareBy(
+            isDescending: Boolean,
+            selector: (CatalogueListing) -> T?,
+        ): Comparator<CatalogueListing> {
+            val order = if (isDescending) reverseOrder<T>() else naturalOrder<T>()
+            return compareBy(nullsLast(order), selector).thenBy { it.series.id }
+        }
+
         enum class By {
             Popularity,
             Rating,
@@ -140,6 +160,10 @@ data class CatalogueListing(
     /** Out of 100. */
     val rating: Double?,
     val trackerIds: Map<MangaTracker, Long>,
+    /** Where 1 is the most popular. */
+    val popularityRank: Int? = null,
+    val startDate: String? = null,
+    val chapters: Int? = null,
 )
 
 /** A tag to browse by. */

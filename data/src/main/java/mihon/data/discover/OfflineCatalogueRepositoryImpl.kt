@@ -306,6 +306,9 @@ class OfflineCatalogueRepositoryImpl(
             trackerIds = SITES.mapIndexed { index, site -> site to NetworkSeries.SourceEntry(text(9 + index)) }
                 .toMap()
                 .toTrackerIds(),
+            popularityRank = if (row.isNull(13)) null else row.getLong(13).toInt(),
+            startDate = text(6),
+            chapters = if (row.isNull(14)) null else row.getDouble(14).toInt(),
         )
     }
 
@@ -519,9 +522,9 @@ class OfflineCatalogueRepositoryImpl(
         private const val UNPACK_SHARE = 0.2f
 
         private val SITES = listOf("anilist", "my_anime_list", "manga_updates", "kitsu")
-        private const val RATING_INDEX = 13
+        private const val RATING_INDEX = 15
         private const val LISTING_COLUMNS =
             "id, title, authors, artists, status, content_rating, start_date, cover, description, " +
-                "anilist_id, my_anime_list_id, manga_updates_id, kitsu_id"
+                "anilist_id, my_anime_list_id, manga_updates_id, kitsu_id, rank, chapters"
     }
 }
