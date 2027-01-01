@@ -16,6 +16,7 @@ import mihon.domain.discover.model.CataloguePage
 import mihon.domain.discover.model.CatalogueQuery
 import mihon.domain.discover.model.CatalogueSeries
 import mihon.domain.discover.model.Mood
+import mihon.domain.discover.model.MoodRelationship
 import mihon.domain.discover.model.MoodSearch
 import mihon.domain.discover.model.PickFilter
 import mihon.domain.discover.model.SeriesContentRating
@@ -117,6 +118,26 @@ class SearchMoodsTest {
         coEvery { catalogue.await(any(), 1, any()) } returns CataloguePage(entries, entries.size, false)
         val results = search.await(mood, null)
         results.matches.map { it.listing.series.contentRating } shouldBe listOf(adult)
+    }
+
+    @Test
+    fun `show less blends alternatives without counting evidence twice or changing explicit sorts`() = runTest {
+        coEvery { tags.await() } returns listOf(
+            BrowsableTag(1, "Iyashikei", "Themes", false, 1, SeriesContentRating.Safe),
+            BrowsableTag(16, "Yaoi", "Themes", false, 1, SeriesContentRating.Safe),
+        )
+        coEvery { catalogue.await(any(), 1, any()) } answers {
+            val filtered = firstArg<CatalogueQuery>().excludedTags.isNotEmpty()
+            val scores = if (filtered) listOf(80.0, 78.0, 74.0, 70.0) else listOf(90.0, 80.0)
+            CataloguePage(scores.map(::listing), scores.size, false)
+        }
+        val choice = selection.copy(fewerRelationships = setOf(MoodRelationship.BoysLove))
+        val results = search.await(choice, null).matches
+        results.map { it.listing.rating } shouldBe listOf(80.0, 78.0, 74.0, 90.0, 70.0)
+        results.first().strength shouldBe 3
+        val sorted = choice.copy(sort = CatalogueQuery.Sort(CatalogueQuery.Sort.By.Rating))
+        search.await(sorted, null).matches.map { it.listing.rating } shouldBe listOf(90.0, 80.0)
+        coVerify(exactly = 3) { val _ = catalogue.await(any(), 1, any()) }
     }
 
     /** The same rating is the same series. */

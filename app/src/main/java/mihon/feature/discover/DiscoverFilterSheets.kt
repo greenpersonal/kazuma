@@ -1,17 +1,26 @@
 package mihon.feature.discover
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabbedDialog
 import mihon.domain.discover.model.CatalogueQuery.Sort
 import mihon.domain.discover.model.ChartFilter
+import mihon.domain.discover.model.MoodOptions
 import mihon.domain.discover.model.MoodRelationship
 import mihon.domain.discover.model.MoodSearch
 import mihon.domain.discover.model.PickFilter
@@ -91,49 +100,81 @@ private fun LazyListScope.pickFilterItems(
     }
 }
 
-/** Changes apply once it's closed, as each of them means several searches. */
+internal val MoodRelationship.titleRes
+    get() = when (this) {
+        MoodRelationship.BoysLove -> MR.strings.mood_bl
+        MoodRelationship.GirlsLove -> MR.strings.mood_gl
+        MoodRelationship.Heterosexual -> MR.strings.mood_heterosexual
+    }
+
 @Composable
 internal fun MoodFilterSheet(
     state: DiscoverMoodViewModel.State,
-    onHideRelationships: (Set<MoodRelationship>) -> Unit,
-    onFilterChange: (PickFilter) -> Unit,
-    onSortChange: (Sort?) -> Unit,
+    onApply: (MoodOptions) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
+    var draft by remember(state.options, state.allowedRatings) { mutableStateOf(state.options) }
     val showLabel = stringResource(if (state.results) MR.strings.discover_show_results else MR.strings.action_apply)
     TabbedDialog(
         onDismissRequest = onDismissRequest,
         tabTitles = listOf(stringResource(MR.strings.action_filter), stringResource(MR.strings.action_sort)),
     ) { page ->
         LazyColumn {
+            sheetHeader(
+                showLabel = showLabel,
+                isResetEnabled = draft.filter.isActive || draft.sort != null,
+                onShow = { onApply(draft) },
+                onReset = { draft = draft.resetFilters() },
+            )
             if (page == 0) {
-                sheetHeader(
-                    showLabel = showLabel,
-                    isResetEnabled = state.isFiltered,
-                    onShow = onDismissRequest,
-                    onReset = {
-                        onFilterChange(PickFilter())
-                        onHideRelationships(emptySet())
-                    },
-                )
+                pickFilterItems(draft.filter, state.allowedRatings) { draft = draft.copy(filter = it) }
                 item(key = "relationships") {
-                    HeadingItem(MR.strings.mood_hide_relationships)
-                    ToggleChips(
-                        options = MoodRelationship.entries,
-                        selected = state.hiddenRelationships,
-                        titleRes = {
-                            when (it) {
-                                MoodRelationship.BoysLove -> MR.strings.mood_bl
-                                MoodRelationship.GirlsLove -> MR.strings.mood_gl
-                                MoodRelationship.Heterosexual -> MR.strings.mood_heterosexual
-                            }
-                        },
-                        onChange = onHideRelationships,
+                    HeadingItem(MR.strings.mood_saved)
+                    Text(
+                        stringResource(MR.strings.mood_saved_hint),
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        style = MaterialTheme.typography.bodySmall,
                     )
+                    HeadingItem(MR.strings.mood_hide_relationships)
+                    ToggleChips(MoodRelationship.entries, draft.hidden, { it.titleRes }) {
+                        draft = draft.copy(hidden = it, fewer = draft.fewer - it)
+                    }
+                    HeadingItem(MR.strings.mood_fewer)
+                    ToggleChips(MoodRelationship.entries, draft.fewer, { it.titleRes }) {
+                        draft = draft.copy(fewer = it, hidden = draft.hidden - it)
+                    }
+                    TextButton(
+                        onClick = { draft = draft.copy(hidden = emptySet(), fewer = emptySet()) },
+                        enabled = draft.hidden.isNotEmpty() || draft.fewer.isNotEmpty(),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
+                        Text(stringResource(MR.strings.mood_clear_relationships))
+                    }
                 }
-                pickFilterItems(state.filter, state.allowedRatings, onFilterChange)
+                if (state.allowedRatings.any { it.isAdult }) {
+                    item(key = "adult") {
+                        HeadingItem(MR.strings.mood_adult_scope)
+                        ChipFlow {
+                            FilterChip(
+                                selected = draft.adultRegular,
+                                onClick = { draft = draft.copy(adultRegular = !draft.adultRegular) },
+                                label = { Text(stringResource(MR.strings.mood_regular)) },
+                            )
+                            FilterChip(
+                                selected = draft.adultSurprise,
+                                onClick = { draft = draft.copy(adultSurprise = !draft.adultSurprise) },
+                                label = { Text(stringResource(MR.strings.mood_surprise)) },
+                            )
+                        }
+                        Text(
+                            stringResource(MR.strings.mood_scope_hint),
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             } else {
-                moodSortItems(state.sort, onSortChange)
+                moodSortItems(draft.sort) { draft = draft.copy(sort = it) }
             }
         }
     }

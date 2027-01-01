@@ -174,6 +174,54 @@ class MoodTest {
         }
     }
 
+    @Test
+    fun `regular and surprise opt ins are independent and never expand the global selection`() {
+        val all = SeriesContentRating.entries.toSet()
+        val adult = all - SeriesContentRating.DEFAULT
+        val regular = setOf(Mood.Think)
+        val options = MoodOptions()
+        options.ratings(regular, all, false) shouldBe SeriesContentRating.DEFAULT
+        options.ratings(regular, all, true) shouldBe SeriesContentRating.DEFAULT
+        options.copy(adultRegular = true).ratings(regular, all, true) shouldBe SeriesContentRating.DEFAULT
+        options.copy(adultSurprise = true).ratings(regular, all, false) shouldBe SeriesContentRating.DEFAULT
+        options.copy(adultRegular = true).ratings(regular, all, false) shouldBe all
+        options.copy(adultSurprise = true).ratings(regular, all, true) shouldBe all
+        options.copy(adultRegular = true).ratings(regular, SeriesContentRating.DEFAULT, false) shouldBe
+            SeriesContentRating.DEFAULT
+        options.ratings(setOf(Mood.Heat, Mood.Think), all, false) shouldBe adult
+        options.ratings(setOf(Mood.Brutal), all, false) shouldBe all
+        options.ratings(regular, adult, false) shouldBe emptySet()
+        options.copy(filter = PickFilter(contentRatings = adult)).ratings(regular, all, true) shouldBe emptySet()
+    }
+
+    @Test
+    fun `reset keeps saved preferences and removes temporary filters and sorting`() {
+        val saved = MoodOptions(
+            hidden = setOf(MoodRelationship.BoysLove),
+            fewer = setOf(MoodRelationship.GirlsLove),
+            adultRegular = true,
+        )
+        val changed = saved.copy(
+            filter = PickFilter(seriesTypes = setOf(SeriesType.Manhua)),
+            sort = CatalogueQuery.Sort(CatalogueQuery.Sort.By.Rating),
+        )
+        changed.resetFilters() shouldBe saved
+    }
+
+    @Test
+    fun `best match makes room for a different strong theme and keeps every candidate`() {
+        val titles = (1L..5L).map { match(it, 3, 90.0) } + match(6L, 2, 78.0, "Slow Life")
+        val order = rankMoodMatches(titles, emptySet()).map { it.listing.series.id }
+        order shouldBe listOf(1L, 2L, 3L, 6L, 4L, 5L)
+    }
+
+    @Test
+    fun `show less never moves a lower ranked nonpreferred pick ahead to meet a quota`() {
+        val matches = (1L..8L).map { match(it, 3, 80.0) }
+        val preferred = (1L..7L).toSet()
+        rankMoodMatches(matches, emptySet(), preferred = preferred) shouldBe matches
+    }
+
     private fun match(id: Long, strength: Int, rating: Double?, tag: String = "Iyashikei"): MoodMatch {
         return MoodMatch(listing(id, rating), setOf(tag), strength)
     }

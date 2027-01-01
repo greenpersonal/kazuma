@@ -21,12 +21,10 @@ import mihon.domain.discover.interactor.GetDiscoverFeedback
 import mihon.domain.discover.interactor.GetLibraryMatcher
 import mihon.domain.discover.interactor.GetReadingStatuses
 import mihon.domain.discover.interactor.SearchMoods
-import mihon.domain.discover.model.CatalogueQuery.Sort
 import mihon.domain.discover.model.Mood
 import mihon.domain.discover.model.MoodMatch
-import mihon.domain.discover.model.MoodRelationship
+import mihon.domain.discover.model.MoodOptions
 import mihon.domain.discover.model.MoodSearch
-import mihon.domain.discover.model.PickFilter
 import mihon.domain.discover.model.ReadingStatus
 import mihon.domain.discover.model.SeriesContentRating
 import mihon.domain.discover.service.DiscoverPreferences
@@ -44,9 +42,8 @@ class DiscoverMoodViewModel(
 
     data class State(
         val selected: Set<Mood> = emptySet(),
-        val filter: PickFilter = PickFilter(),
-        val hiddenRelationships: Set<MoodRelationship> = emptySet(),
-        val sort: Sort? = null,
+        val options: MoodOptions = MoodOptions(),
+        val surprise: Boolean = false,
         val allowedRatings: Set<SeriesContentRating> = emptySet(),
         val isFiltering: Boolean = false,
         val results: Boolean = false,
@@ -56,20 +53,28 @@ class DiscoverMoodViewModel(
         val more: Boolean = false,
     ) {
         val isFiltered: Boolean
-            get() = filter.isActive || hiddenRelationships.isNotEmpty()
+            get() = options != MoodOptions()
+
+        val ratings: Set<SeriesContentRating>
+            get() = options.ratings(selected, allowedRatings, surprise)
 
         val moods: List<Mood>
             get() = Mood.available(allowedRatings)
 
-        fun canPick(mood: Mood): Boolean = mood in selected || (selected.size < 2 && selected.all { it.canMix(mood) })
+        fun canPick(mood: Mood): Boolean = mood in selected || selected.any { it.canMix(mood) } || selected.isEmpty()
     }
 
     // Starts with what's chosen for the picks, and leaves that alone
     private val session = MutableStateFlow(
         State(
-            filter = preferences.pickFilter.get(),
+            options = MoodOptions(
+                filter = preferences.pickFilter.get(),
+                hidden = preferences.hiddenMoodRelationships.get(),
+                fewer = preferences.fewerMoodRelationships.get(),
+                adultRegular = preferences.adultRegularMoods.get(),
+                adultSurprise = preferences.adultMoodSurprises.get(),
+            ),
             allowedRatings = preferences.contentRatings.get(),
-            hiddenRelationships = preferences.hiddenMoodRelationships.get(),
         ),
     )
     private var shownSearch: MoodSearch? = null
@@ -101,48 +106,63 @@ class DiscoverMoodViewModel(
                     it.copy(
                         allowedRatings = allowed,
                         selected = it.selected intersect Mood.available(allowed).toSet(),
-                        filter = it.filter.copy(contentRatings = it.filter.contentRatings intersect allowed),
+                        options = it.options.copy(
+                            filter = it.options.filter.copy(
+                                contentRatings =
+                                it.options.filter.contentRatings intersect allowed,
+                            ),
+                        ),
                     )
                 }
                 val current = session.value
                 if (current.results) {
-                    if (current.selected.isEmpty()) edit() else show(current.selected)
+                    if (current.selected.isEmpty()) edit() else show(current.selected, current.surprise)
                 }
             }
         }
     }
 
-    fun setFilter(filter: PickFilter) = session.update { it.copy(filter = filter) }
-
-    fun hideRelationships(hidden: Set<MoodRelationship>) {
-        preferences.hiddenMoodRelationships.set(hidden)
-        session.update { it.copy(hiddenRelationships = hidden) }
-    }
-
-    fun setSort(sort: Sort?) = session.update { it.copy(sort = sort) }
-
-    fun showFilters(isShown: Boolean) {
-        session.update { it.copy(isFiltering = isShown) }
+    fun applyOptions(options: MoodOptions) {
         val current = session.value
-        if (!isShown && current.results && current.toSearch() != shownSearch) show(current.selected)
+        preferences.hiddenMoodRelationships.set(options.hidden)
+        preferences.fewerMoodRelationships.set(options.fewer)
+        preferences.adultRegularMoods.set(options.adultRegular)
+        preferences.adultMoodSurprises.set(options.adultSurprise)
+        session.update { it.copy(options = options, isFiltering = false) }
+        if (current.results && current.options != options) show(current.selected, current.surprise)
     }
+
+    fun showFilters(isShown: Boolean) = session.update { it.copy(isFiltering = isShown) }
 
     fun toggle(mood: Mood) {
         val current = session.value
         val selected = current.selected
         if (mood in selected) {
             session.value = current.copy(selected = selected - mood)
-        } else if (current.canPick(mood)) {
+        } else if (selected.size < 2 && current.canPick(mood)) {
             session.value = current.copy(selected = selected + mood)
+        }
+    }
+
+    fun replace(previous: Mood, replacement: Mood) {
+        session.update { current ->
+            val remaining = current.selected - previous
+            if (previous in current.selected && replacement in current.moods &&
+                remaining.all { it.canMix(replacement) }
+            ) {
+                current.copy(selected = remaining + replacement)
+            } else {
+                current
+            }
         }
     }
 
     fun edit() {
         pending?.cancel()
-        session.value = session.value.copy(results = false, matches = emptyList(), loading = false)
+        session.value = session.value.copy(results = false, surprise = false, matches = emptyList(), loading = false)
     }
 
-    fun show(selected: Set<Mood>) {
+    fun show(selected: Set<Mood>, surprise: Boolean = selected.isEmpty()) {
         pending?.cancel()
         next = null
         val moods = selected.ifEmpty {
@@ -153,6 +173,7 @@ class DiscoverMoodViewModel(
         session.update {
             it.copy(
                 selected = moods,
+                surprise = surprise,
                 results = true,
                 matches = emptyList(),
                 loading = false,
@@ -187,5 +208,15 @@ class DiscoverMoodViewModel(
         }
     }
 
-    private fun State.toSearch() = MoodSearch(selected, filter, sort, hiddenRelationships)
+    private fun State.toSearch(): MoodSearch? {
+        val effective = ratings
+        if (effective.isEmpty()) return null
+        return MoodSearch(
+            selected,
+            options.filter.copy(contentRatings = effective),
+            options.sort,
+            options.hidden,
+            options.fewer,
+        )
+    }
 }

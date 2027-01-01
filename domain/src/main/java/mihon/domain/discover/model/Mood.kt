@@ -265,12 +265,36 @@ enum class MoodRelationship(val tags: Set<String>) {
     Heterosexual(setOf("Heterosexual")),
 }
 
+data class MoodOptions(
+    val filter: PickFilter = PickFilter(),
+    val sort: CatalogueQuery.Sort? = null,
+    val hidden: Set<MoodRelationship> = emptySet(),
+    val fewer: Set<MoodRelationship> = emptySet(),
+    val adultRegular: Boolean = false,
+    val adultSurprise: Boolean = false,
+) {
+    fun resetFilters() = copy(filter = PickFilter(), sort = null)
+
+    fun ratings(moods: Set<Mood>, allowed: Set<SeriesContentRating>, surprise: Boolean): Set<SeriesContentRating> {
+        val selected = filter.contentRatings.ifEmpty { allowed } intersect allowed
+        return selected.filterTo(mutableSetOf()) { rating ->
+            when {
+                moods.any { it.requiresAdultRating } -> rating.isAdult
+                moods.any { it.isMature } || !rating.isAdult -> true
+                surprise -> adultSurprise
+                else -> adultRegular
+            }
+        }
+    }
+}
+
 data class MoodSearch(
     val moods: Set<Mood>,
     val filter: PickFilter,
     /** Null for what fits the moods best. */
     val sort: CatalogueQuery.Sort? = null,
     val hiddenRelationships: Set<MoodRelationship> = emptySet(),
+    val fewerRelationships: Set<MoodRelationship> = emptySet(),
 ) {
     init {
         require(moods.size in 1..2)
@@ -352,6 +376,7 @@ fun rankMoodMatches(
     matches: List<MoodMatch>,
     personalPicks: Set<Long>,
     mature: Boolean = false,
+    preferred: Set<Long> = emptySet(),
 ): List<MoodMatch> {
     val ranked = matches.groupBy { it.listing.series.id }.values.map { group ->
         group.first().copy(
@@ -371,5 +396,34 @@ fun rankMoodMatches(
     }
     val ordered = (different + repeated).sortedByDescending { it.strength }
     // Narrow adult searches can reward the same poorly rated title for several matching tags.
-    return if (mature) ordered.sortedBy { (it.listing.rating ?: 0.0) < 60.0 } else ordered
+    val (strong, weak) = ordered.partition { !mature || (it.listing.rating ?: 0.0) >= 60.0 }
+    val varied = strong.varied()
+    if (preferred.isEmpty()) return varied + weak
+    // Defer at most until three alternatives have appeared. Never promote a lower-ranked
+    // result just to fill a quota when alternatives are already leading.
+    val deferred = ArrayDeque<MoodMatch>()
+    return buildList {
+        for (match in varied) {
+            if (match.listing.series.id in preferred) add(match) else deferred.addLast(match)
+            if (size % 4 == 3 && deferred.isNotEmpty()) add(deferred.removeFirst())
+        }
+        addAll(deferred)
+        addAll(weak)
+    }
+}
+
+// Reserve one slot in four for another well-rated interpretation of the mood.
+private fun List<MoodMatch>.varied(): List<MoodMatch> {
+    if (size < 4) return this
+    val result = toMutableList()
+    for (slot in 3 until size step 4) {
+        val shared = result.subList(slot - 3, slot).map { it.evidence }.reduce { a, b -> a intersect b } - ADULT_CAST
+        if (shared.isEmpty() || result[slot].evidence.none { it in shared }) continue
+        val next = (slot + 1 until size).firstOrNull { index ->
+            val match = result[index]
+            (match.listing.rating ?: 0.0) >= 70.0 && match.evidence.none { it in shared }
+        } ?: continue
+        result.add(slot, result.removeAt(next))
+    }
+    return result
 }

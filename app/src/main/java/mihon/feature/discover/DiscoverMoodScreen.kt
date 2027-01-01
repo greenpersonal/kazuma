@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,7 +25,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -38,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -46,6 +50,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -58,7 +63,9 @@ import eu.kanade.presentation.library.components.MangaComfortableGridItem
 import mihon.core.navigation.DiscoverMangaRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.discover.model.Mood
+import mihon.domain.discover.model.PickFilter
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.Badge
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -69,7 +76,33 @@ fun DiscoverMoodScreen() {
     val state by model.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val picker = rememberLazyListState()
-    BackHandler(enabled = state.results) { model.edit() }
+    var replacement by remember(state.selected) { mutableStateOf<Mood?>(null) }
+    val choose: (Mood) -> Unit = { mood ->
+        if (state.selected.size == 2 && mood !in state.selected) replacement = mood else model.toggle(mood)
+    }
+    replacement?.let { mood ->
+        AlertDialog(
+            onDismissRequest = { replacement = null },
+            title = { Text(stringResource(MR.strings.mood_replace, stringResource(mood.label))) },
+            text = {
+                Column {
+                    state.selected.forEach { previous ->
+                        TextButton(
+                            enabled = (state.selected - previous).all { it.canMix(mood) },
+                            onClick = {
+                                model.replace(previous, mood)
+                                replacement = null
+                            },
+                        ) { Text(stringResource(previous.label)) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { replacement = null }) { Text(stringResource(MR.strings.action_cancel)) }
+            },
+        )
+    }
+    BackHandler(enabled = state.results && !state.isFiltering) { model.edit() }
     Scaffold(
         topBar = {
             AppBar(
@@ -79,7 +112,7 @@ fun DiscoverMoodScreen() {
                     AppBarActions(
                         listOf(
                             filterAction(
-                                isFiltered = state.isFiltered || state.sort != null,
+                                isFiltered = state.isFiltered,
                                 onClick = { model.showFilters(true) },
                             ),
                         ),
@@ -102,8 +135,9 @@ fun DiscoverMoodScreen() {
                     item {
                         Text(stringResource(MR.strings.mood_question), style = MaterialTheme.typography.headlineSmall)
                     }
+                    item { MoodFilters(state, model) }
                     val (mature, general) = state.moods.partition { it.isMature }
-                    moodRows(general, columns, state, model::toggle)
+                    moodRows(general, columns, state, choose)
                     if (mature.isNotEmpty()) {
                         item(key = "mature") {
                             Text(
@@ -112,13 +146,24 @@ fun DiscoverMoodScreen() {
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
-                        moodRows(mature, columns, state, model::toggle)
+                        moodRows(mature, columns, state, choose)
+                    }
+                }
+            }
+            if (selected.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    selected.forEach { mood ->
+                        RemoveChip(stringResource(mood.label), Modifier.weight(1f)) { model.toggle(mood) }
                     }
                 }
             }
             val hint = when (selected.size) {
                 0 -> MR.strings.mood_hint
-                1 -> MR.strings.mood_one
+                1 -> when {
+                    selected.single().isMature -> MR.strings.mood_incompatible
+                    selected.single() == Mood.Nostalgia && state.moods.any { it.isMature } -> MR.strings.mood_blocked
+                    else -> MR.strings.mood_one
+                }
                 else -> MR.strings.mood_limit
             }
             Text(
@@ -143,11 +188,70 @@ fun DiscoverMoodScreen() {
     if (state.isFiltering) {
         MoodFilterSheet(
             state = state,
-            onFilterChange = model::setFilter,
-            onHideRelationships = model::hideRelationships,
-            onSortChange = model::setSort,
+            onApply = model::applyOptions,
             onDismissRequest = { model.showFilters(false) },
         )
+    }
+}
+
+@Composable
+private fun RemoveChip(label: String, modifier: Modifier = Modifier, remove: () -> Unit) {
+    val description = stringResource(MR.strings.mood_remove, label)
+    InputChip(
+        selected = true,
+        modifier = modifier.semantics { contentDescription = description },
+        label = { Text(label) },
+        trailingIcon = { Text("×", style = MaterialTheme.typography.titleMedium) },
+        onClick = remove,
+    )
+}
+
+@Composable
+private fun MoodFilters(state: DiscoverMoodViewModel.State, model: DiscoverMoodViewModel) {
+    val options = state.options
+    val filter = options.filter
+    val showScope = state.allowedRatings.any { it.isAdult } && state.selected.none { it.isMature }
+    if (showScope) {
+        val scope = when {
+            state.surprise || state.selected.isEmpty() -> {
+                if (options.adultSurprise) MR.strings.mood_surprise_adult else MR.strings.mood_surprise_safe
+            }
+            options.adultRegular -> MR.strings.mood_regular_adult
+            else -> MR.strings.mood_regular_safe
+        }
+        Text(stringResource(scope), style = MaterialTheme.typography.bodySmall)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.sort?.let {
+            val direction = if (it.isDescending) " ↓" else " ↑"
+            RemoveChip(stringResource(it.by.titleRes) + direction) { model.applyOptions(options.copy(sort = null)) }
+        }
+        fun change(value: PickFilter) = model.applyOptions(options.copy(filter = value))
+        filter.seriesTypes.sorted().forEach { type ->
+            RemoveChip(stringResource(type.titleRes)) { change(filter.copy(seriesTypes = filter.seriesTypes - type)) }
+        }
+        filter.statuses.sorted().forEach { status ->
+            RemoveChip(stringResource(status.titleRes ?: MR.strings.unknown)) {
+                change(filter.copy(statuses = filter.statuses - status))
+            }
+        }
+        filter.contentRatings.sorted().forEach { rating ->
+            RemoveChip(stringResource(rating.titleRes)) {
+                change(filter.copy(contentRatings = filter.contentRatings - rating))
+            }
+        }
+        options.hidden.sorted().forEach { item ->
+            RemoveChip(stringResource(MR.strings.mood_hidden, stringResource(item.titleRes))) {
+                model.applyOptions(options.copy(hidden = options.hidden - item))
+            }
+        }
+        if (options.sort == null) {
+            options.fewer.sorted().forEach { item ->
+                RemoveChip(stringResource(MR.strings.mood_less, stringResource(item.titleRes))) {
+                    model.applyOptions(options.copy(fewer = options.fewer - item))
+                }
+            }
+        }
     }
 }
 
@@ -185,7 +289,9 @@ private fun MoodCard(mood: Mood, checked: Boolean, enabled: Boolean, modifier: M
     Surface(
         shape = shape,
         color = if (checked) colors.primaryContainer else colors.surfaceContainer,
-        modifier = modifier.then(if (checked) Modifier.border(2.dp, colors.primary, shape) else Modifier),
+        modifier = modifier.alpha(
+            if (enabled) 1f else 0.45f,
+        ).then(if (checked) Modifier.border(2.dp, colors.primary, shape) else Modifier),
     ) {
         Column(
             Modifier.fillMaxSize()
@@ -229,6 +335,7 @@ private fun MoodResults(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 Text(heading, style = MaterialTheme.typography.headlineSmall)
+                MoodFilters(state, model)
                 TextButton(onClick = model::edit) {
                     Text(stringResource(MR.strings.mood_change))
                 }
@@ -236,41 +343,61 @@ private fun MoodResults(
         }
         items(state.matches, key = { it.listing.series.id }) { match ->
             val series = match.listing.series
-            MangaComfortableGridItem(
-                title = series.title,
-                titleMaxLines = 3,
-                coverData = series.toMangaCover(),
-                onClick = { navigator.push(DiscoverMangaRoute(series.id)) },
-                onLongClick = { previewId = series.id },
-            )
+            Column {
+                MangaComfortableGridItem(
+                    coverBadgeStart = {
+                        series.contentRating?.takeIf { it.isAdult }?.let { Badge(text = stringResource(it.titleRes)) }
+                    },
+                    title = series.title,
+                    titleMaxLines = 3,
+                    coverData = series.toMangaCover(),
+                    onClick = { navigator.push(DiscoverMangaRoute(series.id)) },
+                    onLongClick = { previewId = series.id },
+                )
+                TextButton(onClick = { previewId = series.id }) { Text(stringResource(MR.strings.mood_why_button)) }
+            }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(bottom = 16.dp)) {
                 when {
-                    state.selected.any { it.requiresAdultRating } && state.filter.contentRatings.isNotEmpty() &&
-                        state.filter.contentRatings.none { it.isAdult } -> {
-                        Text(stringResource(MR.strings.mood_rating_conflict))
-                        TextButton(onClick = { model.showFilters(true) }) {
-                            Text(stringResource(MR.strings.action_filter))
-                        }
-                    }
                     state.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     state.failed -> {
                         Text(stringResource(MR.strings.mood_error))
                         TextButton(onClick = model::load) { Text(stringResource(MR.strings.action_retry)) }
                     }
                     else -> {
-                        if (state.matches.size < 5 && state.selected.size == 2) {
-                            Text(stringResource(MR.strings.mood_few))
-                            state.selected.forEach { mood ->
-                                TextButton(onClick = { model.show(setOf(mood)) }) {
-                                    Text(stringResource(MR.strings.mood_alone, stringResource(mood.label)))
+                        val pair = state.selected.size == 2
+                        val narrowed = state.options.filter.isActive
+                        if (state.matches.isEmpty() || (state.matches.size < 5 && !state.more)) {
+                            val message = when {
+                                state.ratings.isEmpty() && state.selected.any { it.requiresAdultRating } ->
+                                    MR.strings.mood_rating_conflict
+                                state.ratings.isEmpty() -> MR.strings.mood_scope_conflict
+                                state.more -> MR.strings.mood_none_visible
+                                state.matches.isEmpty() && pair -> MR.strings.mood_no_pair
+                                state.matches.isEmpty() && narrowed -> MR.strings.mood_no_single
+                                state.matches.isEmpty() -> MR.strings.mood_no_visible
+                                pair -> MR.strings.mood_few
+                                else -> null
+                            }
+                            message?.let { Text(stringResource(it)) }
+                            if (narrowed) {
+                                TextButton(onClick = {
+                                    model.applyOptions(state.options.copy(filter = PickFilter()))
+                                }) {
+                                    Text(stringResource(MR.strings.mood_relax))
                                 }
                             }
-                        } else if (state.matches.isEmpty()) {
-                            Text(
-                                stringResource(if (state.more) MR.strings.mood_none_visible else MR.strings.mood_empty),
-                            )
+                            TextButton(onClick = { model.showFilters(true) }) {
+                                Text(stringResource(MR.strings.mood_adjust))
+                            }
+                            if (pair && !state.more) {
+                                state.selected.forEach { mood ->
+                                    TextButton(onClick = { model.show(setOf(mood)) }) {
+                                        Text(stringResource(MR.strings.mood_alone, stringResource(mood.label)))
+                                    }
+                                }
+                            }
                         }
                         if (state.more) {
                             TextButton(onClick = model::load, modifier = Modifier.fillMaxWidth()) {
@@ -291,7 +418,10 @@ private fun MoodResults(
                 previewId = null
                 feedback.give(series, it)
             },
-            reason = stringResource(MR.strings.mood_why, match.evidence.joinToString()),
+            reason = listOfNotNull(
+                series.contentRating?.let { stringResource(it.titleRes) },
+                stringResource(MR.strings.mood_why, match.evidence.joinToString()),
+            ).joinToString(" · "),
         )
     }
 }

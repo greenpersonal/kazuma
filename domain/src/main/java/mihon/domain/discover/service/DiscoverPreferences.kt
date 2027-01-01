@@ -47,6 +47,13 @@ class DiscoverPreferences(
         emptySet(),
     )
 
+    val fewerMoodRelationships = preferenceStore.getEnumSet<MoodRelationship>(
+        "discover_mood_fewer_relationships",
+        emptySet(),
+    )
+    val adultRegularMoods = preferenceStore.getBoolean("discover_mood_adult_regular")
+    val adultMoodSurprises = preferenceStore.getBoolean("discover_mood_adult_surprises")
+
     val pickFilter: Preference<PickFilter> = preferenceStore.getObjectFromString(
         "discover_pick_filter",
         PickFilter(),
