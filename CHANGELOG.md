@@ -12,6 +12,10 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [v1.7.0] - 2027-01-01
+
+Synced with Mihon through January 1, 2027.
+
 ### Added
 - Save more details from the source in ComicInfo.xml when downloading, and read them in local source ([@AntsyLich](https://github.com/AntsyLich))
 - Add entry level ComicInfo.xml for downloads, which local source can read ([@AntsyLich](https://github.com/AntsyLich))
