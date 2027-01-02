@@ -108,14 +108,15 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
         enhanceAhead.onPageSelected(page)
     }
 
-    val enhancement = ViewerEnhancement(activity, currentPage = { tracker.currentPage as? ReaderPage }) { _, _ ->
-        recycler.width - 2 * recycler.sidePaddingPixels
-    }
+    override val enhancement =
+        ViewerEnhancement(activity, currentPage = { tracker.currentPage as? ReaderPage }) { _, _ ->
+            recycler.width - 2 * recycler.sidePaddingPixels
+        }
 
     // Strips go by faster than pages
     private val enhanceAhead = EnhanceAhead(scope, count = 5) { page ->
         val image = if (enhancement.isOn) loadImage(page) else null
-        val candidate = image?.let { enhancement.candidate(it) }
+        val candidate = image?.let { enhancement.candidate(it, page) }
         if (candidate != null) {
             val _ = enhancement.enhance(candidate, page)
         }

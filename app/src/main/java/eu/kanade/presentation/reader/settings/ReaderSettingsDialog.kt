@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
+import eu.kanade.tachiyomi.ui.reader.enhancement.EnhancementStatus
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -24,6 +25,7 @@ fun ReaderSettingsDialog(
     onShowMenus: () -> Unit,
     onHideMenus: () -> Unit,
     viewModel: ReaderSettingsViewModel,
+    enhancementStatus: EnhancementStatus?,
 ) {
     val tabTitles = listOf(
         stringResource(MR.strings.pref_category_reading_mode),
@@ -62,7 +64,7 @@ fun ReaderSettingsDialog(
                 when (page) {
                     0 -> ReadingModePage(viewModel)
                     1 -> GeneralPage(viewModel)
-                    2 -> ColorFilterPage(viewModel)
+                    2 -> ColorFilterPage(viewModel, enhancementStatus)
                 }
             }
         }

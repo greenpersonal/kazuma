@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.ui.reader.model
 
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.ui.reader.enhancement.EnhancementStatus
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.InputStream
 
 open class ReaderPage(
@@ -16,6 +18,9 @@ open class ReaderPage(
         get() = index + 1
 
     open lateinit var chapter: ReaderChapter
+
+    /** Null until the page is looked at, or while enhancing is off. */
+    val enhancementStatus = MutableStateFlow<EnhancementStatus?>(null)
 
     /** Set by a viewer before the download; filled during [Page.State.DownloadImage]. */
     @Volatile

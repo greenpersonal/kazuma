@@ -19,6 +19,9 @@ import kotlin.math.roundToInt
 class WebtoonStripImageView(context: Context) : View(context) {
 
     private var strips: List<Bitmap> = emptyList()
+
+    /** Drawn in place of [strips], and as large, to compare the two. */
+    private var original: ImageDecoder.StripsImage? = null
     private var imageWidth = 0
     private var imageHeight = 0
 
@@ -49,7 +52,20 @@ class WebtoonStripImageView(context: Context) : View(context) {
         invalidate()
     }
 
+    fun setOriginal(image: ImageDecoder.StripsImage) {
+        original = image
+        invalidate()
+    }
+
+    fun removeOriginal(image: ImageDecoder.StripsImage) {
+        if (original !== image) return
+        original = null
+        image.strips.forEach(Bitmap::recycle)
+        invalidate()
+    }
+
     fun recycle() {
+        original?.let(::removeOriginal)
         releaseStrips()
         isReleasedOffScreen = false
         onReload = null
@@ -93,9 +109,11 @@ class WebtoonStripImageView(context: Context) : View(context) {
         if (imageWidth <= 0) return
         canvas.getClipBounds(clipRect)
 
-        val scale = width.toFloat() / imageWidth
+        val shown = original?.strips ?: strips
+        // By the height, which cropping and rounding can leave a little different for the original
+        val scale = height.toFloat() / (original?.height ?: imageHeight)
         var srcTop = 0
-        for (strip in strips) {
+        for (strip in shown) {
             val top = (srcTop * scale).roundToInt()
             srcTop += strip.height
             val bottom = (srcTop * scale).roundToInt()

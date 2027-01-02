@@ -14,6 +14,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.requireView
 import androidx.compose.ui.unit.IntSize
+import eu.kanade.tachiyomi.ui.reader.enhancement.ViewerEnhancement
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import kotlin.math.pow
@@ -22,6 +23,11 @@ import kotlin.math.pow
  * Interface for implementing a viewer.
  */
 interface Viewer {
+
+    /**
+     * How this viewer enhances its pages.
+     */
+    val enhancement: ViewerEnhancement
 
     /**
      * Draws this viewer.

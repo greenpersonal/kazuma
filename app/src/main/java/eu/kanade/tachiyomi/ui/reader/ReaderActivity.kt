@@ -96,11 +96,13 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Success
+import eu.kanade.tachiyomi.ui.reader.enhancement.EnhancementStatus
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.ImageEnhancement
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.setting.readerBarActionOrder
@@ -129,6 +131,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.app.di.AppGraph
+import mihon.core.enhancement.ImageEnhancementEngine
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
@@ -372,6 +375,7 @@ class ReaderActivity : BaseActivity() {
                             onShowMenus = { setMenuVisibility(true) },
                             onHideMenus = { setMenuVisibility(false) },
                             viewModel = settingsViewModel,
+                            enhancementStatus = enhancementStatus(state),
                         )
                     }
                     is ReaderViewModel.Dialog.ReadingModeSelect -> {
@@ -699,6 +703,17 @@ class ReaderActivity : BaseActivity() {
         }
     }
 
+    /** How enhancing the current page is going, or null while it's off. */
+    @Composable
+    private fun enhancementStatus(state: ReaderViewModel.State): EnhancementStatus? {
+        val general by settingsViewModel.general.collectAsState()
+        val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1)
+        if (general.imageEnhancement == ImageEnhancement.OFF || !ImageEnhancementEngine.isSupported || page == null) {
+            return null
+        }
+        return page.enhancementStatus.collectAsState().value ?: EnhancementStatus.Waiting
+    }
+
     @Composable
     fun AppBars(state: ReaderViewModel.State) {
         val isHttpSource = state.source is HttpSource
@@ -717,6 +732,9 @@ class ReaderActivity : BaseActivity() {
         val bottomBarActions by readerPreferences.bottomBarActions.collectAsState()
         val bottomBarOrder by readerPreferences.bottomBarOrder.collectAsState()
         val autoScrollInterval by readerPreferences.autoScrollInterval.collectAsState()
+
+        val enhancement = viewerFlow.collectAsState().value?.enhancement
+        val showsOriginal = enhancement?.showsOriginal?.collectAsState()?.value == true
 
         ReaderAppBars(
             visible = state.menuVisible,
@@ -765,6 +783,10 @@ class ReaderActivity : BaseActivity() {
             autoScrollInterval = autoScrollInterval,
             onAutoScrollIntervalChange = { readerPreferences.autoScrollInterval.set(it) },
             onStartAutoScroll = ::startAutoScroll,
+
+            enhancementStatus = enhancementStatus(state),
+            showsOriginal = showsOriginal,
+            onShowOriginal = { enhancement?.showsOriginal?.value = it },
 
             readingMode = ReadingMode.fromPreference(
                 viewModel.getMangaReadingMode(resolveDefault = false),
@@ -936,6 +958,7 @@ class ReaderActivity : BaseActivity() {
      * bottom menu and delegates the change to the presenter.
      */
     fun onPageSelected(page: ReaderPage) {
+        viewer?.enhancement?.showsOriginal?.value = false
         viewModel.onPageSelected(page)
     }
 

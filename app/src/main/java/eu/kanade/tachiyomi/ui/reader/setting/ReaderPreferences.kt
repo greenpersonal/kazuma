@@ -495,6 +495,7 @@ enum class ReaderBarAction(val titleRes: dev.icerock.moko.resources.StringResour
     WEB_VIEW(MR.strings.action_open_in_web_view),
     BROWSER(MR.strings.action_open_in_browser),
     SHARE(MR.strings.action_share),
+    COMPARE(MR.strings.action_compare),
     CHAPTERS(MR.strings.chapters),
 }
 

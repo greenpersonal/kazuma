@@ -33,7 +33,9 @@ import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuousState
 import ca.mpreg.webgpuviewer.viewer.ImageViewerState
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.reader.enhancement.EnhancementStatus
 import eu.kanade.tachiyomi.ui.reader.enhancement.PageEnhancer
+import eu.kanade.tachiyomi.ui.reader.enhancement.SkipReason
 import eu.kanade.tachiyomi.ui.reader.enhancement.ViewerEnhancement
 import eu.kanade.tachiyomi.ui.reader.enhancement.displayWidth
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
@@ -61,6 +63,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -70,6 +73,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import okio.Buffer
+import okio.ByteString
 import tachiyomi.core.common.util.system.logcat
 import java.io.FilterInputStream
 import java.lang.ref.WeakReference
@@ -158,7 +162,7 @@ open class WebGpuViewer(
     // Each decoded page's wait for its sharper copy. Under [lock].
     private val enhanceJobs = HashMap<PageKey, Job>()
 
-    private val enhancement = ViewerEnhancement(
+    override val enhancement = ViewerEnhancement(
         activity = activity,
         currentPage = { (currentPage as? ViewerReaderPage)?.page },
         displayWidth = ::displayWidth,
@@ -1281,7 +1285,7 @@ open class WebGpuViewer(
                     buildPage(page, ImageDecoder.open(input), streaming = false) { false }
                 } else {
                     val original = Buffer().readFrom(input)
-                    val candidate = enhancement.candidate(original)
+                    val candidate = enhancement.candidate(original, page.page)
                     val isShown = candidate != null && showCachedCopy(page, candidate, original)
                     if (!isShown) {
                         val dec = ImageDecoder.open(original.inputStream())
@@ -1309,12 +1313,16 @@ open class WebGpuViewer(
             noteSpreadPosition(page, original)
             val dec = ImageDecoder.open(Buffer().write(copy).inputStream())
             buildPage(page, dec, streaming = false, enhanceWith = null) { false }
+            enhancement.onShown(candidate, page.page)
+            synchronized(lock) {
+                if (pageInCache(page)) launchEnhancing(page) { compare(page, candidate, copy) }
+            }
             true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.WARN, e) { "Couldn't show ${pageName(page)} enhanced" }
-            enhancement.discard(candidate)
+            enhancement.discard(candidate, page.page)
             false
         }
     }
@@ -1675,8 +1683,13 @@ open class WebGpuViewer(
                     }
                     noteIfLone(page)
                     viewerState.invalidate()
-                    val canEnhance = enhancement.isOn && !animated && !dec.isHdr && gainmap == null
-                    if (canEnhance && enhanceWith != null) enhanceOnceShown(page, installedPage, enhanceWith)
+                    if (enhancement.isOn && enhanceWith != null) {
+                        if (animated || dec.isHdr || gainmap != null) {
+                            page.page.enhancementStatus.value = EnhancementStatus.Skipped(SkipReason.UNSUPPORTED)
+                        } else {
+                            launchEnhancing(page) { enhance(page, installedPage, enhanceWith) }
+                        }
+                    }
                 }
             }
         } finally {
@@ -1717,36 +1730,72 @@ open class WebGpuViewer(
         val _ = page.page.statusFlow.first { it == Page.State.Ready }
         val streamFn = page.page.stream ?: return null
         val original = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
-        return enhancement.candidate(original)
+        return enhancement.candidate(original, page.page)
     }
 
-    /** Puts a sharper copy of what [read] gives for [page] in place of [shown], once made. Call under [lock]. */
-    private fun enhanceOnceShown(
-        page: ViewerReaderPage,
-        shown: ImagePage,
-        read: suspend () -> PageEnhancer.Candidate?,
-    ) {
+    /** Runs [block] for [page] for as long as it's kept, in place of the last. Call under [lock]. */
+    private fun launchEnhancing(page: ViewerReaderPage, block: suspend () -> Unit) {
         val key = pageKey(page)
         enhanceJobs.remove(key)?.cancel()
         enhanceJobs[key] = scope.launch(Dispatchers.Default) {
             try {
-                val candidate = read() ?: return@launch
-                val enhanced = enhancement.enhance(candidate, page.page) ?: return@launch
-                ImageDecoder.open(Buffer().write(enhanced).inputStream()).use { decoder ->
-                    decoder.decodeNext().use { replaceImage(page, shown, it) }
-                }
+                block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logcat(LogPriority.WARN, e) { "Couldn't enhance ${pageName(page)}" }
+                page.page.enhancementStatus.value = EnhancementStatus.Failed
             } catch (e: OutOfMemoryError) {
                 logcat(LogPriority.WARN, e) { "No memory to show ${pageName(page)} enhanced" }
+                page.page.enhancementStatus.value = EnhancementStatus.Failed
             }
         }
     }
 
-    /** Shows [frame] in place of [shown], a smaller or equal image of the same page, where and as large as that was. */
-    private suspend fun replaceImage(page: ViewerReaderPage, shown: ImagePage, frame: ImageDecoder.Frame) {
+    /** Puts a sharper copy of what [read] gives for [page] in place of [shown], once made. */
+    private suspend fun enhance(
+        page: ViewerReaderPage,
+        shown: ImagePage,
+        read: suspend () -> PageEnhancer.Candidate?,
+    ) {
+        val candidate = read() ?: return
+        val copy = enhancement.enhance(candidate, page.page) ?: return
+        if (!replaceImage(page, shown, copy)) return
+        enhancement.onShown(candidate, page.page)
+        compare(page, candidate, copy)
+    }
+
+    /** Swaps [page] between the [copy] it's shown as and the image that's made of, as the reader compares them. */
+    private suspend fun compare(page: ViewerReaderPage, candidate: PageEnhancer.Candidate, copy: ByteString) {
+        var isOriginalShown = false
+        enhancement.showsOriginal.collectLatest { isWanted ->
+            if (isWanted == isOriginalShown) return@collectLatest
+            val shown = synchronized(lock) { page.imagePage.takeIf { !isWanted || isShown(it) } }
+                ?: return@collectLatest
+            val image = if (isWanted) candidate.image else copy
+            if (replaceImage(page, shown, image)) isOriginalShown = isWanted
+        }
+    }
+
+    /** Whether [image] is on screen, itself or as a side of a spread. Call under [lock]. */
+    private fun isShown(image: ImagePage): Boolean =
+        image.isOnScreen || spreadHolder(image)?.spreadPage?.isOnScreen == true
+
+    /**
+     * Shows [image] in place of [shown], an image of the same page at another resolution, where and as large as that
+     * was. Returns false if [shown] is gone.
+     */
+    private suspend fun replaceImage(page: ViewerReaderPage, shown: ImagePage, image: ByteString): Boolean {
+        return ImageDecoder.open(Buffer().write(image).inputStream()).use { decoder ->
+            decoder.decodeNext().use { replaceImage(page, shown, it) }
+        }
+    }
+
+    private suspend fun replaceImage(
+        page: ViewerReaderPage,
+        shown: ImagePage,
+        frame: ImageDecoder.Frame,
+    ): Boolean {
         val backgroundColor = if (general.automaticBackground) null else readerBackgroundColor()
         val trimColors = stillTrimColors()
         val replacement = ImagePage.ImageSingle(
@@ -1767,7 +1816,7 @@ open class WebGpuViewer(
             // A pinch, fling or zoom under way would go on with the page replaced
             while (isMoving(shown)) delay(REPLACE_RECHECK_MS.milliseconds)
             synchronized(lock) {
-                if (!pageInCache(page) || page.imagePage !== shown || shown.destroyed) return
+                if (!pageInCache(page) || page.imagePage !== shown || shown.destroyed) return false
                 if (!isDualPageMode() && !applyWideZoomIfNeeded(replacement)) applyFitModeAnchor(replacement)
                 if (!shown.atHome) replacement.takePosition(shown)
                 page.imagePage = replacement
@@ -1779,6 +1828,7 @@ open class WebGpuViewer(
         } finally {
             if (!installed) replacement.cleanup()
         }
+        return true
     }
 
     /** Whether a gesture or animation is moving [image], itself or as a side of a spread. A strip moves as a whole. */

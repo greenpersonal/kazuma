@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.enhancement
 
+import eu.kanade.tachiyomi.ui.reader.enhancement.PageRenderer.ImageSize
 import eu.kanade.tachiyomi.ui.reader.enhancement.PageRenderer.Rendering
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.ImageEnhancement
 import io.kotest.matchers.shouldBe
@@ -12,14 +13,15 @@ import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mihon.core.enhancement.ImageEnhancementEngine
-import mihon.core.enhancement.ImageEnhancementEngine.Result
 import mihon.data.cache.ChapterCache
 import okio.Buffer
 import okio.ByteString
@@ -41,14 +43,13 @@ class PageEnhancerTest {
     private val renderer = mockk<PageRenderer> {
         every { isNearlyDone } returns false
         coEvery { measure(any()) } answers { original }
-        coEvery { measure(SHARPER) } returns PageRenderer.ImageSize(1440, 2160)
         coEvery { render(any(), any()) } returns Rendering.Done(SHARPER)
     }
 
     private var original: PageRenderer.ImageSize? = PageRenderer.ImageSize(720, 1080)
 
     private val conditions = mockk<DeviceConditions> {
-        every { isSavingPowerOrHot } returns false
+        every { pauseReason } returns null
         every { hasMemoryFor(any()) } returns true
     }
 
@@ -144,7 +145,14 @@ class PageEnhancerTest {
     fun `a damaged copy is removed and made again`() = runTest {
         val enhancer = enhancer()
         val page = enhancer.candidate()!!
-        stored[page.key] = "damaged".encodeUtf8()
+        val whole = SHARPER.withChecksum()
+        val changed = Buffer().write(whole.substring(0, whole.size - 1)).writeUtf8("?").readByteString()
+        for (damaged in listOf("damaged".encodeUtf8(), whole.substring(0, whole.size - 1), changed)) {
+            stored[page.key] = damaged
+            enhancer.cached(page) shouldBe null
+            stored.size shouldBe 0
+        }
+        stored[page.key] = changed
 
         enhancer.cached(page) shouldBe null
         stored.size shouldBe 0
@@ -176,7 +184,7 @@ class PageEnhancerTest {
     fun `a page the models can't take is left for good`() = runTest {
         val enhancer = enhancer()
         val page = enhancer.candidate()!!
-        coEvery { renderer.render(any(), any()) } returns Rendering.Skipped(Result.TRANSPARENT)
+        coEvery { renderer.render(any(), any()) } returns Rendering.Skipped(SkipReason.TRANSPARENT)
         enhancer.enhance(page) { 0 } shouldBe null
         enhancer.enhance(page) { 0 } shouldBe null
         verifyRenders(1)
@@ -193,6 +201,72 @@ class PageEnhancerTest {
         enhancer.cached(page) shouldBe null
         enhancer.enhance(page) { 0 } shouldBe SHARPER
         verifyRenders(2)
+    }
+
+    @Test
+    fun `the status follows the page`() = runTest {
+        val enhancer = enhancer()
+        val status = MutableStateFlow<EnhancementStatus?>(null)
+        val page = enhancer.candidate()!!
+        every { conditions.pauseReason } returns PauseReason.SAVING_POWER
+        coEvery { renderer.render(any(), any()) } coAnswers {
+            delay(5_000)
+            error("")
+        }
+        val job = launch { enhancer.enhance(page, status) { 0 } shouldBe null }
+        runCurrent()
+        status.value shouldBe EnhancementStatus.Paused(PauseReason.SAVING_POWER)
+
+        every { conditions.pauseReason } returns null
+        advanceTimeBy(11_000)
+        status.value shouldBe EnhancementStatus.Working
+
+        advanceTimeBy(10_000)
+        status.value shouldBe EnhancementStatus.Retrying
+
+        job.join()
+        status.value shouldBe EnhancementStatus.Failed
+    }
+
+    @Test
+    fun `asking twice doesn't hide that a page is paused`() = runTest {
+        val enhancer = enhancer()
+        val status = MutableStateFlow<EnhancementStatus?>(null)
+        val page = enhancer.candidate()!!
+        every { conditions.pauseReason } returns PauseReason.HOT
+        val jobs = List(2) { launch { val _ = enhancer.enhance(page, status) { 0 } } }
+        runCurrent()
+        status.value shouldBe EnhancementStatus.Paused(PauseReason.HOT)
+        jobs.forEach { it.cancel() }
+    }
+
+    @Test
+    fun `a stopped page is waiting again`() = runTest {
+        val enhancer = enhancer()
+        val status = MutableStateFlow<EnhancementStatus?>(null)
+        val page = enhancer.candidate()!!
+        coEvery { renderer.render(any(), any()) } coAnswers { awaitCancellation() }
+        val job = launch { val _ = enhancer.enhance(page, status) { 0 } }
+        runCurrent()
+        status.value shouldBe EnhancementStatus.Working
+        job.cancelAndJoin()
+        status.value shouldBe EnhancementStatus.Waiting
+    }
+
+    @Test
+    fun `the status says why a page is left as it is`() = runTest {
+        suspend fun reason(size: ImageSize?, mode: ImageEnhancement): EnhancementStatus? {
+            val status = MutableStateFlow<EnhancementStatus?>(null)
+            val enhancer = enhancer()
+            coEvery { renderer.measure(any()) } returns size
+            enhancer.candidate(Buffer().writeUtf8("page"), mode, status) { _, _ -> 1080 } shouldBe null
+            return status.value
+        }
+        reason(ImageSize(2000, 3000), ImageEnhancement.STRONG) shouldBe
+            EnhancementStatus.Skipped(SkipReason.WIDE_ENOUGH)
+        reason(ImageSize(720, 30_000), ImageEnhancement.LIGHT) shouldBe EnhancementStatus.Skipped(SkipReason.TOO_LARGE)
+        reason(null, ImageEnhancement.LIGHT) shouldBe EnhancementStatus.Skipped(SkipReason.UNSUPPORTED)
+        reason(ImageSize(800, 1130), ImageEnhancement.OFF) shouldBe null
     }
 
     @Test
@@ -226,14 +300,14 @@ class PageEnhancerTest {
                 Rendering.Done(SHARPER)
             }
             every { renderer.isNearlyDone } returns isNearlyDone
-            every { conditions.isSavingPowerOrHot } returns false
+            every { conditions.pauseReason } returns null
             val job = launch { enhancer.enhance(page) { 0 } shouldBe SHARPER }
             advanceTimeBy(5_000)
-            every { conditions.isSavingPowerOrHot } returns true
+            every { conditions.pauseReason } returns PauseReason.HOT
             advanceTimeBy(60_000)
             (enhancer.cached(page) != null) shouldBe isNearlyDone
 
-            every { conditions.isSavingPowerOrHot } returns false
+            every { conditions.pauseReason } returns null
             job.join()
             verifyRenders(if (isNearlyDone) 1 else 2, page.image)
         }
@@ -243,14 +317,14 @@ class PageEnhancerTest {
     fun `waits while the device is hot or saves power`() = runTest {
         val enhancer = enhancer()
         val page = enhancer.candidate()!!
-        every { conditions.isSavingPowerOrHot } returns true
+        every { conditions.pauseReason } returns PauseReason.HOT
         val job = launch {
             val _ = enhancer.enhance(page) { 0 }
         }
         advanceTimeBy(60_000)
         verifyRenders(0)
 
-        every { conditions.isSavingPowerOrHot } returns false
+        every { conditions.pauseReason } returns null
         job.join()
         verifyRenders(1)
     }

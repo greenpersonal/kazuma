@@ -13,6 +13,8 @@ import androidx.core.graphics.alpha
 import androidx.core.graphics.blue
 import androidx.core.graphics.green
 import androidx.core.graphics.red
+import eu.kanade.presentation.reader.components.text
+import eu.kanade.tachiyomi.ui.reader.enhancement.EnhancementStatus
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.Companion.ColorFilterMode
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.ImageEnhancement
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
@@ -28,7 +30,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
 @Composable
-internal fun ColumnScope.ColorFilterPage(viewModel: ReaderSettingsViewModel) {
+internal fun ColumnScope.ColorFilterPage(
+    viewModel: ReaderSettingsViewModel,
+    enhancementStatus: EnhancementStatus?,
+) {
     val customBrightness by viewModel.preferences.customBrightness.collectAsState()
     CheckboxItem(
         label = stringResource(MR.strings.pref_custom_brightness),
@@ -130,11 +135,11 @@ internal fun ColumnScope.ColorFilterPage(viewModel: ReaderSettingsViewModel) {
         pref = viewModel.preferences.invertedColors,
     )
 
-    ImageEnhancementItem(viewModel.preferences.imageEnhancement)
+    ImageEnhancementItem(viewModel.preferences.imageEnhancement, enhancementStatus)
 }
 
 @Composable
-private fun ImageEnhancementItem(preference: Preference<ImageEnhancement>) {
+private fun ImageEnhancementItem(preference: Preference<ImageEnhancement>, status: EnhancementStatus?) {
     val isSupported = ImageEnhancementEngine.isSupported
     val savedMode by preference.collectAsState()
     val mode = if (isSupported) savedMode else ImageEnhancement.OFF
@@ -157,6 +162,16 @@ private fun ImageEnhancementItem(preference: Preference<ImageEnhancement>) {
             .padding(horizontal = SettingsItemsPaddings.Horizontal)
             .padding(bottom = SettingsItemsPaddings.Vertical),
     )
+    if (status != null) {
+        Text(
+            text = stringResource(MR.strings.enhancement_this_page, status.text()),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SettingsItemsPaddings.Horizontal)
+                .padding(bottom = SettingsItemsPaddings.Vertical),
+        )
+    }
 }
 
 private fun getColorValue(currentColor: Int, color: Int, mask: Long, bitShift: Int): Int {

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.backup.models
 
 import eu.kanade.domain.ui.MangaPalette
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderBarAction
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.readerBarActionOrder
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -101,6 +102,19 @@ class ReaderSettingsBackupTest {
         )
         original.forReaderBackup().forReaderRestore().containsAll(original) shouldBe true
         readerBarActionOrder("BOOKMARK,BOOKMARK").last() shouldBe ReaderBarAction.CHAPTERS
+    }
+
+    @Test
+    fun compareJoinsSavedLayoutsWithoutMovingOrShowingInThem() {
+        val saved = "CHAPTERS,SHARE,CROP,READING_MODE,ORIENTATION,AUTO_SCROLL,BOOKMARK,WEB_VIEW,BROWSER"
+        readerBarActionOrder(saved).map { it.name } shouldBe saved.split(",") + "COMPARE"
+        (ReaderBarAction.COMPARE in ReaderPreferences.DEFAULT_BAR_ACTIONS) shouldBe false
+
+        val chosen = listOf(
+            BackupPreference("pref_reader_bottom_bar_actions", StringSetPreferenceValue(setOf("COMPARE", "SHARE"))),
+            BackupPreference("pref_reader_bottom_bar_order", StringPreferenceValue("COMPARE,SHARE")),
+        )
+        chosen.forReaderBackup().forReaderRestore().containsAll(chosen) shouldBe true
     }
 
     @Test

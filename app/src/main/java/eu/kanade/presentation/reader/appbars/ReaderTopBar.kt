@@ -22,7 +22,7 @@ fun ReaderTopBar(
     onOpenInWebView: (() -> Unit)?,
     onOpenInBrowser: (() -> Unit)?,
     onShare: (() -> Unit)?,
-    extraActions: List<Pair<String, () -> Unit>>,
+    extraActions: List<AppBar.OverflowAction>,
     modifier: Modifier = Modifier,
 ) {
     AppBar(
@@ -53,9 +53,7 @@ fun ReaderTopBar(
                             ),
                         )
                     }
-                    extraActions.forEach { (title, action) ->
-                        add(AppBar.OverflowAction(title = title, onClick = action))
-                    }
+                    addAll(extraActions)
                     onOpenInWebView?.let {
                         add(
                             AppBar.OverflowAction(

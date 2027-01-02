@@ -103,7 +103,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
             enhanceAhead.onPageSelected(page)
         }
 
-    val enhancement =
+    override val enhancement =
         ViewerEnhancement(activity, currentPage = { tracker.currentPage as? ReaderPage }) { width, height ->
             paged.page.imageScaleType.displayWidth(width, height, pager.width, pager.height)
         }
@@ -111,7 +111,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
     private val enhanceAhead = EnhanceAhead(scope, count = 3) { page ->
         // A split page's second half only becomes a page, to enhance by itself, once the first is shown
         val image = if (enhancement.isOn) loadImage(page, onPageSplit = {}) else null
-        val candidate = image?.let { enhancement.candidate(it) }
+        val candidate = image?.let { enhancement.candidate(it, page) }
         if (candidate != null) {
             val _ = enhancement.enhance(candidate, page)
         }

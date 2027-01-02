@@ -61,7 +61,8 @@ class EnhancementPlanTest {
 
     @Test
     fun `pages too large to hold or without a size are left`() {
-        ImageEnhancement.LIGHT.plan(720, 30_000, displayWidth = 1080) shouldBe null
+        ImageEnhancement.LIGHT.plan(720, 30_000, displayWidth = 1080)?.isTooLarge shouldBe true
+        ImageEnhancement.STRONG.plan(1080, 20_000, displayWidth = 1080)?.isTooLarge shouldBe false
         ImageEnhancement.LIGHT.plan(800, 1130, displayWidth = 0) shouldBe null
         ImageEnhancement.LIGHT.plan(0, 0, displayWidth = 1080) shouldBe null
     }

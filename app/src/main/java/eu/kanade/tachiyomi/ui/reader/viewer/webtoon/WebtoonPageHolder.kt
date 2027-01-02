@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import okio.ByteString
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 
@@ -180,7 +181,8 @@ class WebtoonPageHolder(
         progressIndicator.setProgress(0)
 
         val page = page ?: return
-        var toEnhance: PageEnhancer.Candidate? = null
+        var candidate: PageEnhancer.Candidate? = null
+        var cached: ByteString? = null
         val config = ReaderPageImageView.Config(
             zoomDuration = viewer.general.doubleTapAnimDuration,
             minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_FIT_WIDTH,
@@ -190,27 +192,25 @@ class WebtoonPageHolder(
         try {
             val source = viewer.loadImage(page) ?: return
             val isAnimated = withContext(Dispatchers.Default) { ImageUtil.isAnimatedAndSupported(source) }
-            val candidate = viewer.enhancement.candidate(source)
-            val enhanced = candidate?.let { viewer.enhancement.cached(it) }
+            candidate = viewer.enhancement.candidate(source, page)
+            cached = candidate?.let { viewer.enhancement.cached(it) }
             withContext(Dispatchers.Main) {
-                if (enhanced != null) {
-                    frame.setEnhancedImage(viewer.enhancement.forView(candidate, enhanced), config)
-                } else {
-                    frame.setImage(source, isAnimated, config)
-                    toEnhance = candidate
-                }
+                if (cached == null) frame.setImage(source, isAnimated, config)
                 removeErrorLayout()
             }
         } catch (e: Throwable) {
+            candidate = null
             logcat(LogPriority.ERROR, e)
             withContext(Dispatchers.Main) {
                 setError(e)
             }
         }
 
-        val candidate = toEnhance ?: return
-        val enhanced = viewer.enhancement.enhance(candidate, page) ?: return
-        frame.replaceImage(viewer.enhancement.forView(candidate, enhanced), config)
+        val toShow = candidate ?: return
+        val enhanced = cached ?: viewer.enhancement.enhance(toShow, page) ?: return
+        viewer.enhancement.showIn(frame, toShow, enhanced, page, config) {
+            if (cached != null) frame.setEnhancedImage(it, config) else frame.replaceImage(it, config)
+        }
     }
 
     /**

@@ -9,6 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
@@ -16,6 +18,7 @@ import mihon.core.enhancement.ImageEnhancementEngine
 import mihon.core.enhancement.ImageEnhancementEngine.Step
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
+import okio.Buffer
 import okio.BufferedSource
 import okio.ByteString
 import tachiyomi.core.common.util.system.logcat
@@ -42,7 +45,11 @@ class PageEnhancer(
     /**
      * A page worth enhancing. The [key] has what its copy depends on: the image, the mode's step and the width.
      */
-    class Candidate internal constructor(internal val image: ByteString, internal val plan: EnhancementPlan) {
+    class Candidate internal constructor(
+        internal val image: ByteString,
+        internal val plan: EnhancementPlan,
+        internal val mode: ImageEnhancement,
+    ) {
         internal val key = "${image.sha256().hex()} ${plan.step} ${plan.width} $RENDER_VERSION"
     }
 
@@ -50,20 +57,25 @@ class PageEnhancer(
 
     // Until the reader closes
     private val failures = ConcurrentHashMap<String, Int>()
-    private val skippedKeys = ConcurrentHashMap.newKeySet<String>()
+    private val skipped = ConcurrentHashMap<String, SkipReason>()
 
     /**
      * Looks at [image], without consuming it, and returns what [cached] and [enhance] take, or null when [mode]
-     * leaves it as it is. [displayWidth] gives the width an image of the given width and height is shown at, or null
-     * for its own.
+     * leaves it as it is, which [status] then says why. [displayWidth] gives the width an image of the given width and
+     * height is shown at, or null for its own.
      */
     suspend fun candidate(
         image: BufferedSource,
         mode: ImageEnhancement,
+        status: MutableStateFlow<EnhancementStatus?> = MutableStateFlow(null),
         displayWidth: (width: Int, height: Int) -> Int?,
     ): Candidate? {
-        if (mode == ImageEnhancement.OFF || !ImageEnhancementEngine.isSupported) return null
-        return withContext(Dispatchers.Default) {
+        if (mode == ImageEnhancement.OFF || !ImageEnhancementEngine.isSupported) {
+            status.value = null
+            return null
+        }
+        var skipReason = SkipReason.UNSUPPORTED
+        val candidate = withContext(Dispatchers.Default) {
             orNull("measure") {
                 val bytes = image.peek().readByteString()
                 val size = renderer.measure(bytes) ?: return@orNull null
@@ -72,23 +84,22 @@ class PageEnhancer(
                 this@PageEnhancer.logcat(LogPriority.INFO) {
                     "${size.width}x${size.height} page shown ${shownWidth ?: size.width} wide with $mode: ${plan?.step ?: "left as it is"}"
                 }
-                plan?.let { Candidate(bytes, it) }
+                skipReason = if (plan == null) SkipReason.WIDE_ENOUGH else SkipReason.TOO_LARGE
+                plan?.takeUnless { it.isTooLarge }?.let { Candidate(bytes, it, mode) }
             }
         }
+        if (candidate == null) status.value = EnhancementStatus.Skipped(skipReason)
+        return candidate
     }
 
     /**
      * The sharper copy of [page] if there's one already.
      */
     suspend fun cached(page: Candidate): ByteString? = orNull("read") {
-        val image = chapterCache.getEnhancedImage(page.key) ?: return@orNull null
-        val size = orNull("measure") { renderer.measure(image) }
-        if (size?.width == page.plan.width && size.height == page.plan.height) {
-            image
-        } else {
-            chapterCache.removeEnhancedImage(page.key)
-            null
-        }
+        val stored = chapterCache.getEnhancedImage(page.key) ?: return@orNull null
+        val image = withContext(Dispatchers.Default) { stored.withoutChecksum() }
+        if (image == null) chapterCache.removeEnhancedImage(page.key)
+        image
     }
 
     /**
@@ -101,22 +112,43 @@ class PageEnhancer(
 
     /**
      * The sharper copy of [page], made when it's its turn by [order], the lowest first. Waits while the device is hot
-     * or saves power, and tries again after a failure. Cancelling stops the work.
+     * or saves power, and tries again after a failure. Cancelling stops the work. [status] follows
+     * along until the copy is made.
      */
-    suspend fun enhance(page: Candidate, order: () -> Int): ByteString? {
+    suspend fun enhance(
+        page: Candidate,
+        status: MutableStateFlow<EnhancementStatus?> = MutableStateFlow(null),
+        order: () -> Int,
+    ): ByteString? {
         while (true) {
             cached(page)?.let { return it }
-            if (page.key in skippedKeys || failures.getOrDefault(page.key, 0) >= MAX_FAILURES) return null
+            skipped[page.key]?.let {
+                status.value = EnhancementStatus.Skipped(it)
+                return null
+            }
+            if (failures.getOrDefault(page.key, 0) >= MAX_FAILURES) {
+                status.value = EnhancementStatus.Failed
+                return null
+            }
+            // The page may be asked for twice, by the view showing it and ahead of that
+            status.update {
+                val isUnderWay = it is EnhancementStatus.Working || it is EnhancementStatus.Paused
+                if (isUnderWay) it else EnhancementStatus.Waiting
+            }
 
             val asked = TimeSource.Monotonic.markNow()
-            val outcome = turns.withTurn(order, { renderer.isNearlyDone }) { make(page, asked) }
+            val outcome = turns.withTurn(order, { renderer.isNearlyDone }) { make(page, asked, status) }
             when (outcome) {
                 is Outcome.Made -> return outcome.image
-                Outcome.Skipped -> skippedKeys += page.key
-                Outcome.Failed -> failures.merge(page.key, 1, Int::plus)
-                Outcome.NoMemory -> Unit
+                is Outcome.Skipped -> skipped[page.key] = outcome.reason
+                Outcome.Failed -> {
+                    val count = failures.merge(page.key, 1, Int::plus) ?: 1
+                    if (count < MAX_FAILURES) status.value = EnhancementStatus.Retrying
+                }
+                Outcome.NoMemory -> status.value = EnhancementStatus.Paused(PauseReason.SHORT_MEMORY)
             }
-            if (outcome != Outcome.Skipped) delay(RETRY_INTERVAL)
+            val isFinal = outcome is Outcome.Skipped || failures.getOrDefault(page.key, 0) >= MAX_FAILURES
+            if (!isFinal) delay(RETRY_INTERVAL)
         }
     }
 
@@ -125,7 +157,7 @@ class PageEnhancer(
      */
     fun release() {
         failures.clear()
-        skippedKeys.clear()
+        skipped.clear()
         scope.launch {
             turns.withTurn(priority = { Int.MAX_VALUE }) {
                 val _ = orNull("release") { renderer.release() }
@@ -135,19 +167,41 @@ class PageEnhancer(
 
     private sealed interface Outcome {
         class Made(val image: ByteString) : Outcome
-        data object Skipped : Outcome
+        data class Skipped(val reason: SkipReason) : Outcome
         data object Failed : Outcome
         data object NoMemory : Outcome
     }
 
-    private suspend fun make(page: Candidate, asked: TimeMark): Outcome {
+    private suspend fun make(
+        page: Candidate,
+        asked: TimeMark,
+        status: MutableStateFlow<EnhancementStatus?>,
+    ): Outcome {
+        try {
+            return makeOnceSpared(page, asked, status)
+        } catch (e: CancellationException) {
+            status.value = EnhancementStatus.Waiting
+            throw e
+        }
+    }
+
+    private suspend fun makeOnceSpared(
+        page: Candidate,
+        asked: TimeMark,
+        status: MutableStateFlow<EnhancementStatus?>,
+    ): Outcome {
         while (true) {
-            while (conditions.isSavingPowerOrHot) delay(RECHECK_INTERVAL)
+            while (true) {
+                val reason = conditions.pauseReason ?: break
+                status.value = EnhancementStatus.Paused(reason)
+                delay(RECHECK_INTERVAL)
+            }
             // Made for another caller in the meantime
             cached(page)?.let { return Outcome.Made(it) }
 
+            status.value = EnhancementStatus.Working
             val waited = asked.elapsedNow()
-            val shouldStop = { conditions.isSavingPowerOrHot && !renderer.isNearlyDone }
+            val shouldStop = { conditions.pauseReason != null && !renderer.isNearlyDone }
             val outcome = runUntil(CONDITIONS_INTERVAL, shouldStop) { render(page) } ?: continue
             logcat(LogPriority.INFO) {
                 val result = if (outcome is Outcome.Made) "made" else "not made: $outcome"
@@ -166,10 +220,10 @@ class PageEnhancer(
 
         return when (val rendering = orNull("enhance") { renderer.render(page.image, page.plan) }) {
             is Rendering.Done -> {
-                val _ = orNull("store") { chapterCache.putEnhancedImage(page.key, rendering.image) }
+                val _ = orNull("store") { chapterCache.putEnhancedImage(page.key, rendering.image.withChecksum()) }
                 Outcome.Made(rendering.image)
             }
-            is Rendering.Skipped -> Outcome.Skipped
+            is Rendering.Skipped -> Outcome.Skipped(rendering.reason)
             null -> Outcome.Failed
         }
     }
@@ -212,3 +266,13 @@ private val CONDITIONS_INTERVAL = 2.seconds
 private val RETRY_INTERVAL = 30.seconds
 
 private const val MAX_FAILURES = 3
+
+// A damaged image can still decode, into a garbled page
+internal fun ByteString.withChecksum(): ByteString = Buffer().write(sha256()).write(this).readByteString()
+
+private fun ByteString.withoutChecksum(): ByteString? {
+    if (size < CHECKSUM_BYTES) return null
+    return substring(CHECKSUM_BYTES).takeIf { it.sha256() == substring(0, CHECKSUM_BYTES) }
+}
+
+private const val CHECKSUM_BYTES = 32

@@ -42,8 +42,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.reader.components.ChapterNavigator
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
+import eu.kanade.presentation.reader.components.EnhancementStatusLabel
+import eu.kanade.tachiyomi.ui.reader.enhancement.EnhancementStatus
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderBarAction
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
@@ -86,6 +89,10 @@ fun ReaderAppBars(
     onAutoScrollIntervalChange: (Int) -> Unit,
     onStartAutoScroll: () -> Unit,
 
+    enhancementStatus: EnhancementStatus?,
+    showsOriginal: Boolean,
+    onShowOriginal: (Boolean) -> Unit,
+
     readingMode: ReadingMode,
     onClickReadingMode: () -> Unit,
     orientation: ReaderOrientation,
@@ -99,6 +106,9 @@ fun ReaderAppBars(
     val backgroundColor = MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
         .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
+    // Comparing stays in its place while a page has no copy yet, so that the others don't move as pages turn
+    val hasEnhancing = enhancementStatus != null
+    val canCompare = enhancementStatus is EnhancementStatus.Enhanced
     val navigatorInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
 
     Column(modifier = Modifier.fillMaxHeight()) {
@@ -122,19 +132,33 @@ fun ReaderAppBars(
                 onShare = onShare.takeUnless { ReaderBarAction.SHARE in bottomBarActions },
                 extraActions = buildList {
                     if (ReaderBarAction.CHAPTERS !in bottomBarActions) {
-                        add(stringResource(MR.strings.chapters) to onChapters)
+                        add(AppBar.OverflowAction(stringResource(MR.strings.chapters), onChapters))
                     }
                     if (!bottomBarActions.contains(ReaderBarAction.READING_MODE)) {
-                        add(stringResource(MR.strings.viewer) to onClickReadingMode)
+                        add(AppBar.OverflowAction(stringResource(MR.strings.viewer), onClickReadingMode))
                     }
                     if (!bottomBarActions.contains(ReaderBarAction.ORIENTATION)) {
-                        add(stringResource(MR.strings.rotation_type) to onClickOrientation)
+                        add(AppBar.OverflowAction(stringResource(MR.strings.rotation_type), onClickOrientation))
                     }
                     if (!bottomBarActions.contains(ReaderBarAction.CROP)) {
-                        add(stringResource(MR.strings.pref_crop_borders) to onClickCropBorder)
+                        add(AppBar.OverflowAction(stringResource(MR.strings.pref_crop_borders), onClickCropBorder))
                     }
                     if (autoScrollEnabled && ReaderBarAction.AUTO_SCROLL !in bottomBarActions) {
-                        add(stringResource(MR.strings.pref_auto_scroll) to { showAutoScrollDialog = true })
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.pref_auto_scroll),
+                                onClick = { showAutoScrollDialog = true },
+                            ),
+                        )
+                    }
+                    if (hasEnhancing && ReaderBarAction.COMPARE !in bottomBarActions) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(compareTitle(showsOriginal)),
+                                onClick = { onShowOriginal(!showsOriginal) },
+                                enabled = canCompare,
+                            ),
+                        )
                     }
                 },
             )
@@ -190,7 +214,20 @@ fun ReaderAppBars(
             enter = slideInVertically(readerBarsSlideAnimationSpec) { it } + fadeIn(readerBarsFadeAnimationSpec),
             exit = slideOutVertically(readerBarsSlideAnimationSpec) { it } + fadeOut(readerBarsFadeAnimationSpec),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (enhancementStatus != null) {
+                    EnhancementStatusLabel(
+                        status = enhancementStatus,
+                        showsOriginal = showsOriginal,
+                        containerColor = backgroundColor,
+                        modifier = Modifier
+                            .windowInsetsPadding(navigatorInsets.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = MaterialTheme.padding.medium),
+                    )
+                }
                 if (chapterNavigatorType.isHorizontal()) {
                     ChapterNavigator(
                         modifier = Modifier.windowInsetsPadding(navigatorInsets.only(WindowInsetsSides.Horizontal)),
@@ -212,10 +249,15 @@ fun ReaderAppBars(
                         .padding(horizontal = MaterialTheme.padding.small)
                         .windowInsetsPadding(WindowInsets.navigationBars),
                     actions = bottomBarOrder.filter {
-                        it in bottomBarActions && (it != ReaderBarAction.AUTO_SCROLL || autoScrollEnabled)
+                        it in bottomBarActions &&
+                            (it != ReaderBarAction.AUTO_SCROLL || autoScrollEnabled) &&
+                            (it != ReaderBarAction.COMPARE || hasEnhancing)
                     },
                     onChapters = onChapters,
                     onAutoScroll = { showAutoScrollDialog = true },
+                    canCompare = canCompare,
+                    showsOriginal = showsOriginal,
+                    onShowOriginal = onShowOriginal,
                     bookmarked = bookmarked,
                     onToggleBookmarked = onToggleBookmarked,
                     onOpenInWebView = onOpenInWebView,

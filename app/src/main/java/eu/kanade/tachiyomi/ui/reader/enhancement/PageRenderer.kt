@@ -36,7 +36,7 @@ class PageRenderer(context: Context) {
         class Done(val image: ByteString) : Rendering
 
         /** The models can't or shouldn't take the page. */
-        class Skipped(val reason: Result) : Rendering
+        class Skipped(val reason: SkipReason) : Rendering
     }
 
     @Volatile
@@ -57,7 +57,11 @@ class PageRenderer(context: Context) {
             try {
                 isRunning = true
                 val result = engine.run(input, output, plan.step)
-                if (result != Result.DONE) return@withContext Rendering.Skipped(result)
+                when (result) {
+                    Result.DONE -> Unit
+                    Result.TRANSPARENT -> return@withContext Rendering.Skipped(SkipReason.TRANSPARENT)
+                    Result.COLOUR -> return@withContext Rendering.Skipped(SkipReason.WIDE_COLOUR)
+                }
                 val encoded = Buffer()
                 check(output.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, encoded.outputStream())) {
                     "Couldn't encode the page"

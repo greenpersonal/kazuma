@@ -17,12 +17,19 @@ class DeviceConditions(context: Context) {
 
     private val activityManager = context.getSystemService<ActivityManager>()
 
-    val isSavingPowerOrHot: Boolean
+    /**
+     * Why the work has to wait now, or null when it doesn't.
+     */
+    val pauseReason: PauseReason?
         get() {
-            val manager = powerManager ?: return false
+            val manager = powerManager ?: return null
             val isHot = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 manager.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
-            return isHot || manager.isPowerSaveMode
+            return when {
+                isHot -> PauseReason.HOT
+                manager.isPowerSaveMode -> PauseReason.SAVING_POWER
+                else -> null
+            }
         }
 
     /**

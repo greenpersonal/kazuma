@@ -256,6 +256,7 @@ fun AppBarActions(
                         showMenu = false
                     },
                     text = { Text(it.title, fontWeight = FontWeight.Normal) },
+                    enabled = it.enabled,
                 )
             }
         }
@@ -464,5 +465,6 @@ sealed interface AppBar {
     data class OverflowAction(
         val title: String,
         val onClick: () -> Unit,
+        val enabled: Boolean = true,
     ) : AppBarAction
 }

@@ -11,7 +11,11 @@ import kotlin.math.sqrt
 /**
  * What to do to a page, and the size it then has.
  */
-data class EnhancementPlan(val step: Step, val width: Int, val height: Int)
+data class EnhancementPlan(val step: Step, val width: Int, val height: Int) {
+
+    /** Whether the page would take more memory than can be spared, and is left as it is. */
+    val isTooLarge: Boolean get() = width.toLong() * height > MAX_PIXELS
+}
 
 /**
  * The plan for a page of [imageWidth] by [imageHeight] shown [displayWidth] wide, or null when the page is best left as
@@ -41,7 +45,7 @@ fun ImageEnhancement.plan(imageWidth: Int, imageHeight: Int, displayWidth: Int?)
     }
     val width = if (step == Step.CLEAN) imageWidth else upscaledWidth
     val height = (imageHeight.toDouble() * width / imageWidth).roundToInt()
-    return EnhancementPlan(step, width, height).takeIf { height > 0 && width.toLong() * height <= MAX_PIXELS }
+    return EnhancementPlan(step, width, height).takeIf { height > 0 }
 }
 
 private fun upscaledWidth(imageWidth: Int, imageHeight: Int, displayWidth: Int): Int {

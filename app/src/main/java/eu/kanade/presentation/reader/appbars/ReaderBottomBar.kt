@@ -1,6 +1,8 @@
 package eu.kanade.presentation.reader.appbars
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
@@ -8,14 +10,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.dp
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderBarAction
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import kotlinx.coroutines.delay
 import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
+import mihon.icons.custommaterialsymbols.rounded.Compare
+import mihon.icons.custommaterialsymbols.rounded.CompareOriginal
 import mihon.icons.custommaterialsymbols.rounded.CropOff
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.FormatListBulleted
@@ -35,6 +49,9 @@ fun ReaderBottomBar(
     actions: List<ReaderBarAction>,
     onChapters: () -> Unit,
     onAutoScroll: () -> Unit,
+    canCompare: Boolean,
+    showsOriginal: Boolean,
+    onShowOriginal: (Boolean) -> Unit,
     bookmarked: Boolean,
     onToggleBookmarked: () -> Unit,
     onOpenInWebView: (() -> Unit)?,
@@ -64,6 +81,15 @@ fun ReaderBottomBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             visibleActions.forEach { action ->
+                if (action == ReaderBarAction.COMPARE) {
+                    CompareButton(
+                        enabled = canCompare,
+                        showsOriginal = showsOriginal,
+                        onShowOriginal = onShowOriginal,
+                        modifier = Modifier.weight(1f),
+                    )
+                    return@forEach
+                }
                 val (icon, title, onClick) = when (action) {
                     ReaderBarAction.CHAPTERS -> Triple(
                         MaterialSymbols.AutoMirroredRounded.FormatListBulleted,
@@ -116,6 +142,7 @@ fun ReaderBottomBar(
                         MR.strings.action_open_in_browser,
                         onOpenInBrowser ?: {},
                     )
+                    ReaderBarAction.COMPARE -> return@forEach
                     ReaderBarAction.SHARE -> Triple(
                         MaterialSymbols.Rounded.Share,
                         MR.strings.action_share,
@@ -131,4 +158,56 @@ fun ReaderBottomBar(
             }
         }
     }
+}
+
+/**
+ * Shows the page as it was while it's held, and switches between the two when tapped.
+ */
+@Composable
+private fun CompareButton(
+    enabled: Boolean,
+    showsOriginal: Boolean,
+    onShowOriginal: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val holdTimeout = LocalViewConfiguration.current.longPressTimeoutMillis
+    val currentOnShowOriginal by rememberUpdatedState(onShowOriginal)
+    var isHeld by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isPressed) {
+        if (isPressed) {
+            delay(holdTimeout)
+            isHeld = true
+            currentOnShowOriginal(true)
+        } else if (isHeld) {
+            isHeld = false
+            currentOnShowOriginal(false)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { if (isHeld) currentOnShowOriginal(false) }
+    }
+
+    IconButton(
+        // The end of a hold counts as a click too
+        onClick = { if (!isHeld) onShowOriginal(!showsOriginal) },
+        modifier = modifier,
+        enabled = enabled,
+        interactionSource = interactionSource,
+    ) {
+        Icon(
+            imageVector = if (showsOriginal) {
+                CustomMaterialSymbols.Rounded.CompareOriginal
+            } else {
+                CustomMaterialSymbols.Rounded.Compare
+            },
+            contentDescription = stringResource(compareTitle(showsOriginal)),
+        )
+    }
+}
+
+internal fun compareTitle(showsOriginal: Boolean): StringResource {
+    return if (showsOriginal) MR.strings.action_show_enhanced else MR.strings.action_show_original
 }
