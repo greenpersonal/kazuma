@@ -12,6 +12,8 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [v1.8.2] - 2027-01-02
+
 ### Fixed
 - Fix stuttering double tap zoom and automatic zoom into wide images while pages are being enhanced.
 
