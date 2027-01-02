@@ -1,0 +1,14 @@
+7767517
+12 13
+Input input 0 1 in0
+Convolution conv0 1 1 in0 c0 0=32 1=3 4=1 5=1 6=288
+Split split0 1 2 c0 c0a c0b
+Convolution conv1 1 1 c0a c1 0=32 1=3 4=1 5=1 6=9216 9=1
+Convolution conv2 1 1 c1 c2 0=32 1=3 4=1 5=1 6=9216 9=1
+Convolution conv3 1 1 c2 c3 0=32 1=3 4=1 5=1 6=9216 9=1
+Convolution conv4 1 1 c3 c4 0=32 1=3 4=1 5=1 6=9216 9=1
+Convolution conv5 1 1 c4 c5 0=32 1=3 4=1 5=1 6=9216
+BinaryOp add 2 1 c5 c0b sum 0=0
+Convolution conv6 1 1 sum c6 0=4 1=3 4=1 5=1 6=1152
+PixelShuffle ps 1 1 c6 up 0=2
+Clip clip 1 1 up out0 0=0.0 1=1.0
