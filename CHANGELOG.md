@@ -12,13 +12,18 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
-### Added
-- Sort and filter Browse by mood, both while choosing moods and in the results
-- Add more moods: Make me hungry, Take me back, On the edge and Another era
-- Show active mood filters, removable selections, recommendation reasons and adult rating badges. Save separate adult choices for regular moods and Surprise me, and let readers reduce or hide relationship tags.
-- Align mood cards within each row and remember relationship tags hidden in Browse by mood.
-- Add eight mature moods when adult ratings are enabled in Settings → Sources. Seven focus on adult-rated relationships. Raw and brutal matches graphic violence across the ratings you allow.
-- Add Enhance images to the reader's Custom filter settings, off by default. Light sharpens pages narrower than the screen, Best quality also removes compression marks, and Strong redraws them, which keeps lines sharp when zoomed in but may smooth away fine texture in colour. All use more battery. The reader controls tell how each page is going, and a Compare with original button, which can be put in the bottom bar, shows the page as it was.
+## [v1.8.0] - 2027-01-02
+
+### Enhance images
+- Open a chapter and choose **Reader settings → Custom filter → Enhance images**. This optional feature runs on your device and works with both classic and WebGPU readers on 64-bit builds.
+- Choose **Light** to sharpen small pages, **Balanced** to reduce compression marks or **Strong** to redraw line art. Processing uses more battery and can change fine details.
+- Tap the status label to switch between versions or hold it to see the original at the same zoom. You can also add **Compare with original** to the reader toolbar.
+- Check progress and see why a page was skipped. Zoom in or tap **Enhance anyway** when the page already has enough resolution for the current view.
+
+### Browse by mood
+- Sort and filter both the mood list and its results. See active filters, remove individual selections and check why a title was recommended.
+- Try four new moods including Make me hungry and Take me back. Eight more become available with adult ratings enabled in Settings → Sources.
+- Choose adult content separately for regular moods and Surprise me. Kazuma remembers which relationship tags you hide.
 
 ## [v1.7.0] - 2027-01-01
 
