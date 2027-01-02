@@ -1,21 +1,28 @@
 package eu.kanade.presentation.reader.settings
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.core.graphics.alpha
 import androidx.core.graphics.blue
 import androidx.core.graphics.green
 import androidx.core.graphics.red
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.Companion.ColorFilterMode
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.ImageEnhancement
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
+import mihon.core.enhancement.ImageEnhancementEngine
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.SettingsChipRow
+import tachiyomi.presentation.core.components.SettingsItemsPaddings
 import tachiyomi.presentation.core.components.SliderItem
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -121,6 +128,34 @@ internal fun ColumnScope.ColorFilterPage(viewModel: ReaderSettingsViewModel) {
     CheckboxItem(
         label = stringResource(MR.strings.pref_inverted_colors),
         pref = viewModel.preferences.invertedColors,
+    )
+
+    ImageEnhancementItem(viewModel.preferences.imageEnhancement)
+}
+
+@Composable
+private fun ImageEnhancementItem(preference: Preference<ImageEnhancement>) {
+    val isSupported = ImageEnhancementEngine.isSupported
+    val savedMode by preference.collectAsState()
+    val mode = if (isSupported) savedMode else ImageEnhancement.OFF
+    SettingsChipRow(MR.strings.pref_image_enhancement) {
+        ImageEnhancement.entries.forEach {
+            FilterChip(
+                selected = mode == it,
+                enabled = isSupported,
+                onClick = { preference.set(it) },
+                label = { Text(stringResource(it.titleRes)) },
+            )
+        }
+    }
+    Text(
+        text = stringResource(if (isSupported) mode.summaryRes else MR.strings.image_enhancement_unsupported),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsItemsPaddings.Horizontal)
+            .padding(bottom = SettingsItemsPaddings.Vertical),
     )
 }
 

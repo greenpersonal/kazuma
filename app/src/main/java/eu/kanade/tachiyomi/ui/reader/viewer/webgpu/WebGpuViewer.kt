@@ -33,6 +33,8 @@ import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuousState
 import ca.mpreg.webgpuviewer.viewer.ImageViewerState
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.reader.enhancement.ViewerEnhancement
+import eu.kanade.tachiyomi.ui.reader.enhancement.displayWidth
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.DownloadStream
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
@@ -59,12 +61,14 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.appGraph
+import okio.Buffer
 import tachiyomi.core.common.util.system.logcat
 import java.io.FilterInputStream
 import java.lang.ref.WeakReference
@@ -83,6 +87,8 @@ private const val STREAM_WAIT_MS = 1000L
 private const val STREAM_BATCH_MS = 33L
 
 private const val RETUNE_DELAY_MS = 150L
+
+private const val REPLACE_RECHECK_MS = 100L
 
 open class WebGpuViewer(
     val activity: ReaderActivity,
@@ -147,6 +153,15 @@ open class WebGpuViewer(
 
     // Each page's status watcher, from startPageLoad. Under [lock].
     private val watchJobs = HashMap<PageKey, Job>()
+
+    // Each decoded page's wait for its sharper copy. Under [lock].
+    private val enhanceJobs = HashMap<PageKey, Job>()
+
+    private val enhancement = ViewerEnhancement(
+        activity = activity,
+        currentPage = { (currentPage as? ViewerReaderPage)?.page },
+        displayWidth = ::displayWidth,
+    )
 
     /**
      * Indices of the pages that take a spread to themselves, by chapter - see [spreadStartIndex].
@@ -459,6 +474,7 @@ open class WebGpuViewer(
 
         pageCache.remove(pageKey(toRemove))
         decodeQueue.remove(toRemove)
+        enhanceJobs.remove(pageKey(toRemove))?.cancel()
         toRemove.state = PageState.IDLE
         // Through the pin: a decode that swapped this page's image leaves its spread unguarded.
         (toRemove as? ViewerReaderPage)?.spreadPage?.let(::cleanupImage)
@@ -828,7 +844,7 @@ open class WebGpuViewer(
 
         // The pages are made with all of these, applied at first only from the WebGPU paged ones every mode reads
         settingsViewModel.general.collectChanges(scope) { old, new ->
-            if (old != null && old.theme != new.theme) {
+            if (old != null && (old.theme != new.theme || old.imageEnhancement != new.imageEnhancement)) {
                 onPageSettingsChanged()
             }
         }
@@ -936,6 +952,8 @@ open class WebGpuViewer(
             loadJobs.clear()
             watchJobs.values.forEach { it.cancel() }
             watchJobs.clear()
+            enhanceJobs.values.forEach { it.cancel() }
+            enhanceJobs.clear()
             pageCache.values.forEach {
                 it.state = PageState.IDLE
                 (it as? ViewerReaderPage)?.spreadPage?.let(::cleanupImage)
@@ -1258,7 +1276,16 @@ open class WebGpuViewer(
             val started = SystemClock.uptimeMillis()
             var done = false
             try {
-                buildPage(page, ImageDecoder.open(input), streaming = false) { false }
+                if (!enhancement.isOn) {
+                    buildPage(page, ImageDecoder.open(input), streaming = false) { false }
+                } else {
+                    val original = Buffer().readFrom(input)
+                    val enhanced = enhancement.candidate(original)?.let { enhancement.cached(it) }
+                    val isEnhanced = enhanced != null
+                    if (isEnhanced) noteSpreadPosition(page, original)
+                    val shown = enhanced ?: original
+                    buildPage(page, ImageDecoder.open(shown.inputStream()), streaming = false, isEnhanced) { false }
+                }
                 done = true
             } finally {
                 val ms = SystemClock.uptimeMillis() - started
@@ -1356,19 +1383,36 @@ open class WebGpuViewer(
 
     /**
      * Decodes [dec] into [page], then closes it - unless an animation keeps it, to decode frames
-     * past the first as they come due. [feed] pushes more bytes, false once all are in.
+     * past the first as they come due. [feed] pushes more bytes, false once all are in. A page that
+     * isn't the sharper copy yet, which [isEnhanced] tells, is replaced with it once that's made.
      */
     private suspend fun buildPage(
         page: ViewerReaderPage,
         dec: ImageDecoder,
         streaming: Boolean,
+        isEnhanced: Boolean = false,
         feed: () -> Boolean,
     ) {
         var kept = false
         try {
-            decodeInto(page, dec, streaming, feed) { kept = true }
+            decodeInto(page, dec, streaming, isEnhanced, feed) { kept = true }
         } finally {
             if (!kept) dec.close()
+        }
+    }
+
+    private fun noteSpreadPosition(page: ViewerReaderPage, original: Buffer) {
+        if (!isDualPageMode()) return
+        ImageDecoder.open(original.peek().inputStream()).use { noteSpreadPosition(page, it) }
+    }
+
+    private fun noteSpreadPosition(page: ViewerReaderPage, dec: ImageDecoder) {
+        if (!isDualPageMode()) return
+        page.taggedSpreadPosition = when (dec.getTag("PageName")) {
+            "Left" -> SpreadPosition.LEFT
+            "Right" -> SpreadPosition.RIGHT
+            null -> null
+            else -> SpreadPosition.SINGLE
         }
     }
 
@@ -1376,6 +1420,7 @@ open class WebGpuViewer(
         page: ViewerReaderPage,
         dec: ImageDecoder,
         streaming: Boolean,
+        isEnhanced: Boolean,
         feed: () -> Boolean,
         keep: () -> Unit,
     ) {
@@ -1395,14 +1440,8 @@ open class WebGpuViewer(
             )
         }
 
-        if (isDualPageMode()) {
-            page.taggedSpreadPosition = when (dec.getTag("PageName")) {
-                "Left" -> SpreadPosition.LEFT
-                "Right" -> SpreadPosition.RIGHT
-                null -> null
-                else -> SpreadPosition.SINGLE
-            }
-        }
+        // A copy has no tags
+        if (!isEnhanced) noteSpreadPosition(page, dec)
 
         val backgroundColor = if (general.automaticBackground) null else readerBackgroundColor()
 
@@ -1509,15 +1548,7 @@ open class WebGpuViewer(
             }
             val hdrHeadroom = gainmap?.headroomStops ?: dec.hdrHeadroom
 
-            // Only trim when not animated and not in dual page mode
-            val trimColors = if (!animated && cropBorders && !isDualPageMode()) {
-                listOf(
-                    floatArrayOf(1f, 1f, 1f),
-                    floatArrayOf(0f, 0f, 0f),
-                )
-            } else {
-                null
-            }
+            val trimColors = if (animated) null else stillTrimColors()
             val crop = trimColors != null && !isContinuous && webgpuPaged.page.cropInsteadOfZoom
 
             // The preview's textures become the image, or frame 0; one since replaced or freed
@@ -1620,6 +1651,8 @@ open class WebGpuViewer(
                     }
                     noteIfLone(page)
                     viewerState.invalidate()
+                    val canEnhance = !isEnhanced && !animated && !dec.isHdr && gainmap == null
+                    if (canEnhance && enhancement.isOn) enhanceOnceShown(page, installedPage)
                 }
             }
         } finally {
@@ -1628,6 +1661,128 @@ open class WebGpuViewer(
             // Nothing took it, normally or not. A preview's image belongs to its page either way.
             orphan?.let { ImagePage.ImageSingle(it).cleanup() }
         }
+    }
+
+    /** The border colours to trim from a still, or null to leave them. Never trims a dual page. */
+    private fun stillTrimColors(): List<FloatArray>? {
+        return if (cropBorders && !isDualPageMode()) {
+            listOf(floatArrayOf(1f, 1f, 1f), floatArrayOf(0f, 0f, 0f))
+        } else {
+            null
+        }
+    }
+
+    /** How wide a page's image of [width] by [height] is before zooming. */
+    private fun displayWidth(width: Int, height: Int): Int = when {
+        isContinuous -> viewerState.width * webgpuLongStrip.page.continuousMinWidth / 100
+        // Each side of a spread fits its half
+        isDualPageMode() -> {
+            val halfWidth = viewerState.width / 2
+            ReaderPreferences.ScaleType.FIT_SCREEN.displayWidth(width, height, halfWidth, viewerState.height)
+        }
+        else -> paged.page.imageScaleType.displayWidth(
+            imageWidth = width,
+            imageHeight = height,
+            viewWidth = viewerState.width,
+            viewHeight = viewerState.viewportHeight.toInt(),
+        )
+    }
+
+    /** Puts a sharper copy of [page] in place of [shown], once there's one. Call under [lock]. */
+    private fun enhanceOnceShown(page: ViewerReaderPage, shown: ImagePage) {
+        val key = pageKey(page)
+        enhanceJobs.remove(key)?.cancel()
+        enhanceJobs[key] = scope.launch(Dispatchers.Default) {
+            try {
+                // A page decoded while it downloads is shown a little before its file is there
+                val _ = page.page.statusFlow.first { it == Page.State.Ready }
+                val streamFn = page.page.stream ?: return@launch
+                val original = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+                val candidate = enhancement.candidate(original) ?: return@launch
+                original.clear()
+                val enhanced = enhancement.enhance(candidate, page.page) ?: return@launch
+                ImageDecoder.open(enhanced.inputStream()).use { decoder ->
+                    decoder.decodeNext().use { replaceImage(page, shown, it) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Couldn't enhance ${pageName(page)}" }
+            } catch (e: OutOfMemoryError) {
+                logcat(LogPriority.WARN, e) { "No memory to show ${pageName(page)} enhanced" }
+            }
+        }
+    }
+
+    /** Shows [frame] in place of [shown], a smaller or equal image of the same page, where and as large as that was. */
+    private suspend fun replaceImage(page: ViewerReaderPage, shown: ImagePage, frame: ImageDecoder.Frame) {
+        val backgroundColor = if (general.automaticBackground) null else readerBackgroundColor()
+        val trimColors = stillTrimColors()
+        val replacement = ImagePage.ImageSingle(
+            Image(
+                frame.image,
+                frame.width,
+                frame.height,
+                createMipMaps = viewerState.imageFilters.isEmpty(),
+                trimColors = trimColors,
+                trimThreshold = 0.15f,
+                backgroundColor = backgroundColor,
+            ).also {
+                it.crop = trimColors != null && !isContinuous && webgpuPaged.page.cropInsteadOfZoom
+            },
+        )
+        var installed = false
+        try {
+            // A pinch, fling or zoom under way would go on with the page replaced
+            while (isMoving(shown)) delay(REPLACE_RECHECK_MS.milliseconds)
+            synchronized(lock) {
+                if (!pageInCache(page) || page.imagePage !== shown || shown.destroyed) return
+                if (!isDualPageMode() && !applyWideZoomIfNeeded(replacement)) applyFitModeAnchor(replacement)
+                if (!shown.atHome) replacement.takePosition(shown)
+                page.imagePage = replacement
+                replaceInSpread(shown, replacement)
+                installed = true
+                cleanupImage(shown)
+                viewerState.invalidate()
+            }
+        } finally {
+            if (!installed) replacement.cleanup()
+        }
+    }
+
+    /** Whether a gesture or animation is moving [image], itself or as a side of a spread. A strip moves as a whole. */
+    private fun isMoving(image: ImagePage): Boolean {
+        if (isContinuous) return false
+        val spread = synchronized(lock) { spreadHolder(image)?.spreadPage }
+        return viewerState.isPanning || viewerState.animationJob?.isActive == true ||
+            listOfNotNull(image, spread).any { it.isFlinging || it.animationJob?.isActive == true }
+    }
+
+    /** The page whose spread has [image] on either side. Call under [lock]. */
+    private fun spreadHolder(image: ImagePage): ViewerReaderPage? {
+        return pageCache.values.filterIsInstance<ViewerReaderPage>().firstOrNull { holder ->
+            holder.spreadPage?.let { it.left === image || it.right === image } == true
+        }
+    }
+
+    /** Remakes the spread showing [old] with [new], where it was. Call under [lock]. */
+    private fun replaceInSpread(old: ImagePage, new: ImagePage) {
+        val holder = spreadHolder(old) ?: return
+        val oldSpread = holder.spreadPage ?: return
+        val newSpread = ImagePage.ImageSpread(
+            left = if (oldSpread.left === old) new else oldSpread.left,
+            right = if (oldSpread.right === old) new else oldSpread.right,
+        )
+        if (!oldSpread.atHome) newSpread.takePosition(oldSpread)
+        holder.spreadPage = newSpread
+    }
+
+    /** Shows the same part of the page, and as large, as [other] does at another resolution. */
+    private fun ImagePage.takePosition(other: ImagePage) {
+        // Positions are in image pixels to the screen's width, and the scale in screen pixels to the image's
+        val ratio = trimWidth.toFloat() / other.trimWidth
+        parent = viewerState
+        setPos(other.x * ratio, other.y * ratio, other.scale / ratio)
     }
 
     /** Animates [page] to where a fresh install would place it, e.g. once its trim is known. */

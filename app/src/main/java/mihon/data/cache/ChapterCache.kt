@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 
 /**
- * The page lists and images of chapters read online.
+ * The page lists and images of chapters read online, and the sharper copies the reader makes of pages.
  *
  * Page lists expire soon, as sources sign or rotate their image URLs. Images last longer.
  */
@@ -47,14 +47,26 @@ class ChapterCache(
 
     private val images = TtlDiskCache(File(root, "images"), File(indexes, "images.index"), 1.days, scope)
 
+    private val enhancedImages = TtlDiskCache(
+        directory = File(root, "enhanced"),
+        indexFile = File(indexes, "enhanced.index"),
+        ttl = 1.days,
+        scope = scope,
+        maxSize = MAX_ENHANCED_BYTES,
+    )
+
     init {
         scope.launch {
             pageLists.warmUp()
             images.warmUp()
+            enhancedImages.warmUp()
         }
     }
 
-    suspend fun readableSize(): String = Formatter.formatFileSize(context, pageLists.totalSize() + images.totalSize())
+    suspend fun readableSize(): String {
+        val size = pageLists.totalSize() + images.totalSize() + enhancedImages.totalSize()
+        return Formatter.formatFileSize(context, size)
+    }
 
     suspend fun getPageList(chapter: Chapter): List<Page>? {
         val input = pageLists.open(chapter.key) ?: return null
@@ -117,12 +129,24 @@ class ChapterCache(
         }
     }
 
+    suspend fun openEnhancedImage(key: String): InputStream? = enhancedImages.open(key)
+
+    suspend fun putEnhancedImage(key: String, image: ByteArray) {
+        enhancedImages.put(key) { it.write(image) }
+    }
+
+    suspend fun removeEnhancedImage(key: String) {
+        enhancedImages.remove(key)
+    }
+
     /**
      * Removes everything, returning how many entries there were.
      */
     @IgnorableReturnValue
-    suspend fun clear(): Int = pageLists.clear() + images.clear()
+    suspend fun clear(): Int = pageLists.clear() + images.clear() + enhancedImages.clear()
 
     private val Chapter.key: String
         get() = "$mangaId$url"
 }
+
+private const val MAX_ENHANCED_BYTES = 256L * 1024 * 1024

@@ -1,0 +1,15 @@
+{
+  "uniqueId": "io.github.artoriuz:artcnn",
+  "artifactVersion": "",
+  "name": "ArtCNN",
+  "description": "Upscales pages for Enhance images. Includes ArtCNN_C4F32_DS, converted for ncnn.",
+  "website": "https://github.com/Artoriuz/ArtCNN",
+  "developers": [
+    {
+      "name": "João Chrisóstomo"
+    }
+  ],
+  "licenses": [
+    "artcnn-mit"
+  ]
+}

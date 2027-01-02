@@ -1,0 +1,15 @@
+{
+  "uniqueId": "io.github.ollm:opencomic-ai",
+  "artifactVersion": "",
+  "name": "OpenComic AI",
+  "description": "Removes compression marks from pages for Enhance images. Includes opencomic-ai-artifact-removal-compact-v2, unchanged.",
+  "website": "https://github.com/ollm/opencomic-ai",
+  "developers": [
+    {
+      "name": "Oleguer Llopart Mora"
+    }
+  ],
+  "licenses": [
+    "opencomic-ai-cc-by-4.0"
+  ]
+}

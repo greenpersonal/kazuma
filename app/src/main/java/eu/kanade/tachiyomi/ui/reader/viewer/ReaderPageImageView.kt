@@ -43,7 +43,10 @@ import eu.kanade.tachiyomi.data.coil.webtoonStrips
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonStripImageView
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.view.isVisibleOnScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import okio.BufferedSource
+import kotlin.coroutines.resume
 
 /**
  * A wrapper view for showing page image.
@@ -63,6 +66,10 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
     private var pageView: View? = null
 
+    private var isTouched = false
+
+    private var isLandscapeZoomPending = false
+
     /**
      * The reader's grayscale and inverted colours for the page image alone, so the transition and error views
      * keep theirs - see [LocalPageColorFilter].
@@ -74,9 +81,9 @@ open class ReaderPageImageView @JvmOverloads constructor(
             applyPageColorFilter()
         }
 
-    private fun applyPageColorFilter() {
+    private fun applyPageColorFilter(view: View? = pageView) {
         val filter = pageColorFilter
-        when (val view = pageView) {
+        when (view) {
             is ImageView -> view.colorFilter = filter
             is WebtoonStripImageView -> view.colorFilter = filter
             // Drawn with its own paints: a layer takes the filter instead, as wide as the screen it fills.
@@ -88,6 +95,9 @@ open class ReaderPageImageView @JvmOverloads constructor(
     }
 
     private var stripRequest: Disposable? = null
+
+    /** The image the strips are of, or are being made of. */
+    private var stripData: BufferedSource? = null
 
     private var config: Config? = null
 
@@ -179,7 +189,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
             sWidth > sHeight &&
             scale == minScale
         ) {
-            handler?.postDelayed(500) {
+            isLandscapeZoomPending = handler?.postDelayed(500) {
+                isLandscapeZoomPending = false
                 val point = when (config!!.zoomStartPosition) {
                     ZoomStartPosition.LEFT -> if (forward) PointF(0F, 0F) else PointF(sWidth.toFloat(), 0F)
                     ZoomStartPosition.RIGHT -> if (forward) PointF(sWidth.toFloat(), 0F) else PointF(0F, 0F)
@@ -192,7 +203,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     .withEasing(EASE_IN_OUT_QUAD)
                     .withInterruptible(true)
                     .start()
-            }
+            } != null
         }
     }
 
@@ -221,9 +232,103 @@ open class ReaderPageImageView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Shows [source], a copy of the page no larger than the screen needs.
+     */
+    fun setEnhancedImage(source: BufferedSource, config: Config) {
+        this.config = config
+        if (isWebtoon) {
+            prepareStripImageView()
+            setStripImage(source, config)
+        } else {
+            prepareNonAnimatedImageView()
+            setNonAnimatedImage(source, config, isEnhanced = true)
+        }
+    }
+
+    /**
+     * Shows [source], a sharper copy of the page being shown, in its place once it's ready to draw. The position and
+     * zoom stay, and so does the page if the copy can't be shown.
+     */
+    suspend fun replaceImage(source: BufferedSource, config: Config) {
+        when (val view = pageView) {
+            is WebtoonStripImageView -> replaceStrips(source, config)
+            is SubsamplingScaleImageView -> {
+                // Only a view on screen draws, which is when it loads
+                if (isVisibleOnScreen()) replacePagedView(view, source, config) else setEnhancedImage(source, config)
+            }
+        }
+    }
+
+    private suspend fun replacePagedView(current: SubsamplingScaleImageView, source: BufferedSource, config: Config) {
+        val next = SubsamplingScaleImageView(context)
+        applyPageColorFilter(next)
+        // Behind the current one, which hides it until it's complete
+        addView(next, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        try {
+            if (!next.load(source, config)) return
+            current.awaitRest()
+            val center = current.center
+            if (pageView !== current || center == null) return
+
+            val ratio = next.sWidth.toFloat() / current.sWidth
+            next.setScaleAndCenter(current.scale / ratio, PointF(center.x * ratio, center.y * ratio))
+            next.setUpGestures()
+            pageView = next
+        } finally {
+            val unused = if (pageView === next) current else next
+            removeView(unused)
+            unused.recycle()
+        }
+    }
+
+    /**
+     * Returns whether [source] loaded, once it has.
+     */
+    private suspend fun SubsamplingScaleImageView.load(source: BufferedSource, config: Config): Boolean {
+        return suspendCancellableCoroutine { continuation ->
+            configure(config, isEnhanced = true)
+            setOnImageEventListener(
+                object : SubsamplingScaleImageView.DefaultOnImageEventListener() {
+                    override fun onReady() = setupZoom(config)
+
+                    override fun onImageLoaded() = finish(true)
+
+                    override fun onImageLoadError(e: Exception) = finish(false)
+
+                    override fun onTileLoadError(e: Exception) = finish(false)
+
+                    private fun finish(isLoaded: Boolean) {
+                        if (continuation.isActive) continuation.resume(isLoaded)
+                    }
+                },
+            )
+            setImage(ImageSource.inputStream(source.inputStream()))
+        }
+    }
+
+    /**
+     * Waits for the end of any touch, fling or zoom, which replacing the view would cut short.
+     */
+    private suspend fun SubsamplingScaleImageView.awaitRest() {
+        do {
+            val scaleBefore = scale
+            val centerBefore = center
+            delay(REST_CHECK_MS)
+            val isResting = isReady && !isTouched && !isLandscapeZoomPending &&
+                scale == scaleBefore && center == centerBefore
+        } while (!isResting)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        isTouched = event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL
+        return super.dispatchTouchEvent(event)
+    }
+
     fun recycle() {
         stripRequest?.dispose()
         stripRequest = null
+        stripData = null
         pageView?.let {
             when (it) {
                 is SubsamplingScaleImageView -> it.recycle()
@@ -292,25 +397,35 @@ open class ReaderPageImageView @JvmOverloads constructor(
         if (pageView is SubsamplingScaleImageView) return
         removeView(pageView)
 
-        pageView = SubsamplingScaleImageView(context).apply {
-            setDoubleTapZoomStyle(SubsamplingScaleImageView.ZOOM_FOCUS_CENTER)
-            setPanLimit(SubsamplingScaleImageView.PAN_LIMIT_INSIDE)
-            setMinimumTileDpi(180)
-            setOnStateChangedListener(
-                object : SubsamplingScaleImageView.OnStateChangedListener {
-                    override fun onScaleChanged(newScale: Float, origin: Int) {
-                        this@ReaderPageImageView.onScaleChanged(newScale)
-                    }
-
-                    override fun onCenterChanged(newCenter: PointF?, origin: Int) {
-                        // Not used
-                    }
-                },
-            )
-            setOnClickListener { this@ReaderPageImageView.onViewClicked() }
-        }
+        pageView = SubsamplingScaleImageView(context).apply { setUpGestures() }
         addView(pageView, MATCH_PARENT, MATCH_PARENT)
         applyPageColorFilter()
+    }
+
+    private fun SubsamplingScaleImageView.setUpGestures() {
+        setOnStateChangedListener(
+            object : SubsamplingScaleImageView.OnStateChangedListener {
+                override fun onScaleChanged(newScale: Float, origin: Int) {
+                    this@ReaderPageImageView.onScaleChanged(newScale)
+                }
+
+                override fun onCenterChanged(newCenter: PointF?, origin: Int) {
+                    // Not used
+                }
+            },
+        )
+        setOnClickListener { this@ReaderPageImageView.onViewClicked() }
+    }
+
+    private fun SubsamplingScaleImageView.configure(config: Config, isEnhanced: Boolean) {
+        setDoubleTapZoomStyle(SubsamplingScaleImageView.ZOOM_FOCUS_CENTER)
+        setPanLimit(SubsamplingScaleImageView.PAN_LIMIT_INSIDE)
+        // An enhanced image has a pixel for each of the screen's, which a limit below the screen's density would halve
+        setMinimumTileDpi(if (isEnhanced) NO_TILE_DPI_LIMIT else 180)
+        setDoubleTapZoomDuration(config.zoomDuration.getSystemScaledDuration())
+        setMinimumScaleType(config.minimumScaleType)
+        setMinimumDpi(1) // Just so that very small image will be fit for initial load
+        setCropBorders(config.cropBorders)
     }
 
     private fun SubsamplingScaleImageView.setupZoom(config: Config?) {
@@ -330,11 +445,9 @@ open class ReaderPageImageView @JvmOverloads constructor(
     private fun setNonAnimatedImage(
         data: Any,
         config: Config,
+        isEnhanced: Boolean = false,
     ) = (pageView as? SubsamplingScaleImageView)?.apply {
-        setDoubleTapZoomDuration(config.zoomDuration.getSystemScaledDuration())
-        setMinimumScaleType(config.minimumScaleType)
-        setMinimumDpi(1) // Just so that very small image will be fit for initial load
-        setCropBorders(config.cropBorders)
+        configure(config, isEnhanced)
         setOnImageEventListener(
             object : SubsamplingScaleImageView.DefaultOnImageEventListener() {
                 override fun onReady() {
@@ -373,13 +486,31 @@ open class ReaderPageImageView @JvmOverloads constructor(
         applyPageColorFilter()
     }
 
-    private fun setStripImage(data: BufferedSource, config: Config) {
+    private fun setStripImage(
+        data: BufferedSource,
+        config: Config,
+        onError: (Throwable) -> Unit = ::onImageLoadError,
+    ) {
         val view = pageView as? WebtoonStripImageView ?: return
-        view.onReload = { requestStrips(view, data, config, isReload = true) }
-        requestStrips(view, data, config, isReload = false)
+        stripData = data
+        view.onReload = { requestStrips(view, data, config, isReload = true, onError) }
+        requestStrips(view, data, config, isReload = false, onError)
     }
 
-    private fun requestStrips(view: WebtoonStripImageView, data: BufferedSource, config: Config, isReload: Boolean) {
+    private fun replaceStrips(data: BufferedSource, config: Config) {
+        val original = stripData
+        setStripImage(data, config) { error ->
+            if (original != null) setStripImage(original, config) else onImageLoadError(error)
+        }
+    }
+
+    private fun requestStrips(
+        view: WebtoonStripImageView,
+        data: BufferedSource,
+        config: Config,
+        isReload: Boolean,
+        onError: (Throwable) -> Unit,
+    ) {
         // A recycled view is reused for another page, where a request still running for the old one must not land
         stripRequest?.dispose()
         stripRequest = ImageRequest.Builder(context)
@@ -398,7 +529,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
             )
             .listener(
                 onError = { _, result ->
-                    onImageLoadError(result.throwable)
+                    onError(result.throwable)
                 },
             )
             .size(ViewSizeResolver(this))
@@ -505,3 +636,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
 }
 
 private const val MAX_ZOOM_SCALE = 5F
+
+private const val NO_TILE_DPI_LIMIT = -1
+
+private const val REST_CHECK_MS = 100L

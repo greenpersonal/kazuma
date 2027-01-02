@@ -167,6 +167,11 @@ class ReaderPreferences(
 
     val invertedColors: Preference<Boolean> = preferenceStore.getBoolean("pref_inverted_colors", false)
 
+    val imageEnhancement: Preference<ImageEnhancement> = preferenceStore.getEnum(
+        "pref_reader_image_enhancement",
+        ImageEnhancement.OFF,
+    )
+
     // endregion
 
     // region Controls
@@ -368,6 +373,12 @@ class ReaderPreferences(
         HIGH(13),
         LOW(31),
         LOWEST(47),
+    }
+
+    enum class ImageEnhancement(val titleRes: StringResource, val summaryRes: StringResource) {
+        OFF(MR.strings.image_enhancement_off, MR.strings.image_enhancement_off_summary),
+        LIGHT(MR.strings.image_enhancement_light, MR.strings.image_enhancement_light_summary),
+        BEST(MR.strings.image_enhancement_best, MR.strings.image_enhancement_best_summary),
     }
 
     enum class TransitionAnimation(val titleRes: StringResource) {

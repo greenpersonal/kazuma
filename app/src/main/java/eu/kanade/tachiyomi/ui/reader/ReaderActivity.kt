@@ -491,6 +491,7 @@ class ReaderActivity : BaseActivity() {
     override fun onDestroy() {
         super.onDestroy()
         viewer?.destroy()
+        if (isFinishing) graph.pageEnhancer.release()
         menuToggleToast?.cancel()
         readingModeToast?.cancel()
     }

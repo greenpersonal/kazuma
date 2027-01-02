@@ -8,12 +8,14 @@ import kotlin.math.abs
 
 /**
  * The item a webtoon viewer of [items] is on, shared by the view and Compose viewers. It tells [activity] of each new
- * page and preloads the chapters around it. A scroll further than [hideThreshold] hides the menu.
+ * page and preloads the chapters around it, then calls [onSelected]. A scroll further than [hideThreshold] hides the
+ * menu.
  */
 class WebtoonPageTracker(
     private val activity: ReaderActivity,
     private val items: WebtoonItems,
     private val hideThreshold: Int,
+    private val onSelected: (ReaderPage) -> Unit,
 ) {
 
     /**
@@ -84,6 +86,7 @@ class WebtoonPageTracker(
         val pages = page.chapter.pages ?: return
         logcat { "onPageSelected: ${page.number}/${pages.size}" }
         activity.onPageSelected(page)
+        onSelected(page)
 
         // Preload next chapter once we're within the last 5 pages of the current chapter
         val inPreloadRange = pages.size - page.number < 5

@@ -18,6 +18,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Show active mood filters, removable selections, recommendation reasons and adult rating badges. Save separate adult choices for regular moods and Surprise me, and let readers reduce or hide relationship tags.
 - Align mood cards within each row and remember relationship tags hidden in Browse by mood.
 - Add eight mature moods when adult ratings are enabled in Settings → Sources. Seven focus on adult-rated relationships. Raw and brutal matches graphic violence across the ratings you allow.
+- Add Enhance images to the reader's Custom filter settings, off by default. Light sharpens pages narrower than the screen, and Best quality also removes compression marks. Both use more battery.
 
 ## [v1.7.0] - 2027-01-01
 

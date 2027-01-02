@@ -16,6 +16,8 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.WebtoonLayoutManager
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.reader.enhancement.EnhanceAhead
+import eu.kanade.tachiyomi.ui.reader.enhancement.ViewerEnhancement
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
@@ -26,9 +28,14 @@ import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.collectChanges
 import eu.kanade.tachiyomi.ui.reader.viewer.mouseWheelInput
+import eu.kanade.tachiyomi.ui.reader.viewer.processStripImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
+import okio.Buffer
+import okio.BufferedSource
 import tachiyomi.core.common.util.system.logcat
 import java.util.Collections
 import java.util.WeakHashMap
@@ -93,11 +100,26 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
      */
     private val adapter = WebtoonAdapter(this, webtoonItems)
 
-    private val tracker = WebtoonPageTracker(
+    private val tracker: WebtoonPageTracker = WebtoonPageTracker(
         activity,
         webtoonItems,
         readerPreferences.readerHideThreshold.get().threshold,
-    )
+    ) { page ->
+        enhanceAhead.onPageSelected(page)
+    }
+
+    val enhancement = ViewerEnhancement(activity, currentPage = { tracker.currentPage as? ReaderPage }) { _, _ ->
+        recycler.width - 2 * recycler.sidePaddingPixels
+    }
+
+    // Strips go by faster than pages
+    private val enhanceAhead = EnhanceAhead(scope, count = 5) { page ->
+        val image = if (enhancement.isOn) loadImage(page) else null
+        val candidate = image?.let { enhancement.candidate(it) }
+        if (candidate != null) {
+            val _ = enhancement.enhance(candidate, page)
+        }
+    }
 
     init {
         recycler.sidePaddingPercent = simpleLongStrip.page.sidePadding
@@ -149,6 +171,11 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
         settingsViewModel.general.collectChanges(scope) { old, new ->
             if (old != null && old.theme != new.theme) {
                 ActivityCompat.recreate(activity)
+            }
+            if (old != null && old.imageEnhancement != new.imageEnhancement) {
+                refreshAdapter()
+                enhanceAhead.cancel()
+                (tracker.currentPage as? ReaderPage)?.let(enhanceAhead::onPageSelected)
             }
         }
         settingsViewModel.longStrip.collectChanges(scope) { old, new ->
@@ -254,6 +281,16 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
 
     private fun onScrolled(pos: Int? = null) {
         tracker.onScrolled(pos ?: layoutManager.findLastEndVisibleItemPosition())
+    }
+
+    /**
+     * The image of [page] as this viewer shows it, before enhancing.
+     */
+    suspend fun loadImage(page: ReaderPage): BufferedSource? {
+        val streamFn = page.stream ?: return null
+        val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+        // Splitting and merging decode the image, which is CPU work
+        return withContext(Dispatchers.Default) { simpleLongStrip.page.processStripImage(buffer) }
     }
 
     /**

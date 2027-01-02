@@ -1,0 +1,15 @@
+{
+  "uniqueId": "com.github.tencent:ncnn",
+  "artifactVersion": "20261020",
+  "name": "ncnn",
+  "description": "Runs the models of Enhance images.",
+  "website": "https://github.com/Tencent/ncnn",
+  "developers": [
+    {
+      "name": "Tencent"
+    }
+  ],
+  "licenses": [
+    "ncnn-bsd-3-clause"
+  ]
+}

@@ -9,11 +9,11 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.ui.reader.enhancement.PageEnhancer
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageErrorView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
-import eu.kanade.tachiyomi.ui.reader.viewer.processStripImage
 import eu.kanade.tachiyomi.util.system.dpToPx
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,7 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import okio.Buffer
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 
@@ -180,26 +179,26 @@ class WebtoonPageHolder(
     private suspend fun setImage() {
         progressIndicator.setProgress(0)
 
-        val streamFn = page?.stream ?: return
+        val page = page ?: return
+        var toEnhance: PageEnhancer.Candidate? = null
+        val config = ReaderPageImageView.Config(
+            zoomDuration = viewer.general.doubleTapAnimDuration,
+            minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_FIT_WIDTH,
+            cropBorders = viewer.longStrip.cropBorders,
+        )
 
         try {
-            val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
-            // Splitting and merging decode the image, which is CPU work
-            val (source, isAnimated) = withContext(Dispatchers.Default) {
-                val source = viewer.simpleLongStrip.page.processStripImage(buffer)
-                val isAnimated = ImageUtil.isAnimatedAndSupported(source)
-                Pair(source, isAnimated)
-            }
+            val source = viewer.loadImage(page) ?: return
+            val isAnimated = withContext(Dispatchers.Default) { ImageUtil.isAnimatedAndSupported(source) }
+            val candidate = viewer.enhancement.candidate(source)
+            val enhanced = candidate?.let { viewer.enhancement.cached(it) }
             withContext(Dispatchers.Main) {
-                frame.setImage(
-                    source,
-                    isAnimated,
-                    ReaderPageImageView.Config(
-                        zoomDuration = viewer.general.doubleTapAnimDuration,
-                        minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_FIT_WIDTH,
-                        cropBorders = viewer.longStrip.cropBorders,
-                    ),
-                )
+                if (enhanced != null) {
+                    frame.setEnhancedImage(enhanced, config)
+                } else {
+                    frame.setImage(source, isAnimated, config)
+                    toEnhance = candidate
+                }
                 removeErrorLayout()
             }
         } catch (e: Throwable) {
@@ -208,6 +207,8 @@ class WebtoonPageHolder(
                 setError(e)
             }
         }
+
+        toEnhance?.let { viewer.enhancement.enhance(it, page) }?.let { frame.replaceImage(it, config) }
     }
 
     /**

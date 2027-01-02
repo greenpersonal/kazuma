@@ -189,6 +189,13 @@ kotlin {
     }
 }
 
+aboutLibraries {
+    collect {
+        // What the app includes other than as a Gradle dependency
+        configPath = layout.settingsDirectory.dir("config/aboutlibraries")
+    }
+}
+
 baselineProfile {
     baselineProfileOutputDir = "baselineProfiles"
     mergeIntoMain = true
@@ -203,6 +210,7 @@ dependencies {
     implementation(projects.icons.simpleIcons)
     implementation(projects.core.archive)
     implementation(projects.core.common)
+    implementation(projects.core.imageEnhancement)
     implementation(projects.core.metro)
     implementation(projects.core.navigation)
     implementation(projects.coreMetadata)

@@ -18,6 +18,9 @@ import androidx.core.view.isVisible
 import androidx.viewpager.widget.ViewPager
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.reader.enhancement.EnhanceAhead
+import eu.kanade.tachiyomi.ui.reader.enhancement.ViewerEnhancement
+import eu.kanade.tachiyomi.ui.reader.enhancement.displayWidth
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -30,9 +33,14 @@ import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.collectChanges
 import eu.kanade.tachiyomi.ui.reader.viewer.mouseWheelInput
 import eu.kanade.tachiyomi.ui.reader.viewer.position
+import eu.kanade.tachiyomi.ui.reader.viewer.processPagedImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
+import okio.Buffer
+import okio.BufferedSource
 import tachiyomi.core.common.util.system.logcat
 import kotlin.math.min
 
@@ -89,8 +97,24 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      */
     private val adapter = PagerViewerAdapter(this, pagerItems)
 
-    private val tracker = PagerPageTracker(activity, pagerItems, ::setChaptersInternal) { page, forward ->
-        getPageHolder(page)?.onPageSelected(forward)
+    private val tracker: PagerPageTracker =
+        PagerPageTracker(activity, pagerItems, ::setChaptersInternal) { page, forward ->
+            getPageHolder(page)?.onPageSelected(forward)
+            enhanceAhead.onPageSelected(page)
+        }
+
+    val enhancement =
+        ViewerEnhancement(activity, currentPage = { tracker.currentPage as? ReaderPage }) { width, height ->
+            paged.page.imageScaleType.displayWidth(width, height, pager.width, pager.height)
+        }
+
+    private val enhanceAhead = EnhanceAhead(scope, count = 3) { page ->
+        // A split page's second half only becomes a page, to enhance by itself, once the first is shown
+        val image = if (enhancement.isOn) loadImage(page, onPageSplit = {}) else null
+        val candidate = image?.let { enhancement.candidate(it) }
+        if (candidate != null) {
+            val _ = enhancement.enhance(candidate, page)
+        }
     }
 
     private val pagerListener = object : ViewPager.SimpleOnPageChangeListener() {
@@ -138,8 +162,12 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
         }
 
         settingsViewModel.general.collectChanges(scope) { old, new ->
-            if (old != null && old.theme != new.theme) {
+            if (old != null && (old.theme != new.theme || old.imageEnhancement != new.imageEnhancement)) {
                 refreshAdapter()
+            }
+            if (old != null && old.imageEnhancement != new.imageEnhancement) {
+                enhanceAhead.cancel()
+                (tracker.currentPage as? ReaderPage)?.let(enhanceAhead::onPageSelected)
             }
         }
         settingsViewModel.simplePaged.collectChanges(scope) { old, new ->
@@ -298,6 +326,18 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
         adapter.refresh()
         pager.adapter = adapter
         pager.setCurrentItem(currentItem, false)
+    }
+
+    /**
+     * The image of [page] as this viewer shows it, before enhancing.
+     */
+    suspend fun loadImage(page: ReaderPage, onPageSplit: (InsertPage) -> Unit): BufferedSource? {
+        val streamFn = page.stream ?: return null
+        val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+        // Splitting and merging decode the image, which is CPU work
+        return withContext(Dispatchers.Default) {
+            simplePaged.processPagedImage(page, buffer, this@PagerViewer is L2RPagerViewer, onPageSplit)
+        }
     }
 
     fun onPageSplit(currentPage: ReaderPage, newPage: InsertPage) {
