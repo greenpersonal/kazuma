@@ -33,9 +33,10 @@ class TtlDiskCacheTest {
 
     private fun TestScope.cache(
         ttl: Duration = 1.hours,
+        maxSize: Long = Long.MAX_VALUE,
         saveDelay: Duration = Duration.ZERO,
         dispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
-    ) = TtlDiskCache(directory, index, ttl, backgroundScope, saveDelay, dispatcher, now = { time })
+    ) = TtlDiskCache(directory, index, ttl, backgroundScope, maxSize, saveDelay, dispatcher, now = { time })
 
     @IgnorableReturnValue
     private suspend fun TtlDiskCache.put(key: String, value: String) = put(key) { it.write(value.toByteArray()) }
@@ -64,6 +65,30 @@ class TtlDiskCacheTest {
 
         cache.read("a") shouldBe "two!"
         cache.totalSize() shouldBe 4
+    }
+
+    @Test
+    fun `removes the oldest entries past the maximum size`() = runTest {
+        val cache = cache(maxSize = 8)
+        cache.put("a", "one")
+        cache.put("b", "two")
+        cache.put("c", "three")
+
+        cache.read("a") shouldBe null
+        cache.read("b") shouldBe "two"
+        cache.read("c") shouldBe "three"
+        cache.totalSize() shouldBe 8
+        entryFiles().size shouldBe 2
+    }
+
+    @Test
+    fun `keeps an entry larger than the maximum size`() = runTest {
+        val cache = cache(maxSize = 4)
+        cache.put("a", "one")
+        cache.put("b", "three")
+
+        cache.read("a") shouldBe null
+        cache.read("b") shouldBe "three"
     }
 
     @Test
