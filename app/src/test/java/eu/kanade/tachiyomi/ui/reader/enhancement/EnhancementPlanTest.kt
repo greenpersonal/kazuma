@@ -21,17 +21,19 @@ class EnhancementPlanTest {
             EnhancementPlan(Step.UPSCALE, 1080, 1526)
         ImageEnhancement.BEST.plan(800, 1130, displayWidth = 1080) shouldBe
             EnhancementPlan(Step.CLEAN_AND_UPSCALE, 1080, 1526)
+        ImageEnhancement.STRONG.plan(800, 1130, displayWidth = 1080) shouldBe
+            EnhancementPlan(Step.REDRAW, 1080, 1526)
     }
 
     @Test
     fun `steps change at 99 and 110 percent of the width shown`() {
-        fun steps(imageWidth: Int) = listOf(ImageEnhancement.LIGHT, ImageEnhancement.BEST)
+        fun steps(imageWidth: Int) = listOf(ImageEnhancement.LIGHT, ImageEnhancement.BEST, ImageEnhancement.STRONG)
             .map { it.plan(imageWidth, 1500, displayWidth = 1000)?.step }
 
-        steps(989) shouldBe listOf(Step.UPSCALE, Step.CLEAN_AND_UPSCALE)
-        steps(990) shouldBe listOf(null, Step.CLEAN)
-        steps(1100) shouldBe listOf(null, Step.CLEAN)
-        steps(1101) shouldBe listOf(null, null)
+        steps(989) shouldBe listOf(Step.UPSCALE, Step.CLEAN_AND_UPSCALE, Step.REDRAW)
+        steps(990) shouldBe listOf(null, Step.CLEAN, Step.CLEAN)
+        steps(1100) shouldBe listOf(null, Step.CLEAN, Step.CLEAN)
+        steps(1101) shouldBe listOf(null, null, null)
     }
 
     @Test

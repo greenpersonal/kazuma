@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.enhancement.ImageEnhancementEngine
+import mihon.core.enhancement.ImageEnhancementEngine.Step
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
 import okio.Buffer
@@ -20,6 +21,7 @@ import okio.ByteString
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Makes sharper copies of pages for the readers to show in place of the originals, which stay as they are on disk.
@@ -61,7 +63,12 @@ class PageEnhancer(
             orNull("measure") {
                 val bytes = image.peek().readByteString()
                 val size = renderer.measure(bytes) ?: return@orNull null
-                mode.plan(size.width, size.height, displayWidth(size.width, size.height))?.let { Candidate(bytes, it) }
+                val shownWidth = displayWidth(size.width, size.height)
+                val plan = mode.plan(size.width, size.height, shownWidth)
+                this@PageEnhancer.logcat(LogPriority.INFO) {
+                    "${size.width}x${size.height} page shown $shownWidth wide with $mode: ${plan?.step ?: "left as it is"}"
+                }
+                plan?.let { Candidate(bytes, it) }
             }
         }
     }
@@ -88,10 +95,17 @@ class PageEnhancer(
      */
     suspend fun enhance(page: Candidate, order: () -> Int): Buffer? {
         cached(page)?.let { return it }
+        val asked = TimeSource.Monotonic.markNow()
         return turns.withTurn(order) {
             while (conditions.isSavingPowerOrHot) delay(RECHECK_INTERVAL)
+            val waited = asked.elapsedNow()
             // Made for another caller in the meantime
-            cached(page) ?: render(page)
+            cached(page) ?: render(page).also {
+                val result = if (it == null) "not made" else "made"
+                logcat(LogPriority.INFO) {
+                    "${page.plan.width}x${page.plan.height} copy $result in ${asked.elapsedNow() - waited} after waiting $waited"
+                }
+            }
         }
     }
 
@@ -108,7 +122,8 @@ class PageEnhancer(
 
     private suspend fun render(page: Candidate): Buffer? {
         val bitmapBytes = BITMAPS * page.plan.width.toLong() * page.plan.height * BYTES_PER_PIXEL
-        if (page.key in failedKeys || !conditions.hasMemoryFor(bitmapBytes)) return null
+        val redrawBytes = if (page.plan.step == Step.REDRAW) REDRAW_BYTES else 0
+        if (page.key in failedKeys || !conditions.hasMemoryFor(bitmapBytes + redrawBytes)) return null
 
         val image = orNull("enhance") { renderer.render(page.image, page.plan) }
         if (image == null) {
@@ -142,5 +157,8 @@ private const val RENDER_VERSION = 1
 
 private const val BITMAPS = 2
 private const val BYTES_PER_PIXEL = 4
+
+// What the redrawing models take on top of the others
+private const val REDRAW_BYTES = 200L * 1024 * 1024
 
 private val RECHECK_INTERVAL = 10.seconds

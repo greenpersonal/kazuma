@@ -379,6 +379,7 @@ class ReaderPreferences(
         OFF(MR.strings.image_enhancement_off, MR.strings.image_enhancement_off_summary),
         LIGHT(MR.strings.image_enhancement_light, MR.strings.image_enhancement_light_summary),
         BEST(MR.strings.image_enhancement_best, MR.strings.image_enhancement_best_summary),
+        STRONG(MR.strings.image_enhancement_strong, MR.strings.image_enhancement_strong_summary),
     }
 
     enum class TransitionAnimation(val titleRes: StringResource) {

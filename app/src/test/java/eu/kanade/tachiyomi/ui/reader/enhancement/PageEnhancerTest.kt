@@ -99,6 +99,7 @@ class PageEnhancerTest {
             enhancer.candidate(),
             enhancer.candidate(image = "other"),
             enhancer.candidate(mode = ImageEnhancement.BEST),
+            enhancer.candidate(mode = ImageEnhancement.STRONG),
             enhancer.candidate(displayWidth = 1000),
         ).map { it?.key }
 

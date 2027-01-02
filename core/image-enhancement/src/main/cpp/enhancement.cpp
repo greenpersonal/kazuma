@@ -1,9 +1,11 @@
-// Cleans up and upscales a page with two small models, a band of rows at a time to bound memory.
+// Cleans up, upscales or redraws a page with small models, a band of rows at a time to bound memory.
 #include <jni.h>
 #include <android/asset_manager_jni.h>
 #include <android/bitmap.h>
+#include <android/log.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -158,24 +160,45 @@ static Plane fineDots(const Plane &Y) {
 }
 
 // ---- models ----
+struct Model {
+    const char *name; int scale, pad, tile, align;
+    ncnn::Net net; bool loaded = false;
+    Model(const char *name_, int scale_, int pad_, int tile_, int align_) : name(name_), scale(scale_), pad(pad_), tile(tile_), align(align_) {}
+};
+static double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 struct Engine {
-    ncnn::Net clean, art; bool gpu = false;
-    void run(ncnn::Net &net, const ncnn::Mat &in, ncnn::Mat &out) {
-        check(); ncnn::Extractor ex = net.create_extractor(); ex.input("in0", in);
+    // waifu2x takes sizes in fours. Its tiles are smaller as it needs the most memory.
+    Model clean{"clean", 1, 16, 256, 1}, art{"artcnn", 2, 16, 256, 1}, colour{"esrgan", 2, 10, 256, 1}, grey{"waifu2x", 2, 18, 192, 4};
+    bool gpu = false; AAssetManager *assets = nullptr; double loadMs = 0;
+    // Each loads when a page first needs it, as preparing one for the GPU takes about a second
+    void load(Model &m) {
+        if (m.loaded) return;
+        double t = now(); std::string path = std::string("enhancement/") + m.name;
+        m.net.opt.use_vulkan_compute = gpu; m.net.opt.num_threads = T; m.net.opt.lightmode = true;
+        if (gpu) m.net.set_vulkan_device(ncnn::get_default_gpu_index());
+        if (m.net.load_param(assets, (path + ".param").c_str()) != 0 || m.net.load_model(assets, (path + ".bin").c_str()) != 0) throw std::string("A model could not be loaded");
+        m.loaded = true; loadMs += now() - t;
+    }
+    void run(Model &m, const ncnn::Mat &in, ncnn::Mat &out) {
+        check(); ncnn::Extractor ex = m.net.create_extractor(); ex.input("in0", in);
         if (ex.extract("out0", out) != 0 || out.empty()) throw std::string("the model did not run");
     }
 };
 static Engine *engine = nullptr;
-static const int PAD = 16;
-static vector<Plane> tiled(Engine &e, ncnn::Net &net, const vector<const Plane *> &in, int scale, int tile) {
+static jobject assetsRef = nullptr;  // keeps the asset manager alive for the models loaded later
+static vector<Plane> tiled(Engine &e, Model &model, const vector<const Plane *> &in) {
+    e.load(model); const int scale = model.scale, tile = model.tile, PAD = model.pad;
     int w = in[0]->w, h = in[0]->h, C = (int) in.size(); vector<Plane> out; for (int c = 0; c < C; c++) out.emplace_back(w * scale, h * scale);
+    auto padded = [&](int n) { return (n + 2 * PAD + model.align - 1) / model.align * model.align; };
     for (int y0 = 0; y0 < h; y0 += tile) for (int x0 = 0; x0 < w; x0 += tile) {
-        int tw = std::min(tile, w - x0), th = std::min(tile, h - y0); ncnn::Mat m(tw + 2 * PAD, th + 2 * PAD, C), o;
+        int tw = std::min(tile, w - x0), th = std::min(tile, h - y0); ncnn::Mat m(padded(tw), padded(th), C), o;
         auto edge = [](int i, int n) { if (n == 1) return 0; int p = 2 * n - 2; i = ((i % p) + p) % p; return i < n ? i : p - i; };  // numpy "reflect"
         for (int c = 0; c < C; c++) for (int y = 0; y < m.h; y++) { const float *s = in[c]->row(edge(y0 + y - PAD, h)); float *q = m.channel(c).row(y); for (int x = 0; x < m.w; x++) q[x] = s[edge(x0 + x - PAD, w)]; }
-        e.run(net, m, o);
-        if (o.w != m.w * scale || o.h != m.h * scale || o.c != C) throw std::string("unexpected model output size");
-        for (int c = 0; c < C; c++) for (int y = 0; y < th * scale; y++) { const float *s = o.channel(c).row(y + PAD * scale) + PAD * scale; float *q = out[c].row(y0 * scale + y) + x0 * scale; for (int x = 0; x < tw * scale; x++) q[x] = clamp01(s[x]); }
+        e.run(model, m, o);
+        // Some models leave out part of the padding
+        int cut = m.w * scale - o.w, skip = PAD * scale - cut / 2;
+        if (cut < 0 || skip < 0 || m.h * scale - o.h != cut || o.c != C) throw std::string("unexpected model output size");
+        for (int c = 0; c < C; c++) for (int y = 0; y < th * scale; y++) { const float *s = o.channel(c).row(y + skip) + skip; float *q = out[c].row(y0 * scale + y) + x0 * scale; for (int x = 0; x < tw * scale; x++) q[x] = clamp01(s[x]); }
     }
     return out;
 }
@@ -186,14 +209,31 @@ static Plane luma(const Rgb &a) {
     return Y;
 }
 
-enum Step { LIGHT = 0, FULL = 1, CLEAN = 2 };
+// Whether more than 1% of the page has a colour of its own. Yellowed paper and tinted ink don't count, as there the
+// colour follows from the brightness.
+static bool isColour(const uint8_t *p, int stride, int w, int h) {
+    const int B = 8, LEVELS = 16; int bw = w / B, bh = h / B; if (!bw || !bh) return false;
+    vector<float> Y((size_t) bw * bh), R(Y.size()), L(Y.size()); double sum[LEVELS][2] = {}; int count[LEVELS] = {};
+    auto level = [](float y) { return std::min((int) (y * LEVELS), LEVELS - 1); };
+    for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++) {
+        int t[3] = {};
+        for (int j = 0; j < B; j++) { const uint8_t *q = p + (size_t) (y * B + j) * stride + 4 * x * B; for (int i = 0; i < B; i++, q += 4) for (int c = 0; c < 3; c++) t[c] += q[c]; }
+        float r = t[0] / (255.f * B * B), g = t[1] / (255.f * B * B), b = t[2] / (255.f * B * B), l = .299f * r + .587f * g + .114f * b;
+        size_t i = (size_t) y * bw + x; Y[i] = l; R[i] = r - l; L[i] = b - l; int k = level(l); sum[k][0] += R[i]; sum[k][1] += L[i]; count[k]++;
+    }
+    size_t coloured = 0;
+    for (size_t i = 0; i < Y.size(); i++) { int k = level(Y[i]); coloured += std::max(fabs(R[i] - sum[k][0] / count[k]), fabs(L[i] - sum[k][1] / count[k])) > .06; }
+    return coloured * 100 > Y.size();
+}
+
+enum Step { LIGHT = 0, FULL = 1, CLEAN = 2, REDRAW = 3 };
 static const float BLEND = .75f;
 
 // Keep in step with ImageEnhancementEngine.Step. Where dots are too fine for the upscaler, LIGHT keeps the plain
-// scaling and FULL the cleaned page.
-static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t *op, int os, int W, int H, Step step) {
+// scaling and FULL the cleaned page. REDRAW shows its model's page in full, but for fine dots in a colour page.
+static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t *op, int os, int W, int H, Step step, bool colour) {
     const int BAND = 1536, OVER = 64; double k = (double) h / H;
-    bool upscale = step != CLEAN; int cleanTile = 256, artTile = e.gpu ? 512 : 256;
+    bool upscale = step == LIGHT || step == FULL; e.art.tile = e.gpu ? 512 : 256;
     Weights wx = weights(w, W, CATROM, 0, W), bx = weights(w, W, BILINEAR, 0, W), ux = weights(2 * w, W, 2 * w > W ? AREA : CATROM, 0, W);
     int out0 = 0;
     for (int y0 = 0; y0 < h; y0 += BAND) {
@@ -203,17 +243,26 @@ static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t 
 #pragma omp parallel for num_threads(T) schedule(static)
         for (int y = a0; y < a1; y++) { const uint8_t *p = ip + (size_t) y * is; for (int c = 0; c < 3; c++) { float *q = in.c[c].row(y - a0); for (int x = 0; x < w; x++) q[x] = p[4 * x + c] * (1 / 255.f); } }
         Weights wy = weights(h, H, CATROM, out0, out1); Rgb b, f, cl; for (int c = 0; c < 3; c++) b.c[c] = resample(in.c[c], a0, wx, wy, true);
-        if (step != LIGHT) {
-            auto r = tiled(e, e.clean, {&in.c[0], &in.c[1], &in.c[2]}, 1, cleanTile);
-            for (int c = 0; c < 3; c++) { cl.c[c] = std::move(r[c]); f.c[c] = resample(cl.c[c], a0, wx, wy, true); }
-        }
         Plane D, M;
-        if (upscale) {
-            Plane Y = luma(step == LIGHT ? in : cl); Plane up = std::move(tiled(e, e.art, {&Y}, 2, artTile)[0]);
-            Weights uy = weights(2 * h, H, 2 * h > H ? AREA : CATROM, out0, out1); D = resample(up, 2 * a0, ux, uy, true);
+        if (upscale || (step == REDRAW && colour)) {
             Plane m = fineDots(luma(in)); Weights by = weights(h, H, BILINEAR, out0, out1); M = resample(m, a0, bx, by, true);
         }
-        check(); const Rgb &F = step == LIGHT ? b : f;
+        if (step == REDRAW) {
+            auto r = tiled(e, colour ? e.colour : e.grey, {&in.c[0], &in.c[1], &in.c[2]}); Weights uy = weights(2 * h, H, 2 * h > H ? AREA : CATROM, out0, out1);
+            check();
+            for (int c = 0; c < 3; c++) {
+                f.c[c] = resample(r[c], 2 * a0, ux, uy, true); r[c] = Plane();
+                if (colour) for (size_t i = 0; i < M.d.size(); i++) f.c[c].d[i] += M.d[i] * (b.c[c].d[i] - f.c[c].d[i]);
+            }
+        } else if (step != LIGHT) {
+            auto r = tiled(e, e.clean, {&in.c[0], &in.c[1], &in.c[2]});
+            for (int c = 0; c < 3; c++) { cl.c[c] = std::move(r[c]); f.c[c] = resample(cl.c[c], a0, wx, wy, true); }
+        }
+        if (upscale) {
+            Plane Y = luma(step == LIGHT ? in : cl); Plane up = std::move(tiled(e, e.art, {&Y})[0]);
+            Weights uy = weights(2 * h, H, 2 * h > H ? AREA : CATROM, out0, out1); D = resample(up, 2 * a0, ux, uy, true);
+        }
+        check(); const Rgb &F = step == LIGHT ? b : f; const float blend = step == REDRAW ? 1 : BLEND;
 #pragma omp parallel for num_threads(T) schedule(static)
         for (int y = 0; y < out1 - out0; y++) {
             uint8_t *q = op + (size_t) (out0 + y) * os;
@@ -221,7 +270,7 @@ static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t 
                 float r = F.c[0].row(y)[x], g = F.c[1].row(y)[x], l = F.c[2].row(y)[x];
                 float add = upscale ? (1 - M.row(y)[x]) * (D.row(y)[x] - (.299f * r + .587f * g + .114f * l)) : 0;
                 float v[3] = {clamp01(r + add), clamp01(g + add), clamp01(l + add)};
-                for (int c = 0; c < 3; c++) { float base = b.c[c].row(y)[x]; q[4 * x + c] = (uint8_t) (clamp01(base + BLEND * (v[c] - base)) * 255 + .5f); }
+                for (int c = 0; c < 3; c++) { float base = b.c[c].row(y)[x]; q[4 * x + c] = (uint8_t) (clamp01(base + blend * (v[c] - base)) * 255 + .5f); }
                 q[4 * x + 3] = 255;
             }
         }
@@ -238,19 +287,12 @@ static bool opaque(const uint8_t *p, int stride, int w, int h) {
 static void fail(JNIEnv *env, const char *message) { env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), message); }
 
 J(void, cancel)(JNIEnv *, jobject, jint run) { cancelledRun = run; }
-J(void, unload)(JNIEnv *, jobject) { delete engine; engine = nullptr; }
+static void release(JNIEnv *env) { delete engine; engine = nullptr; if (assetsRef) env->DeleteGlobalRef(assetsRef); assetsRef = nullptr; }
+J(void, unload)(JNIEnv *env, jobject) { release(env); }
 J(void, load)(JNIEnv *env, jobject, jobject assets, jboolean gpu) {
-    delete engine; engine = nullptr; T = std::min(6, std::max(2, ncnn::get_big_cpu_count()));
+    release(env); T = std::min(6, std::max(2, ncnn::get_big_cpu_count()));
     if (gpu && ncnn::get_gpu_count() == 0) { fail(env, "No Vulkan GPU"); return; }
-    Engine *e = new Engine(); e->gpu = gpu; AAssetManager *m = AAssetManager_fromJava(env, assets);
-    struct { ncnn::Net *net; const char *param, *bin; } models[] = {
-        {&e->clean, "enhancement/clean.param", "enhancement/clean.bin"}, {&e->art, "enhancement/artcnn.param", "enhancement/artcnn.bin"}};
-    for (auto &model : models) {
-        model.net->opt.use_vulkan_compute = gpu; model.net->opt.num_threads = T; model.net->opt.lightmode = true;
-        if (gpu) model.net->set_vulkan_device(ncnn::get_default_gpu_index());
-        if (model.net->load_param(m, model.param) != 0 || model.net->load_model(m, model.bin) != 0) { delete e; fail(env, "A model could not be loaded"); return; }
-    }
-    engine = e;
+    assetsRef = env->NewGlobalRef(assets); engine = new Engine(); engine->gpu = gpu; engine->assets = AAssetManager_fromJava(env, assetsRef);
 }
 // Returns false for a page with see-through pixels, which the models don't know.
 J(jboolean, run)(JNIEnv *env, jobject, jint run, jobject in, jobject out, jint step) {
@@ -262,7 +304,12 @@ J(jboolean, run)(JNIEnv *env, jobject, jint run, jobject in, jobject out, jint s
     else {
         try {
             done = opaque((uint8_t *) p, a.stride, a.width, a.height);
-            if (done) process(*engine, (uint8_t *) p, a.stride, a.width, a.height, (uint8_t *) q, b.stride, b.width, b.height, (Step) step);
+            if (done) {
+                double t = now(); engine->loadMs = 0; bool colour = step == REDRAW && isColour((uint8_t *) p, a.stride, a.width, a.height);
+                process(*engine, (uint8_t *) p, a.stride, a.width, a.height, (uint8_t *) q, b.stride, b.width, b.height, (Step) step, colour);
+                const char *route[] = {"upscaled", "cleaned and upscaled", "cleaned", colour ? "redrawn in colour" : "redrawn in black and white"};
+                __android_log_print(ANDROID_LOG_INFO, "ImageEnhancement", "%ux%u %s to %ux%u on the %s in %.0f ms, %.0f ms of it loading models", a.width, a.height, route[step], b.width, b.height, engine->gpu ? "GPU" : "processor", now() - t, engine->loadMs);
+            }
         } catch (Cancel &) { err = "Cancelled"; } catch (std::string &s) { err = s; } catch (std::exception &x) { err = x.what(); }
         AndroidBitmap_unlockPixels(env, out);
     }

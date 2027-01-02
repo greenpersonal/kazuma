@@ -17,8 +17,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Runs the models that clean up and upscale pages. They load on the first [run], on the GPU where that works and on
- * the processor elsewhere.
+ * Runs the models that clean up, upscale and redraw pages. Each loads for the first [run] that needs it, on the GPU
+ * where that works and on the processor elsewhere.
  */
 class ImageEnhancementEngine(private val context: Context) {
 
@@ -34,6 +34,9 @@ class ImageEnhancementEngine(private val context: Context) {
 
         /** Removes compression marks. */
         CLEAN,
+
+        /** Draws the page again, with one model for colour and another for black and white. */
+        REDRAW,
     }
 
     private enum class Processor { GPU, CPU }

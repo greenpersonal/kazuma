@@ -16,7 +16,7 @@ data class EnhancementPlan(val step: Step, val width: Int, val height: Int)
  * The plan for a page of [imageWidth] by [imageHeight] shown [displayWidth] wide, or null when the page is best left as
  * it is.
  *
- * Only a page narrower than it's shown gains from upscaling. One about as wide still gains from losing compression
+ * Only a page narrower than it's shown gains from upscaling or redrawing. One about as wide still gains from losing compression
  * marks, and keeps its size. A wider one hides them as it shrinks, and a copy as wide as the screen would lose the
  * detail zooming in shows.
  */
@@ -28,12 +28,16 @@ fun ImageEnhancement.plan(imageWidth: Int, imageHeight: Int, displayWidth: Int):
         ratio < UPSCALE_BELOW -> {
             val width = min(displayWidth, imageWidth * MAX_UPSCALE)
             EnhancementPlan(
-                step = if (this == ImageEnhancement.BEST) Step.CLEAN_AND_UPSCALE else Step.UPSCALE,
+                step = when (this) {
+                    ImageEnhancement.STRONG -> Step.REDRAW
+                    ImageEnhancement.BEST -> Step.CLEAN_AND_UPSCALE
+                    else -> Step.UPSCALE
+                },
                 width = width,
                 height = (imageHeight.toDouble() * width / imageWidth).roundToInt(),
             )
         }
-        ratio <= CLEAN_UP_TO && this == ImageEnhancement.BEST -> {
+        ratio <= CLEAN_UP_TO && this != ImageEnhancement.LIGHT -> {
             EnhancementPlan(Step.CLEAN, imageWidth, imageHeight)
         }
         else -> null

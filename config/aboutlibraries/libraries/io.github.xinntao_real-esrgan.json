@@ -1,0 +1,15 @@
+{
+  "uniqueId": "io.github.xinntao:real-esrgan",
+  "artifactVersion": "",
+  "name": "Real-ESRGAN",
+  "description": "Redraws colour pages for Enhance images. Includes realesr-animevideov3 for ncnn, with its layers renamed.",
+  "website": "https://github.com/xinntao/Real-ESRGAN",
+  "developers": [
+    {
+      "name": "Xintao Wang"
+    }
+  ],
+  "licenses": [
+    "real-esrgan-bsd-3-clause"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "uniqueId": "io.github.nagadomi:waifu2x",
+  "artifactVersion": "",
+  "name": "waifu2x",
+  "description": "Redraws black and white pages for Enhance images. Includes the CUNet model converted for ncnn by nihui, with its layers renamed.",
+  "website": "https://github.com/nagadomi/waifu2x",
+  "developers": [
+    {
+      "name": "nagadomi"
+    }
+  ],
+  "licenses": [
+    "waifu2x-mit"
+  ]
+}
