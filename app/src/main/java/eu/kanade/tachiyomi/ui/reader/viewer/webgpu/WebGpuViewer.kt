@@ -33,6 +33,7 @@ import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuousState
 import ca.mpreg.webgpuviewer.viewer.ImageViewerState
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.reader.enhancement.PageEnhancer
 import eu.kanade.tachiyomi.ui.reader.enhancement.ViewerEnhancement
 import eu.kanade.tachiyomi.ui.reader.enhancement.displayWidth
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
@@ -1280,11 +1281,12 @@ open class WebGpuViewer(
                     buildPage(page, ImageDecoder.open(input), streaming = false) { false }
                 } else {
                     val original = Buffer().readFrom(input)
-                    val enhanced = enhancement.candidate(original)?.let { enhancement.cached(it) }
-                    val isEnhanced = enhanced != null
-                    if (isEnhanced) noteSpreadPosition(page, original)
-                    val shown = enhanced ?: original
-                    buildPage(page, ImageDecoder.open(shown.inputStream()), streaming = false, isEnhanced) { false }
+                    val candidate = enhancement.candidate(original)
+                    val isShown = candidate != null && showCachedCopy(page, candidate, original)
+                    if (!isShown) {
+                        val dec = ImageDecoder.open(original.inputStream())
+                        buildPage(page, dec, streaming = false, enhanceWith = { candidate }) { false }
+                    }
                 }
                 done = true
             } finally {
@@ -1293,6 +1295,27 @@ open class WebGpuViewer(
                     "${if (done) "Decoded" else "Failed decoding"} ${pageName(page)} in $ms ms"
                 }
             }
+        }
+    }
+
+    /** Shows the sharper copy made before of [page], returning false when there's none that can be shown. */
+    private suspend fun showCachedCopy(
+        page: ViewerReaderPage,
+        candidate: PageEnhancer.Candidate,
+        original: Buffer,
+    ): Boolean {
+        val copy = enhancement.cached(candidate) ?: return false
+        return try {
+            noteSpreadPosition(page, original)
+            val dec = ImageDecoder.open(Buffer().write(copy).inputStream())
+            buildPage(page, dec, streaming = false, enhanceWith = null) { false }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Couldn't show ${pageName(page)} enhanced" }
+            enhancement.discard(candidate)
+            false
         }
     }
 
@@ -1383,19 +1406,20 @@ open class WebGpuViewer(
 
     /**
      * Decodes [dec] into [page], then closes it - unless an animation keeps it, to decode frames
-     * past the first as they come due. [feed] pushes more bytes, false once all are in. A page that
-     * isn't the sharper copy yet, which [isEnhanced] tells, is replaced with it once that's made.
+     * past the first as they come due. [feed] pushes more bytes, false once all are in. The page is
+     * replaced with the sharper copy of what [enhanceWith] gives once that's made. It's null when this
+     * is the copy.
      */
     private suspend fun buildPage(
         page: ViewerReaderPage,
         dec: ImageDecoder,
         streaming: Boolean,
-        isEnhanced: Boolean = false,
+        enhanceWith: (suspend () -> PageEnhancer.Candidate?)? = { readCandidate(page) },
         feed: () -> Boolean,
     ) {
         var kept = false
         try {
-            decodeInto(page, dec, streaming, isEnhanced, feed) { kept = true }
+            decodeInto(page, dec, streaming, enhanceWith, feed) { kept = true }
         } finally {
             if (!kept) dec.close()
         }
@@ -1420,7 +1444,7 @@ open class WebGpuViewer(
         page: ViewerReaderPage,
         dec: ImageDecoder,
         streaming: Boolean,
-        isEnhanced: Boolean,
+        enhanceWith: (suspend () -> PageEnhancer.Candidate?)?,
         feed: () -> Boolean,
         keep: () -> Unit,
     ) {
@@ -1441,7 +1465,7 @@ open class WebGpuViewer(
         }
 
         // A copy has no tags
-        if (!isEnhanced) noteSpreadPosition(page, dec)
+        if (enhanceWith != null) noteSpreadPosition(page, dec)
 
         val backgroundColor = if (general.automaticBackground) null else readerBackgroundColor()
 
@@ -1651,8 +1675,8 @@ open class WebGpuViewer(
                     }
                     noteIfLone(page)
                     viewerState.invalidate()
-                    val canEnhance = !isEnhanced && !animated && !dec.isHdr && gainmap == null
-                    if (canEnhance && enhancement.isOn) enhanceOnceShown(page, installedPage)
+                    val canEnhance = enhancement.isOn && !animated && !dec.isHdr && gainmap == null
+                    if (canEnhance && enhanceWith != null) enhanceOnceShown(page, installedPage, enhanceWith)
                 }
             }
         } finally {
@@ -1688,20 +1712,27 @@ open class WebGpuViewer(
         )
     }
 
-    /** Puts a sharper copy of [page] in place of [shown], once there's one. Call under [lock]. */
-    private fun enhanceOnceShown(page: ViewerReaderPage, shown: ImagePage) {
+    private suspend fun readCandidate(page: ViewerReaderPage): PageEnhancer.Candidate? {
+        // A page decoded while it downloads is shown a little before its file is there
+        val _ = page.page.statusFlow.first { it == Page.State.Ready }
+        val streamFn = page.page.stream ?: return null
+        val original = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+        return enhancement.candidate(original)
+    }
+
+    /** Puts a sharper copy of what [read] gives for [page] in place of [shown], once made. Call under [lock]. */
+    private fun enhanceOnceShown(
+        page: ViewerReaderPage,
+        shown: ImagePage,
+        read: suspend () -> PageEnhancer.Candidate?,
+    ) {
         val key = pageKey(page)
         enhanceJobs.remove(key)?.cancel()
         enhanceJobs[key] = scope.launch(Dispatchers.Default) {
             try {
-                // A page decoded while it downloads is shown a little before its file is there
-                val _ = page.page.statusFlow.first { it == Page.State.Ready }
-                val streamFn = page.page.stream ?: return@launch
-                val original = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
-                val candidate = enhancement.candidate(original) ?: return@launch
-                original.clear()
+                val candidate = read() ?: return@launch
                 val enhanced = enhancement.enhance(candidate, page.page) ?: return@launch
-                ImageDecoder.open(enhanced.inputStream()).use { decoder ->
+                ImageDecoder.open(Buffer().write(enhanced).inputStream()).use { decoder ->
                     decoder.decodeNext().use { replaceImage(page, shown, it) }
                 }
             } catch (e: CancellationException) {

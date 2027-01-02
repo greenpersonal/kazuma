@@ -3,9 +3,10 @@ package eu.kanade.tachiyomi.ui.reader.enhancement
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.ImageEnhancement
+import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import mihon.app.di.appGraph
-import okio.Buffer
 import okio.BufferedSource
+import okio.ByteString
 
 /**
  * The [PageEnhancer] as a viewer uses it: with the mode set now, pages nearest to [currentPage] first and images to
@@ -31,9 +32,17 @@ class ViewerEnhancement(
         displayWidth,
     )
 
-    suspend fun cached(candidate: PageEnhancer.Candidate): Buffer? = enhancer.cached(candidate)
+    suspend fun cached(candidate: PageEnhancer.Candidate): ByteString? = enhancer.cached(candidate)
 
-    suspend fun enhance(candidate: PageEnhancer.Candidate, page: ReaderPage): Buffer? {
+    fun discard(candidate: PageEnhancer.Candidate) = enhancer.discard(candidate)
+
+    /**
+     * The [copy] made of [candidate], for showing in a [ReaderPageImageView].
+     */
+    fun forView(candidate: PageEnhancer.Candidate, copy: ByteString) =
+        ReaderPageImageView.Enhanced(copy, candidate.image) { discard(candidate) }
+
+    suspend fun enhance(candidate: PageEnhancer.Candidate, page: ReaderPage): ByteString? {
         return enhancer.enhance(candidate) {
             val chapters = activity.viewModel.state.value.viewerChapters
             chapters?.readingOrder(page, currentPage()) ?: 0

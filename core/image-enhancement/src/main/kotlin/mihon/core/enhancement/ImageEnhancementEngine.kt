@@ -12,7 +12,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -42,24 +41,34 @@ class ImageEnhancementEngine(private val context: Context) {
         REDRAW_BLACK_AND_WHITE,
     }
 
+    /**
+     * How a [run] ended, in the native code's order.
+     */
+    enum class Result {
+        DONE,
+
+        /** Nothing was made, as the page has see-through pixels, which the models can't keep. */
+        TRANSPARENT,
+
+        /** Nothing was made, as the page has colour and the step isn't for it. */
+        COLOUR,
+    }
+
     private enum class Processor { GPU, CPU }
 
     // Both only on the engine's thread
     private var loaded: Processor? = null
     private var preferred = Processor.GPU
 
-    // There while the GPU runs for the first time. Left behind, it says a driver took the app down with it, so the
-    // GPU isn't tried again until an update.
-    private val gpuTrial = File(context.noBackupFilesDir, "image_enhancement_gpu_trial")
+    private val gpuTrial = GpuTrial(context)
     private var isGpuProven = false
 
     /**
      * Writes [input], as [step] leaves it and at the size of [output], to [output]. Both are ARGB_8888.
      *
-     * Returns false when [input] has transparency, which the models can't keep, or has colour and [step] isn't for it.
      * Cancelling stops it within a fraction of a second, and it only returns once the bitmaps are no longer in use.
      */
-    suspend fun run(input: Bitmap, output: Bitmap, step: Step): Boolean = coroutineScope {
+    suspend fun run(input: Bitmap, output: Bitmap, step: Step): Result = coroutineScope {
         val run = runs.incrementAndGet()
         val canceller = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -85,6 +94,11 @@ class ImageEnhancementEngine(private val context: Context) {
     }
 
     /**
+     * How much of the last [run] is done, from 0 to 1.
+     */
+    val progress: Float get() = if (isLibraryLoaded) NativeEngine.progress() else 0f
+
+    /**
      * Frees the models, until the next [run].
      */
     suspend fun unload() = withContext(engineThread) {
@@ -92,30 +106,28 @@ class ImageEnhancementEngine(private val context: Context) {
         loaded = null
     }
 
-    private fun runOnPreferred(run: Int, input: Bitmap, output: Bitmap, step: Step): Boolean {
+    private fun runOnPreferred(run: Int, input: Bitmap, output: Bitmap, step: Step): Result {
         if (preferred == Processor.CPU || isGpuProven) return loadAndRun(run, input, output, step)
 
-        val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
-        if (gpuTrial.exists() && gpuTrial.readText() == installedAt) {
+        if (!gpuTrial.start()) {
             preferred = Processor.CPU
             return loadAndRun(run, input, output, step)
         }
-        gpuTrial.writeText(installedAt)
         return try {
-            loadAndRun(run, input, output, step).also { isGpuProven = it }
+            loadAndRun(run, input, output, step).also { isGpuProven = it == Result.DONE }
         } finally {
-            gpuTrial.delete()
+            gpuTrial.end()
         }
     }
 
-    private fun loadAndRun(run: Int, input: Bitmap, output: Bitmap, step: Step): Boolean {
+    private fun loadAndRun(run: Int, input: Bitmap, output: Bitmap, step: Step): Result {
         if (loaded != preferred) {
             loaded = null
             NativeEngine.load(context.assets, gpu = preferred == Processor.GPU)
             isLibraryLoaded = true
             loaded = preferred
         }
-        return NativeEngine.run(run, input, output, step.ordinal)
+        return Result.entries[NativeEngine.run(run, input, output, step.ordinal)]
     }
 
     companion object {

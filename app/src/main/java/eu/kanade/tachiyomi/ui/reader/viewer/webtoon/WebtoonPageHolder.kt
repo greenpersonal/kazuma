@@ -194,7 +194,7 @@ class WebtoonPageHolder(
             val enhanced = candidate?.let { viewer.enhancement.cached(it) }
             withContext(Dispatchers.Main) {
                 if (enhanced != null) {
-                    frame.setEnhancedImage(enhanced, config)
+                    frame.setEnhancedImage(viewer.enhancement.forView(candidate, enhanced), config)
                 } else {
                     frame.setImage(source, isAnimated, config)
                     toEnhance = candidate
@@ -208,7 +208,9 @@ class WebtoonPageHolder(
             }
         }
 
-        toEnhance?.let { viewer.enhancement.enhance(it, page) }?.let { frame.replaceImage(it, config) }
+        val candidate = toEnhance ?: return
+        val enhanced = viewer.enhancement.enhance(candidate, page) ?: return
+        frame.replaceImage(viewer.enhancement.forView(candidate, enhanced), config)
     }
 
     /**

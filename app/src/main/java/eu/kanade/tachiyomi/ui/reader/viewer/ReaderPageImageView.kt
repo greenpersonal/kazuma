@@ -46,7 +46,11 @@ import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.view.isVisibleOnScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import logcat.LogPriority
+import okio.Buffer
 import okio.BufferedSource
+import okio.ByteString
+import tachiyomi.core.common.util.system.logcat
 import kotlin.coroutines.resume
 
 /**
@@ -97,10 +101,10 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
     private var stripRequest: Disposable? = null
 
-    /** The image the strips are of, or are being made of. */
-    private var stripData: BufferedSource? = null
-
     private var config: Config? = null
+
+    /** What to do when the image given to the paged view can't be shown. */
+    private var onPagedError: (Throwable) -> Unit = ::onImageLoadError
 
     var onImageLoaded: (() -> Unit)? = null
     var onImageLoadError: ((Throwable?) -> Unit)? = null
@@ -173,9 +177,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
                             this@ReaderPageImageView.onImageLoaded()
                         }
 
-                        override fun onImageLoadError(e: Exception) {
-                            onImageLoadError(e)
-                        }
+                        override fun onImageLoadError(e: Exception) = onPagedError(e)
                     },
                 )
             }
@@ -234,40 +236,63 @@ open class ReaderPageImageView @JvmOverloads constructor(
     }
 
     /**
-     * Shows [source], a sharper copy of the page.
+     * A sharper copy of a page, [image], and the page as it was, [original]. [onError] is called when the copy can't be
+     * shown, once the original is in its place.
      */
-    fun setEnhancedImage(source: BufferedSource, config: Config) {
+    class Enhanced(val image: ByteString, val original: ByteString, val onError: () -> Unit)
+
+    /**
+     * Shows a sharper copy of the page.
+     */
+    fun setEnhancedImage(enhanced: Enhanced, config: Config) {
         this.config = config
+        val source = Buffer().write(enhanced.image)
+        val onError = { error: Throwable ->
+            logcat(LogPriority.WARN, error) { "Couldn't show the enhanced page" }
+            setImage(Buffer().write(enhanced.original), isAnimated = false, config)
+            enhanced.onError()
+        }
         if (isWebtoon) {
             prepareStripImageView()
-            setStripImage(source, config, isEnhanced = true)
+            setStripImage(source, config, isEnhanced = true, onError)
         } else {
             prepareNonAnimatedImageView()
-            setNonAnimatedImage(source, config, isEnhanced = true)
+            setNonAnimatedImage(source, config, isEnhanced = true, onError)
         }
     }
 
     /**
-     * Shows [source], a sharper copy of the page being shown, in its place once it's ready to draw. The position and
+     * Shows a sharper copy of the page being shown, in its place once it's ready to draw. The position and
      * zoom stay, and so does the page if the copy can't be shown.
      */
-    suspend fun replaceImage(source: BufferedSource, config: Config) {
+    suspend fun replaceImage(enhanced: Enhanced, config: Config) {
         when (val view = pageView) {
-            is WebtoonStripImageView -> replaceStrips(source, config)
             is SubsamplingScaleImageView -> {
                 // Only a view on screen draws, which is when it loads
-                if (isVisibleOnScreen()) replacePagedView(view, source, config) else setEnhancedImage(source, config)
+                if (isVisibleOnScreen()) {
+                    replacePagedView(
+                        view,
+                        enhanced,
+                        config,
+                    )
+                } else {
+                    setEnhancedImage(enhanced, config)
+                }
             }
+            is WebtoonStripImageView -> setEnhancedImage(enhanced, config)
         }
     }
 
-    private suspend fun replacePagedView(current: SubsamplingScaleImageView, source: BufferedSource, config: Config) {
+    private suspend fun replacePagedView(current: SubsamplingScaleImageView, enhanced: Enhanced, config: Config) {
         val next = SubsamplingScaleImageView(context)
         applyPageColorFilter(next)
         // Behind the current one, which hides it until it's complete
         addView(next, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         try {
-            if (!next.load(source, config)) return
+            if (!next.load(Buffer().write(enhanced.image), config)) {
+                enhanced.onError()
+                return
+            }
             current.awaitRest()
             val center = current.center
             if (pageView !== current || center == null) return
@@ -329,7 +354,6 @@ open class ReaderPageImageView @JvmOverloads constructor(
     fun recycle() {
         stripRequest?.dispose()
         stripRequest = null
-        stripData = null
         pageView?.let {
             when (it) {
                 is SubsamplingScaleImageView -> it.recycle()
@@ -447,8 +471,10 @@ open class ReaderPageImageView @JvmOverloads constructor(
         data: Any,
         config: Config,
         isEnhanced: Boolean = false,
+        onError: (Throwable) -> Unit = ::onImageLoadError,
     ) = (pageView as? SubsamplingScaleImageView)?.apply {
         configure(config, isEnhanced)
+        onPagedError = onError
         setOnImageEventListener(
             object : SubsamplingScaleImageView.DefaultOnImageEventListener() {
                 override fun onReady() {
@@ -457,9 +483,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     this@ReaderPageImageView.onImageLoaded()
                 }
 
-                override fun onImageLoadError(e: Exception) {
-                    this@ReaderPageImageView.onImageLoadError(e)
-                }
+                override fun onImageLoadError(e: Exception) = onPagedError(e)
             },
         )
 
@@ -494,16 +518,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
         onError: (Throwable) -> Unit = ::onImageLoadError,
     ) {
         val view = pageView as? WebtoonStripImageView ?: return
-        stripData = data
         view.onReload = { requestStrips(view, data, config, isEnhanced, isReload = true, onError) }
         requestStrips(view, data, config, isEnhanced, isReload = false, onError)
-    }
-
-    private fun replaceStrips(data: BufferedSource, config: Config) {
-        val original = stripData
-        setStripImage(data, config, isEnhanced = true) { error ->
-            if (original != null) setStripImage(original, config) else onImageLoadError(error)
-        }
     }
 
     private fun requestStrips(

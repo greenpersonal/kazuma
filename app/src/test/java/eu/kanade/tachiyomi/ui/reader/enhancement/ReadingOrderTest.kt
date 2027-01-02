@@ -11,6 +11,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 class ReadingOrderTest {
 
@@ -50,7 +51,7 @@ class ReadingOrderTest {
     }
 
     @Test
-    fun `enhances the selected page and those ahead, and stops for passed ones`() = runTest {
+    fun `enhances the pages ahead, and stops for passed ones but not the one turned to`() = runTest {
         val started = mutableListOf<Int>()
         val stopped = mutableListOf<Int>()
         val ahead = EnhanceAhead(backgroundScope, count = 2) { page ->
@@ -63,24 +64,40 @@ class ReadingOrderTest {
         }
         ahead.onPageSelected(current.list[3])
         runCurrent()
-        started shouldBe listOf(3, 4, 5)
+        started shouldBe listOf(4, 5)
 
         ahead.onPageSelected(current.list[4])
         runCurrent()
-        started shouldBe listOf(3, 4, 5, 6)
-        stopped shouldBe listOf(3)
+        started shouldBe listOf(4, 5, 6)
+        stopped shouldBe emptyList()
+
+        ahead.onPageSelected(current.list[5])
+        runCurrent()
+        stopped shouldBe listOf(4)
     }
 
     @Test
     fun `waits for pages to download`() = runTest {
         val enhanced = mutableListOf<Int>()
         current.list[1].status = Page.State.Queue
-        EnhanceAhead(backgroundScope, count = 1) { enhanced += it.index }.onPageSelected(current.list[0])
+        EnhanceAhead(backgroundScope, count = 2) { enhanced += it.index }.onPageSelected(current.list[0])
         runCurrent()
-        enhanced shouldBe listOf(0)
+        enhanced shouldBe listOf(2)
 
         current.list[1].status = Page.State.Ready
         runCurrent()
-        enhanced shouldBe listOf(0, 1)
+        enhanced shouldBe listOf(2, 1)
+    }
+
+    @Test
+    fun `a page that can't be read doesn't stop the others`() = runTest {
+        val enhanced = mutableListOf<Int>()
+        EnhanceAhead(this, count = 3) { page ->
+            if (page.index == 1) throw IOException("No such file")
+            if (page.index == 2) throw OutOfMemoryError()
+            enhanced += page.index
+        }.onPageSelected(current.list[0])
+        runCurrent()
+        enhanced shouldBe listOf(3)
     }
 }

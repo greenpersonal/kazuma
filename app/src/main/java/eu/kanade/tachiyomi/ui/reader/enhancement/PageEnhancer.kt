@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.reader.enhancement
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.ui.reader.enhancement.PageRenderer.Rendering
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.ImageEnhancement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,13 +16,13 @@ import mihon.core.enhancement.ImageEnhancementEngine
 import mihon.core.enhancement.ImageEnhancementEngine.Step
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
-import okio.Buffer
 import okio.BufferedSource
 import okio.ByteString
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
@@ -47,8 +48,9 @@ class PageEnhancer(
 
     private val turns = PriorityTurns()
 
-    // Not tried again until the app restarts
-    private val failedKeys = ConcurrentHashMap.newKeySet<String>()
+    // Until the reader closes
+    private val failures = ConcurrentHashMap<String, Int>()
+    private val skippedKeys = ConcurrentHashMap.newKeySet<String>()
 
     /**
      * Looks at [image], without consuming it, and returns what [cached] and [enhance] take, or null when [mode]
@@ -78,11 +80,9 @@ class PageEnhancer(
     /**
      * The sharper copy of [page] if there's one already.
      */
-    suspend fun cached(page: Candidate): Buffer? = orNull("read") {
-        val image = chapterCache.openEnhancedImage(page.key)
-            ?.use { Buffer().readFrom(it) }
-            ?: return@orNull null
-        val size = orNull("measure") { renderer.measure(image.snapshot()) }
+    suspend fun cached(page: Candidate): ByteString? = orNull("read") {
+        val image = chapterCache.getEnhancedImage(page.key) ?: return@orNull null
+        val size = orNull("measure") { renderer.measure(image) }
         if (size?.width == page.plan.width && size.height == page.plan.height) {
             image
         } else {
@@ -92,22 +92,31 @@ class PageEnhancer(
     }
 
     /**
-     * The sharper copy of [page], made when it's its turn by [order], the lowest first. Waits while the device is hot
-     * or saves power. Cancelling stops the work.
+     * Forgets the sharper copy of [page], which couldn't be shown.
      */
-    suspend fun enhance(page: Candidate, order: () -> Int): Buffer? {
-        cached(page)?.let { return it }
-        val asked = TimeSource.Monotonic.markNow()
-        return turns.withTurn(order) {
-            while (conditions.isSavingPowerOrHot) delay(RECHECK_INTERVAL)
-            val waited = asked.elapsedNow()
-            // Made for another caller in the meantime
-            cached(page) ?: render(page).also {
-                val result = if (it == null) "not made" else "made"
-                logcat(LogPriority.INFO) {
-                    "${page.plan.width}x${page.plan.height} copy $result in ${asked.elapsedNow() - waited} after waiting $waited"
-                }
+    fun discard(page: Candidate) {
+        failures.merge(page.key, 1, Int::plus)
+        scope.launch { chapterCache.removeEnhancedImage(page.key) }
+    }
+
+    /**
+     * The sharper copy of [page], made when it's its turn by [order], the lowest first. Waits while the device is hot
+     * or saves power, and tries again after a failure. Cancelling stops the work.
+     */
+    suspend fun enhance(page: Candidate, order: () -> Int): ByteString? {
+        while (true) {
+            cached(page)?.let { return it }
+            if (page.key in skippedKeys || failures.getOrDefault(page.key, 0) >= MAX_FAILURES) return null
+
+            val asked = TimeSource.Monotonic.markNow()
+            val outcome = turns.withTurn(order, { renderer.isNearlyDone }) { make(page, asked) }
+            when (outcome) {
+                is Outcome.Made -> return outcome.image
+                Outcome.Skipped -> skippedKeys += page.key
+                Outcome.Failed -> failures.merge(page.key, 1, Int::plus)
+                Outcome.NoMemory -> Unit
             }
+            if (outcome != Outcome.Skipped) delay(RETRY_INTERVAL)
         }
     }
 
@@ -115,6 +124,8 @@ class PageEnhancer(
      * Frees the models once the work at hand is done. The next page loads them again.
      */
     fun release() {
+        failures.clear()
+        skippedKeys.clear()
         scope.launch {
             turns.withTurn(priority = { Int.MAX_VALUE }) {
                 val _ = orNull("release") { renderer.release() }
@@ -122,20 +133,45 @@ class PageEnhancer(
         }
     }
 
-    private suspend fun render(page: Candidate): Buffer? {
+    private sealed interface Outcome {
+        class Made(val image: ByteString) : Outcome
+        data object Skipped : Outcome
+        data object Failed : Outcome
+        data object NoMemory : Outcome
+    }
+
+    private suspend fun make(page: Candidate, asked: TimeMark): Outcome {
+        while (true) {
+            while (conditions.isSavingPowerOrHot) delay(RECHECK_INTERVAL)
+            // Made for another caller in the meantime
+            cached(page)?.let { return Outcome.Made(it) }
+
+            val waited = asked.elapsedNow()
+            val shouldStop = { conditions.isSavingPowerOrHot && !renderer.isNearlyDone }
+            val outcome = runUntil(CONDITIONS_INTERVAL, shouldStop) { render(page) } ?: continue
+            logcat(LogPriority.INFO) {
+                val result = if (outcome is Outcome.Made) "made" else "not made: $outcome"
+                "${page.plan.width}x${page.plan.height} copy $result in ${asked.elapsedNow() - waited} after waiting $waited"
+            }
+            return outcome
+        }
+    }
+
+    private suspend fun render(page: Candidate): Outcome {
         val bitmapBytes = BITMAPS * page.plan.width.toLong() * page.plan.height * BYTES_PER_PIXEL
         val isRedrawn = page.plan.step == Step.REDRAW || page.plan.step == Step.REDRAW_BLACK_AND_WHITE
         val redrawBytes = if (isRedrawn) REDRAW_BYTES else 0
         val workBytes = WORK_BYTES_PER_PIXEL * page.plan.width * min(page.plan.height, WORK_ROWS)
-        if (page.key in failedKeys || !conditions.hasMemoryFor(bitmapBytes + redrawBytes + workBytes)) return null
+        if (!conditions.hasMemoryFor(bitmapBytes + redrawBytes + workBytes)) return Outcome.NoMemory
 
-        val image = orNull("enhance") { renderer.render(page.image, page.plan) }
-        if (image == null) {
-            failedKeys += page.key
-            return null
+        return when (val rendering = orNull("enhance") { renderer.render(page.image, page.plan) }) {
+            is Rendering.Done -> {
+                val _ = orNull("store") { chapterCache.putEnhancedImage(page.key, rendering.image) }
+                Outcome.Made(rendering.image)
+            }
+            is Rendering.Skipped -> Outcome.Skipped
+            null -> Outcome.Failed
         }
-        val _ = orNull("store") { chapterCache.putEnhancedImage(page.key, image) }
-        return Buffer().write(image)
     }
 
     private suspend inline fun <T> orNull(action: String, block: suspend () -> T): T? {
@@ -170,3 +206,9 @@ private const val WORK_BYTES_PER_PIXEL = 40L
 private const val REDRAW_BYTES = 200L * 1024 * 1024
 
 private val RECHECK_INTERVAL = 10.seconds
+
+private val CONDITIONS_INTERVAL = 2.seconds
+
+private val RETRY_INTERVAL = 30.seconds
+
+private const val MAX_FAILURES = 3

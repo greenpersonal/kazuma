@@ -20,5 +20,8 @@ internal object NativeEngine {
     /** Stops run number [run], and any before it. */
     external fun cancel(run: Int)
 
-    external fun run(run: Int, input: Bitmap, output: Bitmap, step: Int): Boolean
+    /** How much of the last run is done, from 0 to 1. */
+    external fun progress(): Float
+
+    external fun run(run: Int, input: Bitmap, output: Bitmap, step: Int): Int
 }

@@ -164,7 +164,7 @@ class PagerPageHolder(
             val enhanced = candidate?.let { viewer.enhancement.cached(it) }
             withContext(Dispatchers.Main) {
                 if (enhanced != null) {
-                    setEnhancedImage(enhanced, config)
+                    setEnhancedImage(viewer.enhancement.forView(candidate, enhanced), config)
                 } else {
                     setImage(source, isAnimated, config)
                     toEnhance = candidate
@@ -181,7 +181,9 @@ class PagerPageHolder(
             }
         }
 
-        toEnhance?.let { viewer.enhancement.enhance(it, item) }?.let { replaceImage(it, config) }
+        val candidate = toEnhance ?: return
+        val enhanced = viewer.enhancement.enhance(candidate, item) ?: return
+        replaceImage(viewer.enhancement.forView(candidate, enhanced), config)
     }
 
     /**

@@ -31,4 +31,7 @@ android {
 
 dependencies {
     implementation(libs.bundles.kotlinx.coroutines)
+
+    testImplementation(libs.bundles.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }

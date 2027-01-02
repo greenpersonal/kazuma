@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <omp.h>
 #include <string>
 #include <vector>
 #include "net.h"
@@ -20,6 +21,8 @@ static std::atomic<int> cancelledRun{0};
 static int currentRun = 0;
 static int T = 4;  // threads for the image maths
 struct Cancel {};
+// How much of the run is done, from 0 to 1, going by the tiles the models have been over.
+static std::atomic<float> progress{0};
 static void check() { if (cancelledRun.load() >= currentRun) throw Cancel(); }
 
 struct Plane {
@@ -59,20 +62,20 @@ static Weights weights(int n, int m, Kind k, int from, int to) {
 }
 // src holds source rows from srcTop on; wy gives whole-page rows. Result clamped to 0..1 when clip.
 static Plane resample(const Plane &src, int srcTop, const Weights &wx, const Weights &wy, bool clip) {
-    int H = (int) wy.start.size(), W = (int) wx.start.size(); Plane o(W, H);
+    int H = (int) wy.start.size(), W = (int) wx.start.size(); Plane o(W, H), rows(src.w, T);  // allocated here, as an error can't leave a parallel block
 #pragma omp parallel num_threads(T)
     {
-        vector<float> t(src.w);
+        float *t = rows.row(omp_get_thread_num());
 #pragma omp for schedule(static)
         for (int y = 0; y < H; y++) {
-            std::fill(t.begin(), t.end(), 0.f); const float *w = &wy.w[(size_t) y * wy.stride];
+            std::fill(t, t + src.w, 0.f); const float *w = &wy.w[(size_t) y * wy.stride];
             for (int j = 0; j < wy.count[y]; j++) {
-                const float *s = src.row(std::min(std::max(wy.start[y] + j - srcTop, 0), src.h - 1)); float q = w[j]; float *tp = t.data();
-                for (int x = 0; x < src.w; x++) tp[x] += s[x] * q;
+                const float *s = src.row(std::min(std::max(wy.start[y] + j - srcTop, 0), src.h - 1)); float q = w[j];
+                for (int x = 0; x < src.w; x++) t[x] += s[x] * q;
             }
             float *r = o.row(y);
             for (int x = 0; x < W; x++) {
-                const float *q = &wx.w[(size_t) x * wx.stride], *s = t.data() + wx.start[x]; float a = 0; int n = wx.count[x];
+                const float *q = &wx.w[(size_t) x * wx.stride], *s = t + wx.start[x]; float a = 0; int n = wx.count[x];
                 for (int j = 0; j < n; j++) a += s[j] * q[j];
                 r[x] = clip ? clamp01(a) : a;
             }
@@ -84,7 +87,7 @@ static Plane resample(const Plane &src, int srcTop, const Weights &wx, const Wei
 // ---- small filters with mirrored edges (scipy "reflect") ----
 static inline int mirror(int i, int n) { int p = 2 * n; i = ((i % p) + p) % p; return i < n ? i : p - 1 - i; }
 static Plane conv(const Plane &a, const vector<float> &k, int r) {
-    Plane t(a.w, a.h), o(a.w, a.h);
+    Plane t(a.w, a.h), o(a.w, a.h), rows(a.w + 2 * r, T);
 #pragma omp parallel num_threads(T)
     {
 #pragma omp for schedule(static)
@@ -92,13 +95,13 @@ static Plane conv(const Plane &a, const vector<float> &k, int r) {
             float *q = t.row(y); std::fill(q, q + a.w, 0.f);
             for (int j = -r; j <= r; j++) { const float *s = a.row(mirror(y + j, a.h)); float w = k[j + r]; for (int x = 0; x < a.w; x++) q[x] += s[x] * w; }
         }
-        vector<float> e(a.w + 2 * r);
+        float *e = rows.row(omp_get_thread_num());
 #pragma omp for schedule(static)
         for (int y = 0; y < a.h; y++) {
             const float *s = t.row(y); float *q = o.row(y);
             for (int x = -r; x < a.w + r; x++) e[x + r] = s[mirror(x, a.w)];
             std::fill(q, q + a.w, 0.f);
-            for (int j = 0; j <= 2 * r; j++) { float w = k[j]; const float *p = e.data() + j; for (int x = 0; x < a.w; x++) q[x] += p[x] * w; }
+            for (int j = 0; j <= 2 * r; j++) { float w = k[j]; const float *p = e + j; for (int x = 0; x < a.w; x++) q[x] += p[x] * w; }
         }
     }
     return o;
@@ -110,7 +113,7 @@ static Plane gauss(const Plane &a, double s) {
     return conv(a, k, r);
 }
 static Plane rank(const Plane &a, int size, bool mx) {
-    int b = size / 2, f = size - 1 - b; Plane t(a.w, a.h), o(a.w, a.h);
+    int b = size / 2, f = size - 1 - b; Plane t(a.w, a.h), o(a.w, a.h), rows(a.w + size, T);
     auto pick = [mx](float x, float y) { return mx ? (x > y ? x : y) : (x < y ? x : y); };
 #pragma omp parallel num_threads(T)
     {
@@ -119,13 +122,13 @@ static Plane rank(const Plane &a, int size, bool mx) {
             float *q = t.row(y); const float *s = a.row(mirror(y - b, a.h)); std::copy(s, s + a.w, q);
             for (int j = -b + 1; j <= f; j++) { s = a.row(mirror(y + j, a.h)); for (int x = 0; x < a.w; x++) q[x] = pick(q[x], s[x]); }
         }
-        vector<float> e(a.w + size);
+        float *e = rows.row(omp_get_thread_num());
 #pragma omp for schedule(static)
         for (int y = 0; y < a.h; y++) {
             const float *s = t.row(y); float *q = o.row(y);
             for (int x = -b; x < a.w + f; x++) e[x + b] = s[mirror(x, a.w)];
-            std::copy(e.begin(), e.begin() + a.w, q);
-            for (int j = 1; j < size; j++) { const float *p = e.data() + j; for (int x = 0; x < a.w; x++) q[x] = pick(q[x], p[x]); }
+            std::copy(e, e + a.w, q);
+            for (int j = 1; j < size; j++) { const float *p = e + j; for (int x = 0; x < a.w; x++) q[x] = pick(q[x], p[x]); }
         }
     }
     return o;
@@ -186,10 +189,12 @@ struct Engine {
 };
 static Engine *engine = nullptr;
 static jobject assetsRef = nullptr;  // keeps the asset manager alive for the models loaded later
-static vector<Plane> tiled(Engine &e, Model &model, const vector<const Plane *> &in) {
+// Takes the progress from one value to another.
+static vector<Plane> tiled(Engine &e, Model &model, const vector<const Plane *> &in, float from, float to) {
     e.load(model); const int scale = model.scale, tile = model.tile, PAD = model.pad;
     int w = in[0]->w, h = in[0]->h, C = (int) in.size(); vector<Plane> out; for (int c = 0; c < C; c++) out.emplace_back(w * scale, h * scale);
     auto padded = [&](int n) { return (n + 2 * PAD + model.align - 1) / model.align * model.align; };
+    int done = 0, count = ((h + tile - 1) / tile) * ((w + tile - 1) / tile); progress = from;
     for (int y0 = 0; y0 < h; y0 += tile) for (int x0 = 0; x0 < w; x0 += tile) {
         int tw = std::min(tile, w - x0), th = std::min(tile, h - y0); ncnn::Mat m(padded(tw), padded(th), C), o;
         auto edge = [](int i, int n) { if (n == 1) return 0; int p = 2 * n - 2; i = ((i % p) + p) % p; return i < n ? i : p - i; };  // numpy "reflect"
@@ -199,6 +204,7 @@ static vector<Plane> tiled(Engine &e, Model &model, const vector<const Plane *> 
         int cut = m.w * scale - o.w, skip = PAD * scale - cut / 2;
         if (cut < 0 || skip < 0 || m.h * scale - o.h != cut || o.c != C) throw std::string("unexpected model output size");
         for (int c = 0; c < C; c++) for (int y = 0; y < th * scale; y++) { const float *s = o.channel(c).row(y + skip) + skip; float *q = out[c].row(y0 * scale + y) + x0 * scale; for (int x = 0; x < tw * scale; x++) q[x] = clamp01(s[x]); }
+        progress = from + (to - from) * ++done / count;
     }
     return out;
 }
@@ -243,23 +249,24 @@ static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t 
 #pragma omp parallel for num_threads(T) schedule(static)
         for (int y = a0; y < a1; y++) { const uint8_t *p = ip + (size_t) y * is; for (int c = 0; c < 3; c++) { float *q = in.c[c].row(y - a0); for (int x = 0; x < w; x++) q[x] = p[4 * x + c] * (1 / 255.f); } }
         Weights wy = weights(h, H, CATROM, out0, out1); Rgb b, f, cl; if (step != REDRAW || colour) for (int c = 0; c < 3; c++) b.c[c] = resample(in.c[c], a0, wx, wy, true);
+        float from = (float) y0 / h, to = (float) y1 / h, middle = step == FULL ? (from + to) / 2 : to;
         Plane D, M;
         if (upscale || (step == REDRAW && colour)) {
             Plane m = fineDots(luma(in)); Weights by = weights(h, H, BILINEAR, out0, out1); M = resample(m, a0, bx, by, true);
         }
         if (step == REDRAW) {
-            auto r = tiled(e, colour ? e.colour : e.grey, {&in.c[0], &in.c[1], &in.c[2]}); Weights uy = weights(2 * h, H, 2 * h > H ? AREA : CATROM, out0, out1);
+            auto r = tiled(e, colour ? e.colour : e.grey, {&in.c[0], &in.c[1], &in.c[2]}, from, to); Weights uy = weights(2 * h, H, 2 * h > H ? AREA : CATROM, out0, out1);
             check();
             for (int c = 0; c < 3; c++) {
                 f.c[c] = resample(r[c], 2 * a0, ux, uy, true); r[c] = Plane();
                 if (colour) for (size_t i = 0; i < M.d.size(); i++) f.c[c].d[i] += M.d[i] * (b.c[c].d[i] - f.c[c].d[i]);
             }
         } else if (step != LIGHT) {
-            auto r = tiled(e, e.clean, {&in.c[0], &in.c[1], &in.c[2]});
+            auto r = tiled(e, e.clean, {&in.c[0], &in.c[1], &in.c[2]}, from, middle);
             for (int c = 0; c < 3; c++) { cl.c[c] = std::move(r[c]); f.c[c] = resample(cl.c[c], a0, wx, wy, true); }
         }
         if (upscale) {
-            Plane Y = luma(step == LIGHT ? in : cl); Plane up = std::move(tiled(e, e.art, {&Y})[0]);
+            Plane Y = luma(step == LIGHT ? in : cl); Plane up = std::move(tiled(e, e.art, {&Y}, step == FULL ? middle : from, to)[0]);
             Weights uy = weights(2 * h, H, 2 * h > H ? AREA : CATROM, out0, out1); D = resample(up, 2 * a0, ux, uy, true);
         }
         check(); const Rgb &F = step == LIGHT ? b : f;
@@ -287,34 +294,38 @@ static bool opaque(const uint8_t *p, int stride, int w, int h) {
 static void fail(JNIEnv *env, const char *message) { env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), message); }
 
 J(void, cancel)(JNIEnv *, jobject, jint run) { cancelledRun = run; }
+J(jfloat, progress)(JNIEnv *, jobject) { return progress; }
 static void release(JNIEnv *env) { delete engine; engine = nullptr; if (assetsRef) env->DeleteGlobalRef(assetsRef); assetsRef = nullptr; }
 J(void, unload)(JNIEnv *env, jobject) { release(env); }
 J(void, load)(JNIEnv *env, jobject, jobject assets, jboolean gpu) {
     release(env); T = std::min(6, std::max(2, ncnn::get_big_cpu_count()));
     if (gpu && ncnn::get_gpu_count() == 0) { fail(env, "No Vulkan GPU"); return; }
-    assetsRef = env->NewGlobalRef(assets); engine = new Engine(); engine->gpu = gpu; engine->assets = AAssetManager_fromJava(env, assetsRef);
+    try { engine = new Engine(); } catch (std::exception &x) { fail(env, x.what()); return; }
+    assetsRef = env->NewGlobalRef(assets); engine->gpu = gpu; engine->assets = AAssetManager_fromJava(env, assetsRef);
 }
-// Returns false for a page with see-through pixels, which the models don't know, and for REDRAW_GREY when it has colour.
-J(jboolean, run)(JNIEnv *env, jobject, jint run, jobject in, jobject out, jint step) {
-    AndroidBitmapInfo a, b; void *p = nullptr, *q = nullptr; std::string err; bool done = true; currentRun = run;
-    if (!engine) { fail(env, "The models are not loaded"); return false; }
-    if (AndroidBitmap_getInfo(env, in, &a) || AndroidBitmap_getInfo(env, out, &b) || a.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || b.format != ANDROID_BITMAP_FORMAT_RGBA_8888) { fail(env, "Unexpected bitmap"); return false; }
-    if (AndroidBitmap_lockPixels(env, in, &p)) { fail(env, "Bitmap lock failed"); return false; }
+// Keep in step with ImageEnhancementEngine.Result.
+enum Result { DONE = 0, TRANSPARENT = 1, COLOUR = 2 };
+J(jint, run)(JNIEnv *env, jobject, jint run, jobject in, jobject out, jint step) {
+    AndroidBitmapInfo a, b; void *p = nullptr, *q = nullptr; std::string err; Result result = DONE; currentRun = run; progress = 0;
+    if (!engine) { fail(env, "The models are not loaded"); return result; }
+    if (AndroidBitmap_getInfo(env, in, &a) || AndroidBitmap_getInfo(env, out, &b) || a.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || b.format != ANDROID_BITMAP_FORMAT_RGBA_8888) { fail(env, "Unexpected bitmap"); return result; }
+    if (AndroidBitmap_lockPixels(env, in, &p)) { fail(env, "Bitmap lock failed"); return result; }
     if (AndroidBitmap_lockPixels(env, out, &q)) err = "Bitmap lock failed";
     else {
         try {
-            done = opaque((uint8_t *) p, a.stride, a.width, a.height);
-            if (done) {
+            if (!opaque((uint8_t *) p, a.stride, a.width, a.height)) result = TRANSPARENT;
+            else {
                 double t = now(); engine->loadMs = 0; bool colour = step >= REDRAW && isColour((uint8_t *) p, a.stride, a.width, a.height);
-                done = step != REDRAW_GREY || !colour; if (step == REDRAW_GREY) step = REDRAW;
-                if (done) process(*engine, (uint8_t *) p, a.stride, a.width, a.height, (uint8_t *) q, b.stride, b.width, b.height, (Step) step, colour);
+                if (step == REDRAW_GREY && colour) result = COLOUR;
+                if (step == REDRAW_GREY) step = REDRAW;
+                if (result == DONE) process(*engine, (uint8_t *) p, a.stride, a.width, a.height, (uint8_t *) q, b.stride, b.width, b.height, (Step) step, colour);
                 const char *route[] = {"upscaled", "cleaned and upscaled", "cleaned", colour ? "redrawn in colour" : "redrawn in black and white"};
-                if (done) __android_log_print(ANDROID_LOG_INFO, "ImageEnhancement", "%ux%u %s to %ux%u on the %s in %.0f ms, %.0f ms of it loading models", a.width, a.height, route[step], b.width, b.height, engine->gpu ? "GPU" : "processor", now() - t, engine->loadMs);
+                if (result == DONE) __android_log_print(ANDROID_LOG_INFO, "ImageEnhancement", "%ux%u %s to %ux%u on the %s in %.0f ms, %.0f ms of it loading models", a.width, a.height, route[step], b.width, b.height, engine->gpu ? "GPU" : "processor", now() - t, engine->loadMs);
             }
         } catch (Cancel &) { err = "Cancelled"; } catch (std::string &s) { err = s; } catch (std::exception &x) { err = x.what(); }
         AndroidBitmap_unlockPixels(env, out);
     }
     AndroidBitmap_unlockPixels(env, in);
-    if (!err.empty()) { fail(env, err.c_str()); return false; }
-    return done;
+    if (!err.empty()) { fail(env, err.c_str()); return result; }
+    return result;
 }

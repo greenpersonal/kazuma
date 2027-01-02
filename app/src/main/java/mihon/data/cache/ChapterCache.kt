@@ -17,6 +17,8 @@ import logcat.LogPriority
 import mihon.core.common.cache.TtlDiskCache
 import mihon.core.metro.AppCoroutineScope
 import okhttp3.Response
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import java.io.File
@@ -129,10 +131,13 @@ class ChapterCache(
         }
     }
 
-    suspend fun openEnhancedImage(key: String): InputStream? = enhancedImages.open(key)
+    suspend fun getEnhancedImage(key: String): ByteString? {
+        val input = enhancedImages.open(key) ?: return null
+        return withContext(Dispatchers.IO) { input.use { it.readBytes().toByteString() } }
+    }
 
-    suspend fun putEnhancedImage(key: String, image: ByteArray) {
-        enhancedImages.put(key) { it.write(image) }
+    suspend fun putEnhancedImage(key: String, image: ByteString) {
+        enhancedImages.put(key) { image.write(it) }
     }
 
     suspend fun removeEnhancedImage(key: String) {

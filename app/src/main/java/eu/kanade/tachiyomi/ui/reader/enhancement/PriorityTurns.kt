@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -21,27 +22,23 @@ class PriorityTurns {
     private val waiters = mutableListOf<Waiter>()
     private var isTaken = false
 
-    suspend fun <T> withTurn(priority: () -> Int, block: suspend () -> T): T {
+    /**
+     * Runs [block] at its turn. One that [isNearlyDone] isn't stopped for another any more.
+     */
+    suspend fun <T : Any> withTurn(
+        priority: () -> Int,
+        isNearlyDone: () -> Boolean = { false },
+        block: suspend () -> T,
+    ): T {
         while (true) {
             awaitTurn(priority)
             try {
-                return runUntilOutranked(priority, block)
-            } catch (_: OutrankedException) {
-                continue
+                val result = runUntil(CHECK_INTERVAL, { isOutranked(priority) && !isNearlyDone() }, block)
+                if (result != null) return result
             } finally {
                 passOn()
             }
         }
-    }
-
-    private suspend fun <T> runUntilOutranked(priority: () -> Int, block: suspend () -> T): T = coroutineScope {
-        val watcher = launch {
-            do {
-                delay(CHECK_INTERVAL)
-            } while (!isOutranked(priority))
-            throw OutrankedException()
-        }
-        block().also { watcher.cancel() }
     }
 
     private fun isOutranked(priority: () -> Int): Boolean = synchronized(waiters) {
@@ -80,6 +77,27 @@ class PriorityTurns {
     }
 }
 
-private class OutrankedException : Exception()
+/**
+ * Runs [block], but stops it and returns null once [shouldStop], which is asked every [interval].
+ */
+internal suspend fun <T : Any> runUntil(interval: Duration, shouldStop: () -> Boolean, block: suspend () -> T): T? {
+    val owner = Any()
+    return try {
+        coroutineScope {
+            val watcher = launch {
+                do {
+                    delay(interval)
+                } while (!shouldStop())
+                throw StoppedException(owner)
+            }
+            block().also { watcher.cancel() }
+        }
+    } catch (e: StoppedException) {
+        if (e.owner !== owner) throw e
+        null
+    }
+}
+
+private class StoppedException(val owner: Any) : Exception()
 
 private val CHECK_INTERVAL = 200.milliseconds

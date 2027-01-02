@@ -75,6 +75,22 @@ class PriorityTurnsTest {
     }
 
     @Test
+    fun `a page that's nearly done is finished first`() = runTest {
+        val running = launch {
+            turns.withTurn(priority = { 1 }, isNearlyDone = { testScheduler.currentTime >= 900 }) {
+                delay(2000)
+                done += "nearly done"
+            }
+        }
+        testScheduler.advanceTimeBy(1000)
+        work("visible") { 0 }
+        running.join()
+        testScheduler.advanceUntilIdle()
+
+        done shouldBe listOf("nearly done", "visible")
+    }
+
+    @Test
     fun `a cancelled caller gives its place up, waiting or running`() = runTest {
         val running = launch { turns.withTurn({ 0 }) { awaitCancellation() } }
         runCurrent()
