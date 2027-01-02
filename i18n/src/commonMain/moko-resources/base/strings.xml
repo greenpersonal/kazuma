@@ -512,11 +512,11 @@
     <string name="image_enhancement_off">Off</string>
     <string name="image_enhancement_off_summary">Pages are shown as they are.</string>
     <string name="image_enhancement_light">Light</string>
-    <string name="image_enhancement_light_summary">Sharpens pages narrower than the screen. Uses more battery.</string>
+    <string name="image_enhancement_light_summary">Sharpens pages narrower than the screen. Others stay as they are. Uses more battery.</string>
     <string name="image_enhancement_best">Best quality</string>
-    <string name="image_enhancement_best_summary">Also removes compression marks. Uses much more battery, and pages take a few seconds to sharpen.</string>
+    <string name="image_enhancement_best_summary">Removes compression marks from pages up to 10% wider than the screen, and sharpens those narrower than it. Colours can shift very slightly. Uses much more battery, and pages take a few seconds.</string>
     <string name="image_enhancement_strong">Strong</string>
-    <string name="image_enhancement_strong_summary">Redraws pages so lines stay sharp when you zoom in. May smooth away fine texture in colour. Uses much more battery, and pages take a few seconds to sharpen.</string>
+    <string name="image_enhancement_strong_summary">Redraws pages so lines stay sharp when you zoom in: colour pages up to 10% wider than the screen, and black and white up to 30%. May smooth away fine texture in colour. Uses much more battery, and pages take a few seconds.</string>
     <string name="image_enhancement_unsupported">Not available on 32-bit devices.</string>
     <string name="pref_custom_color_filter">Custom color filter</string>
     <string name="pref_color_filter_mode">Color filter blend mode</string>
