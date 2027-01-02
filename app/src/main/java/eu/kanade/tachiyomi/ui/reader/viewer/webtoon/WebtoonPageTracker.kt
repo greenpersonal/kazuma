@@ -105,6 +105,7 @@ class WebtoonPageTracker(
      * transition.
      */
     private fun onTransitionSelected(transition: ChapterTransition) {
+        activity.onPageSelected(null)
         logcat { "onTransitionSelected: $transition" }
         val toChapter = transition.to
         if (toChapter != null) {

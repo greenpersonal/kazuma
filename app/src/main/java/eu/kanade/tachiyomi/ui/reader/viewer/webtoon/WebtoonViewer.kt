@@ -116,10 +116,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
     // Strips go by faster than pages
     private val enhanceAhead = EnhanceAhead(scope, count = 5) { page ->
         val image = if (enhancement.isOn) loadImage(page) else null
-        val candidate = image?.let { enhancement.candidate(it, page) }
-        if (candidate != null) {
-            val _ = enhancement.enhance(candidate, page)
-        }
+        if (image != null) enhancement.prefetch(image, page)
     }
 
     init {
@@ -226,6 +223,8 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
             modifier = modifier.mouseWheelInput(this),
         )
     }
+
+    override val readerZoom: Float get() = recycler.scaleX
 
     // The pinch's own step, which zooms around the centre rather than the focus
     override fun zoomBy(factor: Float, focus: Offset) = recycler.onScale(factor)

@@ -206,8 +206,9 @@ class WebtoonPageHolder(
             }
         }
 
-        val toShow = candidate ?: return
-        val enhanced = cached ?: viewer.enhancement.enhance(toShow, page) ?: return
+        val (toShow, enhanced) = viewer.enhancement.copyForDisplay(page, candidate, cached) {
+            viewer.loadImage(page)
+        } ?: return
         viewer.enhancement.showIn(frame, toShow, enhanced, page, config) {
             if (cached != null) frame.setEnhancedImage(it, config) else frame.replaceImage(it, config)
         }

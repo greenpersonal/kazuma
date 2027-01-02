@@ -92,6 +92,8 @@ fun ReaderAppBars(
     enhancementStatus: EnhancementStatus?,
     showsOriginal: Boolean,
     onShowOriginal: (Boolean) -> Unit,
+    onEnhance: () -> Unit,
+    showComparisonHint: Boolean,
 
     readingMode: ReadingMode,
     onClickReadingMode: () -> Unit,
@@ -221,6 +223,9 @@ fun ReaderAppBars(
                 if (enhancementStatus != null) {
                     EnhancementStatusLabel(
                         status = enhancementStatus,
+                        onEnhance = onEnhance,
+                        showHint = showComparisonHint,
+                        onShowOriginal = onShowOriginal,
                         showsOriginal = showsOriginal,
                         containerColor = backgroundColor,
                         modifier = Modifier

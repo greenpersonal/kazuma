@@ -37,6 +37,7 @@ import eu.kanade.tachiyomi.ui.reader.enhancement.EnhancementStatus
 import eu.kanade.tachiyomi.ui.reader.enhancement.PageEnhancer
 import eu.kanade.tachiyomi.ui.reader.enhancement.SkipReason
 import eu.kanade.tachiyomi.ui.reader.enhancement.ViewerEnhancement
+import eu.kanade.tachiyomi.ui.reader.enhancement.compared
 import eu.kanade.tachiyomi.ui.reader.enhancement.displayWidth
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.DownloadStream
@@ -269,6 +270,7 @@ open class WebGpuViewer(
                         synchronized(lock) {
                             if (pageInCache(page) && !page.isDecoded && !page.imagePage.destroyed) {
                                 val oldImagePage = page.imagePage
+                                if (enhancement.isOn) page.page.enhancementStatus.value = EnhancementStatus.Failed
                                 page.imagePage = ErrorPage(this@WebGpuViewer, page, e)
                                 page.preview = null
                                 page.state = PageState.IDLE
@@ -1095,6 +1097,8 @@ open class WebGpuViewer(
         ImageViewer(modifier = modifier.mouseWheelInput(this), state = viewerState)
     }
 
+    override val readerZoom: Float get() = viewerState.getPage(0)?.let { it.scale / it.homeScale } ?: 1f
+
     // A step of the library's own pinch, which is private: the page moves by the focus' offset from the screen's
     // centre, in screens, times the change in 1 / scale. Unlike a pinch it never zooms out past the fit, as with no
     // finger to lift nothing would snap it back.
@@ -1313,9 +1317,11 @@ open class WebGpuViewer(
             noteSpreadPosition(page, original)
             val dec = ImageDecoder.open(Buffer().write(copy).inputStream())
             buildPage(page, dec, streaming = false, enhanceWith = null) { false }
-            enhancement.onShown(candidate, page.page)
             synchronized(lock) {
-                if (pageInCache(page)) launchEnhancing(page) { compare(page, candidate, copy) }
+                if (pageInCache(page) && page.isDecoded) {
+                    enhancement.onShown(candidate, page.page)
+                    launchEnhancing(page) { compare(page, candidate, copy) }
+                }
             }
             true
         } catch (e: CancellationException) {
@@ -1758,8 +1764,10 @@ open class WebGpuViewer(
         shown: ImagePage,
         read: suspend () -> PageEnhancer.Candidate?,
     ) {
-        val candidate = read() ?: return
-        val copy = enhancement.enhance(candidate, page.page) ?: return
+        val (candidate, copy) = enhancement.copyForDisplay(page.page, read(), null) {
+            val stream = page.page.stream ?: return@copyForDisplay null
+            withContext(Dispatchers.IO) { stream().use { Buffer().readFrom(it) } }
+        } ?: return
         if (!replaceImage(page, shown, copy)) return
         enhancement.onShown(candidate, page.page)
         compare(page, candidate, copy)
@@ -1768,12 +1776,22 @@ open class WebGpuViewer(
     /** Swaps [page] between the [copy] it's shown as and the image that's made of, as the reader compares them. */
     private suspend fun compare(page: ViewerReaderPage, candidate: PageEnhancer.Candidate, copy: ByteString) {
         var isOriginalShown = false
-        enhancement.showsOriginal.collectLatest { isWanted ->
+        enhancement.originalRequested.collectLatest { isWanted ->
             if (isWanted == isOriginalShown) return@collectLatest
             val shown = synchronized(lock) { page.imagePage.takeIf { !isWanted || isShown(it) } }
                 ?: return@collectLatest
             val image = if (isWanted) candidate.image else copy
-            if (replaceImage(page, shown, image)) isOriginalShown = isWanted
+            try {
+                if (replaceImage(page, shown, image)) {
+                    isOriginalShown = isWanted
+                    page.page.compared(isWanted)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Could not switch comparison image" }
+                enhancement.originalRequested.value = isOriginalShown
+            }
         }
     }
 
@@ -1817,7 +1835,14 @@ open class WebGpuViewer(
             while (isMoving(shown)) delay(REPLACE_RECHECK_MS.milliseconds)
             synchronized(lock) {
                 if (!pageInCache(page) || page.imagePage !== shown || shown.destroyed) return false
-                if (!isDualPageMode() && !applyWideZoomIfNeeded(replacement)) applyFitModeAnchor(replacement)
+                if (!isContinuous && !isDualPageMode() &&
+                    paged.page.imageScaleType == ReaderPreferences.ScaleType.ORIGINAL_SIZE
+                ) {
+                    val scale = shown.homeScale * shown.trimWidth / replacement.trimWidth
+                    applyFitModeAnchor(replacement, scale)
+                } else if (!isDualPageMode() && !applyWideZoomIfNeeded(replacement)) {
+                    applyFitModeAnchor(replacement)
+                }
                 if (!shown.atHome) replacement.takePosition(shown)
                 page.imagePage = replacement
                 replaceInSpread(shown, replacement)
@@ -1938,7 +1963,7 @@ open class WebGpuViewer(
         return true
     }
 
-    private fun applyFitModeAnchor(page: ImagePage.ImageSingle) {
+    private fun applyFitModeAnchor(page: ImagePage.ImageSingle, originalScale: Float = 1f) {
         val scaleType = paged.page.imageScaleType
         if (
             scaleType != ReaderPreferences.ScaleType.FIT_WIDTH &&
@@ -1961,7 +1986,7 @@ open class WebGpuViewer(
         page.homeScale = when (scaleType) {
             ReaderPreferences.ScaleType.FIT_WIDTH -> screenW / w
             ReaderPreferences.ScaleType.FIT_HEIGHT -> screenH / h
-            else -> 1f
+            else -> originalScale
         }.coerceAtLeast(0.01f)
 
         page.scale = page.homeScale
@@ -2097,7 +2122,7 @@ open class WebGpuViewer(
             ?: getPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
         val anchor = getSpreadAnchor(page)
         currentPage = anchor
-        progressPage(anchor)?.let { activity.onPageSelected(it.page) }
+        activity.onPageSelected(progressPage(anchor)?.page)
         preloadPages(anchor)
 
         viewerState.apply {
@@ -2126,7 +2151,7 @@ open class WebGpuViewer(
                         if (!activity.isScrollingThroughPages) {
                             activity.hideMenu()
                         }
-                        progressPage(settled)?.let { activity.onPageSelected(it.page) }
+                        activity.onPageSelected(progressPage(settled)?.page)
                     }
                     preloadPages(settled)
 
@@ -2162,7 +2187,7 @@ open class WebGpuViewer(
         synchronized(lock) { flushDeferredCleanup() }
 
         currentPage = newPage
-        progressPage(newPage)?.let { activity.onPageSelected(it.page) }
+        activity.onPageSelected(progressPage(newPage)?.page)
         preloadPages(newPage)
 
         (newPage as? ViewerTransitionPage)?.let { ViewerTransitionPage ->

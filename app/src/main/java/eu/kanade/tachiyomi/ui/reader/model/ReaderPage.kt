@@ -22,6 +22,8 @@ open class ReaderPage(
     /** Null until the page is looked at, or while enhancing is off. */
     val enhancementStatus = MutableStateFlow<EnhancementStatus?>(null)
 
+    val enhancementZoom = MutableStateFlow(1f)
+
     /** Set by a viewer before the download; filled during [Page.State.DownloadImage]. */
     @Volatile
     var downloadStream: DownloadStream? = null

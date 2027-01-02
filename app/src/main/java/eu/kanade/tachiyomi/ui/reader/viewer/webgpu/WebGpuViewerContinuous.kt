@@ -33,6 +33,8 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         ImageViewerContinuous(modifier = modifier.mouseWheelInput(this), state = state)
     }
 
+    override val readerZoom: Float get() = state.scale / state.homeScale
+
     // A step of the library's own pinch, which is private: it offsets x like the paged viewer does, but scrolls y
     // from the top of the screen
     override fun zoomBy(factor: Float, focus: Offset) {

@@ -7,10 +7,13 @@ import eu.kanade.tachiyomi.ui.reader.enhancement.PageRenderer.Rendering
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.ImageEnhancement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
@@ -49,11 +52,20 @@ class PageEnhancer(
         internal val image: ByteString,
         internal val plan: EnhancementPlan,
         internal val mode: ImageEnhancement,
+        internal val sourceWidth: Int,
     ) {
         internal val key = "${image.sha256().hex()} ${plan.step} ${plan.width} $RENDER_VERSION"
     }
 
     private val turns = PriorityTurns()
+
+    private class Request {
+        val orders = mutableListOf<() -> Int>()
+        val status = MutableStateFlow<EnhancementStatus?>(EnhancementStatus.Waiting)
+        lateinit var result: Deferred<ByteString?>
+    }
+
+    private val requests = mutableMapOf<String, Request>()
 
     // Until the reader closes
     private val failures = ConcurrentHashMap<String, Int>()
@@ -84,8 +96,12 @@ class PageEnhancer(
                 this@PageEnhancer.logcat(LogPriority.INFO) {
                     "${size.width}x${size.height} page shown ${shownWidth ?: size.width} wide with $mode: ${plan?.step ?: "left as it is"}"
                 }
-                skipReason = if (plan == null) SkipReason.WIDE_ENOUGH else SkipReason.TOO_LARGE
-                plan?.takeUnless { it.isTooLarge }?.let { Candidate(bytes, it, mode) }
+                skipReason = when {
+                    plan != null -> SkipReason.TOO_LARGE
+                    shownWidth == null -> SkipReason.ORIGINAL_SIZE
+                    else -> SkipReason.WIDE_ENOUGH
+                }
+                plan?.takeUnless { it.isTooLarge }?.let { Candidate(bytes, it, mode, size.width) }
             }
         }
         if (candidate == null) status.value = EnhancementStatus.Skipped(skipReason)
@@ -119,6 +135,40 @@ class PageEnhancer(
         page: Candidate,
         status: MutableStateFlow<EnhancementStatus?> = MutableStateFlow(null),
         order: () -> Int,
+    ): ByteString? = coroutineScope {
+        val request = synchronized(requests) {
+            requests.getOrPut(page.key) {
+                Request().also { shared ->
+                    shared.result = scope.async(start = CoroutineStart.LAZY) {
+                        process(page, shared.status) {
+                            val orders = synchronized(requests) { shared.orders.toList() }
+                            orders.minOfOrNull { it() } ?: Int.MAX_VALUE
+                        }
+                    }
+                }
+            }.also { it.orders.add(order) }
+        }
+        val observer = launch { request.status.collect { status.value = it } }
+        try {
+            request.result.await()
+        } finally {
+            observer.cancel()
+            status.value = request.status.value
+            val last = synchronized(requests) {
+                request.orders.remove(order)
+                if (request.orders.isEmpty()) requests.remove(page.key) else null
+            }
+            if (last != null && !last.result.isCompleted) {
+                last.result.cancel()
+                status.value = EnhancementStatus.Waiting
+            }
+        }
+    }
+
+    private suspend fun process(
+        page: Candidate,
+        status: MutableStateFlow<EnhancementStatus?>,
+        order: () -> Int,
     ): ByteString? {
         while (true) {
             cached(page)?.let { return it }
@@ -130,11 +180,7 @@ class PageEnhancer(
                 status.value = EnhancementStatus.Failed
                 return null
             }
-            // The page may be asked for twice, by the view showing it and ahead of that
-            status.update {
-                val isUnderWay = it is EnhancementStatus.Working || it is EnhancementStatus.Paused
-                if (isUnderWay) it else EnhancementStatus.Waiting
-            }
+            status.value = EnhancementStatus.Waiting
 
             val asked = TimeSource.Monotonic.markNow()
             val outcome = turns.withTurn(order, { renderer.isNearlyDone }) { make(page, asked, status) }
@@ -177,9 +223,11 @@ class PageEnhancer(
         asked: TimeMark,
         status: MutableStateFlow<EnhancementStatus?>,
     ): Outcome {
+        val started = TimeSource.Monotonic.markNow()
         try {
             return makeOnceSpared(page, asked, status)
         } catch (e: CancellationException) {
+            logcat(LogPriority.INFO) { "Enhancement cancelled after ${started.elapsedNow()} at ${status.value}" }
             status.value = EnhancementStatus.Waiting
             throw e
         }
@@ -196,13 +244,27 @@ class PageEnhancer(
                 status.value = EnhancementStatus.Paused(reason)
                 delay(RECHECK_INTERVAL)
             }
-            // Made for another caller in the meantime
-            cached(page)?.let { return Outcome.Made(it) }
 
             status.value = EnhancementStatus.Working
             val waited = asked.elapsedNow()
             val shouldStop = { conditions.pauseReason != null && !renderer.isNearlyDone }
-            val outcome = runUntil(CONDITIONS_INTERVAL, shouldStop) { render(page) } ?: continue
+            val outcome = runUntil(CONDITIONS_INTERVAL, shouldStop) {
+                coroutineScope {
+                    val monitor = launch {
+                        delay(2.seconds)
+                        while (true) {
+                            val fraction = renderer.progress
+                            if (fraction > 0f) status.value = EnhancementStatus.Progress(fraction.coerceAtMost(1f))
+                            delay(250)
+                        }
+                    }
+                    try {
+                        render(page)
+                    } finally {
+                        monitor.cancel()
+                    }
+                }
+            } ?: continue
             logcat(LogPriority.INFO) {
                 val result = if (outcome is Outcome.Made) "made" else "not made: $outcome"
                 "${page.plan.width}x${page.plan.height} copy $result in ${asked.elapsedNow() - waited} after waiting $waited"
@@ -220,7 +282,10 @@ class PageEnhancer(
 
         return when (val rendering = orNull("enhance") { renderer.render(page.image, page.plan) }) {
             is Rendering.Done -> {
-                val _ = orNull("store") { chapterCache.putEnhancedImage(page.key, rendering.image.withChecksum()) }
+                val _ = orNull("store") {
+                    val stored = withContext(Dispatchers.Default) { rendering.image.withChecksum() }
+                    chapterCache.putEnhancedImage(page.key, stored)
+                }
                 Outcome.Made(rendering.image)
             }
             is Rendering.Skipped -> Outcome.Skipped(rendering.reason)
@@ -247,7 +312,7 @@ class PageEnhancer(
 }
 
 // Part of the key, so pages made by an older engine aren't used
-private const val RENDER_VERSION = 2
+private const val RENDER_VERSION = 4
 
 private const val BITMAPS = 2
 private const val BYTES_PER_PIXEL = 4

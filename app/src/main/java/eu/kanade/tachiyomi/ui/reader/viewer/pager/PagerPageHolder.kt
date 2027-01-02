@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.reader.viewer.pager
 import android.annotation.SuppressLint
 import android.content.Context
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.ui.reader.enhancement.EnhancementStatus
 import eu.kanade.tachiyomi.ui.reader.enhancement.PageEnhancer
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageErrorView
@@ -101,7 +102,10 @@ class PagerPageHolder(
                         }
                     }
                     Page.State.Ready -> setImage()
-                    is Page.State.Error -> setError(state.error)
+                    is Page.State.Error -> {
+                        if (viewer.enhancement.isOn) page.enhancementStatus.value = EnhancementStatus.Failed
+                        setError(state.error)
+                    }
                 }
             }
         }
@@ -179,10 +183,12 @@ class PagerPageHolder(
             }
         }
 
-        val toShow = candidate ?: return
-        val enhanced = cached ?: viewer.enhancement.enhance(toShow, item) ?: return
+        val (toShow, enhanced) = viewer.enhancement.copyForDisplay(item, candidate, cached) {
+            viewer.loadImage(item) {}
+        } ?: return
         viewer.enhancement.showIn(this, toShow, enhanced, item, config) {
-            if (cached != null) setEnhancedImage(it, config) else replaceImage(it, config)
+            val copyConfig = config.copy(originalScale = toShow.sourceWidth.toFloat() / toShow.plan.width)
+            if (cached != null) setEnhancedImage(it, copyConfig) else replaceImage(it, copyConfig)
         }
     }
 
@@ -204,7 +210,8 @@ class PagerPageHolder(
      */
     override fun onImageLoadError(error: Throwable?) {
         super.onImageLoadError(error)
-        setError(error)
+        // Leaving Ready also cancels any pending enhancement or manual override.
+        if (error != null) page.status = Page.State.Error(error) else setError(null)
     }
 
     /**

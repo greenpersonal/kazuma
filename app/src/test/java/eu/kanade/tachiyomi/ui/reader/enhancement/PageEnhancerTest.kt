@@ -41,6 +41,7 @@ class PageEnhancerTest {
     }
 
     private val renderer = mockk<PageRenderer> {
+        every { progress } returns 0f
         every { isNearlyDone } returns false
         coEvery { measure(any()) } answers { original }
         coEvery { render(any(), any()) } returns Rendering.Done(SHARPER)
@@ -138,6 +139,40 @@ class PageEnhancerTest {
         made.complete(Unit)
         jobs.forEach { it.join() }
 
+        verifyRenders(1)
+    }
+
+    @Test
+    fun `duplicates share retries even when the cache is unavailable`() = runTest {
+        val enhancer = enhancer()
+        val page = enhancer.candidate()!!
+        coEvery { renderer.render(any(), any()) } coAnswers {
+            delay(100)
+            error("decode failed")
+        }
+        val jobs = List(2) { launch { enhancer.enhance(page) { 0 } shouldBe null } }
+        advanceTimeBy(29_000)
+        verifyRenders(1)
+        jobs.forEach { it.join() }
+        verifyRenders(3)
+    }
+
+    @Test
+    fun `leaving a prefetched page keeps a visible subscriber and its progress`() = runTest {
+        val enhancer = enhancer()
+        val page = enhancer.candidate()!!
+        val status = MutableStateFlow<EnhancementStatus?>(null)
+        every { renderer.progress } returns 0.5f
+        coEvery { renderer.render(any(), any()) } coAnswers {
+            delay(4_000)
+            Rendering.Done(SHARPER)
+        }
+        val first = launch { val _ = enhancer.enhance(page) { 1 } }
+        val second = launch { enhancer.enhance(page, status) { 0 } shouldBe SHARPER }
+        advanceTimeBy(2_500)
+        first.cancelAndJoin()
+        status.value shouldBe EnhancementStatus.Progress(0.5f)
+        second.join()
         verifyRenders(1)
     }
 

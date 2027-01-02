@@ -236,7 +236,7 @@ enum Step { LIGHT = 0, FULL = 1, CLEAN = 2, REDRAW = 3, REDRAW_GREY = 4 };
 static const float BLEND = .75f;
 
 // Keep in step with ImageEnhancementEngine.Step. Where dots are too fine for the upscaler, LIGHT keeps the plain
-// scaling and FULL the cleaned page. REDRAW shows its model's page in full, but for fine dots in a colour page.
+// scaling and FULL the cleaned page. REDRAW preserves fine dots from the original in both colour and monochrome.
 static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t *op, int os, int W, int H, Step step, bool colour) {
     const int BAND = 1536, OVER = 64; double k = (double) h / H;
     bool upscale = step == LIGHT || step == FULL; e.art.tile = e.gpu ? 512 : 256;
@@ -248,10 +248,18 @@ static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t 
         check(); Rgb in(w, a1 - a0);
 #pragma omp parallel for num_threads(T) schedule(static)
         for (int y = a0; y < a1; y++) { const uint8_t *p = ip + (size_t) y * is; for (int c = 0; c < 3; c++) { float *q = in.c[c].row(y - a0); for (int x = 0; x < w; x++) q[x] = p[4 * x + c] * (1 / 255.f); } }
-        Weights wy = weights(h, H, CATROM, out0, out1); Rgb b, f, cl; if (step != REDRAW || colour) for (int c = 0; c < 3; c++) b.c[c] = resample(in.c[c], a0, wx, wy, true);
+        Weights wy = weights(h, H, CATROM, out0, out1);
+        Rgb b, f, cl;
+        // Include the blur radius across bands so the colour detail filter has no horizontal seams.
+        const bool restoreDetail = step == FULL && colour;
+        const int top = restoreDetail ? std::min(out0, 4) : 0;
+        const int bottom = restoreDetail ? std::min(H - out1, 4) : 0;
+        Weights extended;
+        if (restoreDetail) extended = weights(h, H, CATROM, out0 - top, out1 + bottom);
+        for (int c = 0; c < 3; c++) b.c[c] = resample(in.c[c], a0, wx, restoreDetail ? extended : wy, true);
         float from = (float) y0 / h, to = (float) y1 / h, middle = step == FULL ? (from + to) / 2 : to;
         Plane D, M;
-        if (upscale || (step == REDRAW && colour)) {
+        if (upscale || step == REDRAW) {
             Plane m = fineDots(luma(in)); Weights by = weights(h, H, BILINEAR, out0, out1); M = resample(m, a0, bx, by, true);
         }
         if (step == REDRAW) {
@@ -259,7 +267,9 @@ static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t 
             check();
             for (int c = 0; c < 3; c++) {
                 f.c[c] = resample(r[c], 2 * a0, ux, uy, true); r[c] = Plane();
-                if (colour) for (size_t i = 0; i < M.d.size(); i++) f.c[c].d[i] += M.d[i] * (b.c[c].d[i] - f.c[c].d[i]);
+                // A full fallback softens lettering embedded in monochrome screentones.
+                const float amount = colour ? 1.f : .35f;
+                for (size_t i = 0; i < M.d.size(); i++) f.c[c].d[i] += amount * M.d[i] * (b.c[c].d[i] - f.c[c].d[i]);
             }
         } else if (step != LIGHT) {
             auto r = tiled(e, e.clean, {&in.c[0], &in.c[1], &in.c[2]}, from, middle);
@@ -269,7 +279,19 @@ static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t 
             Plane Y = luma(step == LIGHT ? in : cl); Plane up = std::move(tiled(e, e.art, {&Y}, step == FULL ? middle : from, to)[0]);
             Weights uy = weights(2 * h, H, 2 * h > H ? AREA : CATROM, out0, out1); D = resample(up, 2 * a0, ux, uy, true);
         }
-        check(); const Rgb &F = step == LIGHT ? b : f;
+        check();
+        Plane detail;
+        if (restoreDetail) {
+            in = Rgb();
+            cl = Rgb();
+            detail = luma(b);
+            const Plane smooth = gauss(detail, 1);
+#pragma omp parallel for num_threads(T) schedule(static)
+            for (size_t i = 0; i < detail.d.size(); i++) {
+                detail.d[i] = std::clamp(.25f * (detail.d[i] - smooth.d[i]), -.025f, .025f);
+            }
+        }
+        const Rgb &F = step == LIGHT ? b : f;
 #pragma omp parallel for num_threads(T) schedule(static)
         for (int y = 0; y < out1 - out0; y++) {
             uint8_t *q = op + (size_t) (out0 + y) * os;
@@ -277,7 +299,14 @@ static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t 
                 float r = F.c[0].row(y)[x], g = F.c[1].row(y)[x], l = F.c[2].row(y)[x];
                 float add = upscale ? (1 - M.row(y)[x]) * (D.row(y)[x] - (.299f * r + .587f * g + .114f * l)) : 0;
                 float v[3] = {clamp01(r + add), clamp01(g + add), clamp01(l + add)};
-                for (int c = 0; c < 3; c++) { if (step != REDRAW) { float base = b.c[c].row(y)[x]; v[c] = clamp01(base + BLEND * (v[c] - base)); } q[4 * x + c] = (uint8_t) (v[c] * 255 + .5f); }
+                const float extra = restoreDetail ? detail.row(y + top)[x] * (1 - M.row(y)[x]) : 0;
+                for (int c = 0; c < 3; c++) {
+                    if (step != REDRAW) {
+                        float base = b.c[c].row(y + top)[x];
+                        v[c] = clamp01(base + BLEND * (v[c] - base) + extra);
+                    }
+                    q[4 * x + c] = (uint8_t) (v[c] * 255 + .5f);
+                }
                 q[4 * x + 3] = 255;
             }
         }
@@ -315,7 +344,7 @@ J(jint, run)(JNIEnv *env, jobject, jint run, jobject in, jobject out, jint step)
         try {
             if (!opaque((uint8_t *) p, a.stride, a.width, a.height)) result = TRANSPARENT;
             else {
-                double t = now(); engine->loadMs = 0; bool colour = step >= REDRAW && isColour((uint8_t *) p, a.stride, a.width, a.height);
+                double t = now(); engine->loadMs = 0; bool colour = (step == FULL || step >= REDRAW) && isColour((uint8_t *) p, a.stride, a.width, a.height);
                 if (step == REDRAW_GREY && colour) result = COLOUR;
                 if (step == REDRAW_GREY) step = REDRAW;
                 if (result == DONE) process(*engine, (uint8_t *) p, a.stride, a.width, a.height, (uint8_t *) q, b.stride, b.width, b.height, (Step) step, colour);

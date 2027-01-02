@@ -29,6 +29,8 @@ interface Viewer {
      */
     val enhancement: ViewerEnhancement
 
+    val readerZoom: Float
+
     /**
      * Draws this viewer.
      */

@@ -170,6 +170,32 @@ private fun CompareButton(
     onShowOriginal: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val comparison = rememberComparison(showsOriginal, onShowOriginal)
+    IconButton(
+        onClick = comparison.onClick,
+        modifier = modifier,
+        enabled = enabled,
+        interactionSource = comparison.source,
+    ) {
+        Icon(
+            imageVector = if (showsOriginal) {
+                CustomMaterialSymbols.Rounded.CompareOriginal
+            } else {
+                CustomMaterialSymbols.Rounded.Compare
+            },
+            contentDescription = stringResource(compareTitle(showsOriginal)),
+        )
+    }
+}
+
+internal fun compareTitle(showsOriginal: Boolean): StringResource {
+    return if (showsOriginal) MR.strings.action_show_enhanced else MR.strings.action_show_original
+}
+
+internal class Comparison(val source: MutableInteractionSource, val onClick: () -> Unit)
+
+@Composable
+internal fun rememberComparison(showsOriginal: Boolean, onShowOriginal: (Boolean) -> Unit): Comparison {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val holdTimeout = LocalViewConfiguration.current.longPressTimeoutMillis
@@ -190,24 +216,5 @@ private fun CompareButton(
         onDispose { if (isHeld) currentOnShowOriginal(false) }
     }
 
-    IconButton(
-        // The end of a hold counts as a click too
-        onClick = { if (!isHeld) onShowOriginal(!showsOriginal) },
-        modifier = modifier,
-        enabled = enabled,
-        interactionSource = interactionSource,
-    ) {
-        Icon(
-            imageVector = if (showsOriginal) {
-                CustomMaterialSymbols.Rounded.CompareOriginal
-            } else {
-                CustomMaterialSymbols.Rounded.Compare
-            },
-            contentDescription = stringResource(compareTitle(showsOriginal)),
-        )
-    }
-}
-
-internal fun compareTitle(showsOriginal: Boolean): StringResource {
-    return if (showsOriginal) MR.strings.action_show_enhanced else MR.strings.action_show_original
+    return Comparison(interactionSource) { if (!isHeld) onShowOriginal(!showsOriginal) }
 }

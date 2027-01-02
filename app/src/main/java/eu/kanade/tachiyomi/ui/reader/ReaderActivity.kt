@@ -125,6 +125,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -140,6 +141,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.collectAsState
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 class ReaderActivity : BaseActivity() {
 
@@ -172,6 +174,7 @@ class ReaderActivity : BaseActivity() {
 
     private val windowInsetsController by lazy { WindowInsetsControllerCompat(window, window.decorView) }
 
+    private var selectedReaderPage by mutableStateOf<ReaderPage?>(null)
     private var isLoadingViewer by mutableStateOf(false)
 
     /**
@@ -375,7 +378,7 @@ class ReaderActivity : BaseActivity() {
                             onShowMenus = { setMenuVisibility(true) },
                             onHideMenus = { setMenuVisibility(false) },
                             viewModel = settingsViewModel,
-                            enhancementStatus = enhancementStatus(state),
+                            enhancementStatus = enhancementStatus(),
                         )
                     }
                     is ReaderViewModel.Dialog.ReadingModeSelect -> {
@@ -705,13 +708,13 @@ class ReaderActivity : BaseActivity() {
 
     /** How enhancing the current page is going, or null while it's off. */
     @Composable
-    private fun enhancementStatus(state: ReaderViewModel.State): EnhancementStatus? {
+    private fun enhancementStatus(): EnhancementStatus? {
         val general by settingsViewModel.general.collectAsState()
-        val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1)
+        val page = selectedReaderPage
         if (general.imageEnhancement == ImageEnhancement.OFF || !ImageEnhancementEngine.isSupported || page == null) {
             return null
         }
-        return page.enhancementStatus.collectAsState().value ?: EnhancementStatus.Waiting
+        return key(page) { page.enhancementStatus.collectAsState().value ?: EnhancementStatus.Waiting }
     }
 
     @Composable
@@ -734,7 +737,68 @@ class ReaderActivity : BaseActivity() {
         val autoScrollInterval by readerPreferences.autoScrollInterval.collectAsState()
 
         val enhancement = viewerFlow.collectAsState().value?.enhancement
-        val showsOriginal = enhancement?.showsOriginal?.collectAsState()?.value == true
+        val status = enhancementStatus()
+        val selected = selectedReaderPage
+        LaunchedEffect(selected, status, enhancement) {
+            if (selected != null && status is EnhancementStatus.Skipped && status.canOverride) {
+                var checked = 1f
+                while (true) {
+                    delay(400)
+                    val zoom = viewer?.readerZoom ?: continue
+                    if (zoom.isFinite() && zoom > checked + 0.05f) {
+                        checked = zoom
+                        selected.enhancementZoom.value = zoom
+                    }
+                }
+            }
+        }
+        val mode = settingsViewModel.general.collectAsState().value.imageEnhancement
+        LaunchedEffect(selected, mode, enhancement) {
+            if (selected == null || mode == ImageEnhancement.OFF || enhancement == null) return@LaunchedEffect
+            val start = TimeSource.Monotonic.markNow()
+            val ready = (selected.enhancementStatus.value as? EnhancementStatus.Enhanced)?.mode == mode
+            var delivered = false
+            try {
+                val _ = selected.enhancementStatus.first { it is EnhancementStatus.Enhanced && it.mode == mode }
+                delivered = true
+                this@ReaderActivity.logcat(LogPriority.INFO) {
+                    "Enhancement displayed after ${start.elapsedNow()}, ready on entry=$ready"
+                }
+            } finally {
+                if (!delivered) {
+                    this@ReaderActivity.logcat(LogPriority.INFO) {
+                        "Left before enhancement after ${start.elapsedNow()}"
+                    }
+                }
+            }
+        }
+        var notified by remember(mode) { mutableStateOf(false) }
+        var hinted by remember { mutableStateOf(false) }
+        var showHint by remember(mode, selected) { mutableStateOf(false) }
+        LaunchedEffect(status, mode, selected, state.menuVisible) {
+            if (status is EnhancementStatus.Enhanced && status.mode == mode && !notified) {
+                notified = true
+                val message = stringResource(MR.strings.enhancement_done, stringResource(mode.titleRes))
+                showHint = !hinted
+                hinted = true
+                if (!state.menuVisible) {
+                    val hint = stringResource(MR.strings.enhancement_compare_hint)
+                    val popup = toast(if (showHint) "$message\n$hint" else message)
+                    try {
+                        delay(2.seconds)
+                    } finally {
+                        popup.cancel()
+                    }
+                }
+            }
+        }
+        LaunchedEffect(showHint) {
+            if (showHint) {
+                delay(3.seconds)
+                showHint = false
+            }
+        }
+        val originalRequested = key(enhancement) { enhancement?.originalRequested?.collectAsState()?.value == true }
 
         ReaderAppBars(
             visible = state.menuVisible,
@@ -784,9 +848,11 @@ class ReaderActivity : BaseActivity() {
             onAutoScrollIntervalChange = { readerPreferences.autoScrollInterval.set(it) },
             onStartAutoScroll = ::startAutoScroll,
 
-            enhancementStatus = enhancementStatus(state),
-            showsOriginal = showsOriginal,
-            onShowOriginal = { enhancement?.showsOriginal?.value = it },
+            enhancementStatus = status,
+            showsOriginal = originalRequested,
+            showComparisonHint = showHint,
+            onShowOriginal = { enhancement?.originalRequested?.value = it },
+            onEnhance = { selected?.enhancementZoom?.value = Float.POSITIVE_INFINITY },
 
             readingMode = ReadingMode.fromPreference(
                 viewModel.getMangaReadingMode(resolveDefault = false),
@@ -957,9 +1023,12 @@ class ReaderActivity : BaseActivity() {
      * Called from the viewer whenever a [page] is marked as active. It updates the values of the
      * bottom menu and delegates the change to the presenter.
      */
-    fun onPageSelected(page: ReaderPage) {
-        viewer?.enhancement?.showsOriginal?.value = false
-        viewModel.onPageSelected(page)
+    fun onPageSelected(page: ReaderPage?) {
+        if (selectedReaderPage !== page) {
+            viewer?.enhancement?.originalRequested?.value = false
+            selectedReaderPage = page
+        }
+        if (page != null) viewModel.onPageSelected(page)
     }
 
     /**

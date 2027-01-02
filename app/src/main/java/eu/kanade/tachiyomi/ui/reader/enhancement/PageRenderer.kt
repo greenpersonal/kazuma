@@ -42,6 +42,8 @@ class PageRenderer(context: Context) {
     @Volatile
     private var isRunning = false
 
+    val progress: Float get() = if (isRunning) engine.progress else 0f
+
     /**
      * Whether the page being rendered takes less time to finish than is worth stopping it for.
      */

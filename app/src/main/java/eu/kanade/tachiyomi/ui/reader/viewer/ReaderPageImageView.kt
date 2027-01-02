@@ -73,6 +73,12 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
     private var pageView: View? = null
 
+    val readerZoom: Float
+        get() {
+            val image = pageView as? SubsamplingScaleImageView ?: return 1f
+            return if (image.isReady && image.minScale > 0f) image.scale / image.minScale else 1f
+        }
+
     private var isTouched = false
 
     private var isLandscapeZoomPending = false
@@ -107,6 +113,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
     /** What to do when the sharper copy given to the paged view can't be shown, or null when that has the original. */
     private var onPagedCopyError: ((Throwable) -> Unit)? = null
+    private var onPagedShown: () -> Unit = {}
 
     var onImageLoaded: (() -> Unit)? = null
     var onImageLoadError: ((Throwable?) -> Unit)? = null
@@ -179,6 +186,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
                             this@ReaderPageImageView.onImageLoaded()
                         }
 
+                        override fun onImageLoaded() = onPagedShown()
+
                         override fun onImageLoadError(e: Exception) = onPagedError(e)
 
                         override fun onTileLoadError(e: Exception) = onPagedTileError(e)
@@ -243,7 +252,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
      * A sharper copy of a page, [image], and the page as it was, [original]. [onError] is called when the copy can't be
      * shown, once the original is in its place.
      */
-    class Enhanced(val image: ByteString, val original: ByteString, val onError: () -> Unit)
+    class Enhanced(val image: ByteString, val original: ByteString, val onShown: () -> Unit, val onError: () -> Unit)
 
     /**
      * Shows a sharper copy of the page.
@@ -258,10 +267,10 @@ open class ReaderPageImageView @JvmOverloads constructor(
         }
         if (isWebtoon) {
             prepareStripImageView()
-            setStripImage(source, config, isEnhanced = true, onError)
+            setStripImage(source, config, isEnhanced = true, onError, enhanced.onShown)
         } else {
             prepareNonAnimatedImageView()
-            setNonAnimatedImage(source, config, onError)
+            setNonAnimatedImage(source, config, onError, enhanced.onShown)
         }
     }
 
@@ -303,6 +312,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
             next.takePosition(current)
             next.setUpGestures()
             pageView = next
+            enhanced.onShown()
         } finally {
             val unused = if (pageView === next) current else next
             removeView(unused)
@@ -320,14 +330,19 @@ open class ReaderPageImageView @JvmOverloads constructor(
     /**
      * Shows the page as it was in place of its sharper copy, where and as large as that is, until cancelled.
      */
-    suspend fun showOriginal(enhanced: Enhanced, config: Config) {
+    suspend fun showOriginal(enhanced: Enhanced, config: Config, onShown: () -> Unit) {
         when (val view = pageView) {
-            is SubsamplingScaleImageView -> showPagedOriginal(view, enhanced.original, config)
-            is WebtoonStripImageView -> showOriginalStrips(view, enhanced.original, config)
+            is SubsamplingScaleImageView -> showPagedOriginal(view, enhanced.original, config, onShown)
+            is WebtoonStripImageView -> showOriginalStrips(view, enhanced.original, config, onShown)
         }
     }
 
-    private suspend fun showPagedOriginal(copy: SubsamplingScaleImageView, image: ByteString, config: Config) {
+    private suspend fun showPagedOriginal(
+        copy: SubsamplingScaleImageView,
+        image: ByteString,
+        config: Config,
+        onShown: () -> Unit,
+    ) {
         val original = SubsamplingScaleImageView(context)
         applyPageColorFilter(original)
         addView(original, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -338,6 +353,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
             original.setUpGestures()
             pageView = original
             copy.isInvisible = true
+            onShown()
             awaitCancellation()
         } finally {
             if (pageView === original) {
@@ -350,11 +366,17 @@ open class ReaderPageImageView @JvmOverloads constructor(
         }
     }
 
-    private suspend fun showOriginalStrips(view: WebtoonStripImageView, image: ByteString, config: Config) {
+    private suspend fun showOriginalStrips(
+        view: WebtoonStripImageView,
+        image: ByteString,
+        config: Config,
+        onShown: () -> Unit,
+    ) {
         val request = stripRequestBuilder(Buffer().write(image), config, isEnhanced = false).build()
         val original = context.imageLoader.execute(request).image as? ImageDecoder.StripsImage ?: return
         view.setOriginal(original)
         try {
+            onShown()
             awaitCancellation()
         } finally {
             view.removeOriginal(original)
@@ -409,6 +431,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
     }
 
     fun recycle() {
+        onPagedShown = {}
+        onPagedCopyError = null
         stripRequest?.dispose()
         stripRequest = null
         pageView?.let {
@@ -505,7 +529,12 @@ open class ReaderPageImageView @JvmOverloads constructor(
         // A limit below the screen's density would halve an enhanced image, and with it lose what it's for
         setMinimumTileDpi(if (isEnhanced) NO_TILE_DPI_LIMIT else 180)
         setDoubleTapZoomDuration(config.zoomDuration.getSystemScaledDuration())
-        setMinimumScaleType(config.minimumScaleType)
+        if (isEnhanced && config.minimumScaleType == SubsamplingScaleImageView.SCALE_TYPE_ORIGINAL_SIZE) {
+            setMinimumScaleType(SubsamplingScaleImageView.SCALE_TYPE_CUSTOM)
+            minScale = config.originalScale
+        } else {
+            setMinimumScaleType(config.minimumScaleType)
+        }
         setMinimumDpi(1) // Just so that very small image will be fit for initial load
         setCropBorders(config.cropBorders)
     }
@@ -528,9 +557,10 @@ open class ReaderPageImageView @JvmOverloads constructor(
         onCopyError(error)
     }
 
-    // Damage past the start of an image only comes up as its tiles load. The original has nothing to fall back to.
+    // Keep a usable base image if only a higher-resolution zoom tile failed.
     private fun onPagedTileError(error: Throwable) {
-        onPagedCopyError?.invoke(error)
+        val image = pageView as? SubsamplingScaleImageView ?: return
+        if (image.isImageLoaded) onPagedCopyError?.invoke(error) else onPagedError(error)
     }
 
     @IgnorableReturnValue
@@ -538,8 +568,10 @@ open class ReaderPageImageView @JvmOverloads constructor(
         data: Any,
         config: Config,
         onCopyError: ((Throwable) -> Unit)? = null,
+        onShown: () -> Unit = {},
     ) = (pageView as? SubsamplingScaleImageView)?.apply {
         configure(config, isEnhanced = onCopyError != null)
+        onPagedShown = onShown
         onPagedCopyError = onCopyError
         setOnImageEventListener(
             object : SubsamplingScaleImageView.DefaultOnImageEventListener() {
@@ -548,6 +580,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     if (isVisibleOnScreen()) landscapeZoom(true)
                     this@ReaderPageImageView.onImageLoaded()
                 }
+
+                override fun onImageLoaded() = onShown()
 
                 override fun onImageLoadError(e: Exception) = onPagedError(e)
 
@@ -584,10 +618,11 @@ open class ReaderPageImageView @JvmOverloads constructor(
         config: Config,
         isEnhanced: Boolean = false,
         onError: (Throwable) -> Unit = ::onImageLoadError,
+        onShown: () -> Unit = {},
     ) {
         val view = pageView as? WebtoonStripImageView ?: return
-        view.onReload = { requestStrips(view, data, config, isEnhanced, isReload = true, onError) }
-        requestStrips(view, data, config, isEnhanced, isReload = false, onError)
+        view.onReload = { requestStrips(view, data, config, isEnhanced, isReload = true, onError, onShown) }
+        requestStrips(view, data, config, isEnhanced, isReload = false, onError, onShown)
     }
 
     private fun requestStrips(
@@ -597,6 +632,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
         isEnhanced: Boolean,
         isReload: Boolean,
         onError: (Throwable) -> Unit,
+        onShown: () -> Unit,
     ) {
         // A recycled view is reused for another page, where a request still running for the old one must not land
         stripRequest?.dispose()
@@ -605,6 +641,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
             .target(
                 onSuccess = { result ->
                     view.setImage(result as ImageDecoder.StripsImage)
+                    onShown()
                     if (!isReload) {
                         view.isVisible = true
                         onImageLoaded()
@@ -715,6 +752,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
     data class Config(
         val zoomDuration: Int,
         val minimumScaleType: Int = SCALE_TYPE_CENTER_INSIDE,
+        val originalScale: Float = 1f,
         val cropBorders: Boolean = false,
         val zoomStartPosition: ZoomStartPosition = ZoomStartPosition.CENTER,
         val landscapeZoom: Boolean = false,
