@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration
 
 /**
  * Runs the models that clean up, upscale and redraw pages. Each loads for the first [run] that needs it, on the GPU
@@ -97,6 +98,14 @@ class ImageEnhancementEngine(private val context: Context) {
      * How much of the last [run] is done, from 0 to 1.
      */
     val progress: Float get() = if (isLibraryLoaded) NativeEngine.progress() else 0f
+
+    /**
+     * Rests for [duration] once the tile at hand is done, to leave the GPU to whatever is drawn meanwhile. Then goes on
+     * from there. Holds don't add up: the one that ends last counts.
+     */
+    fun hold(duration: Duration) {
+        if (isLibraryLoaded) NativeEngine.hold(duration.inWholeMilliseconds.toInt())
+    }
 
     /**
      * Frees the models, until the next [run].

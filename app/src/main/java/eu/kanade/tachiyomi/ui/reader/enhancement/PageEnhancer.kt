@@ -27,6 +27,7 @@ import okio.ByteString
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -199,6 +200,17 @@ class PageEnhancer(
     }
 
     /**
+     * Rests while the reader moves, which would stutter otherwise. To be called all along the movement: the work goes on
+     * shortly after the last call.
+     */
+    fun holdForMovement() = renderer.hold(MOVEMENT_HOLD)
+
+    /**
+     * Rests after a touch, as it may start a movement. A tap turns the page only once no second tap can follow.
+     */
+    fun holdForTouch() = renderer.hold(TOUCH_HOLD)
+
+    /**
      * Frees the models once the work at hand is done. The next page loads them again.
      */
     fun release() {
@@ -327,6 +339,12 @@ private const val REDRAW_BYTES = 200L * 1024 * 1024
 private val RECHECK_INTERVAL = 10.seconds
 
 private val CONDITIONS_INTERVAL = 2.seconds
+
+// Bridges the frames of a movement
+private val MOVEMENT_HOLD = 150.milliseconds
+
+// Longer than the system waits for a second tap
+private val TOUCH_HOLD = 400.milliseconds
 
 private val RETRY_INTERVAL = 30.seconds
 

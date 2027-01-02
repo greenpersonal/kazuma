@@ -20,6 +20,9 @@ internal object NativeEngine {
     /** Stops run number [run], and any before it. */
     external fun cancel(run: Int)
 
+    /** Keeps the run at hand, and any started meanwhile, from going on to its next tile for [millis]. */
+    external fun hold(millis: Int)
+
     /** How much of the last run is done, from 0 to 1. */
     external fun progress(): Float
 

@@ -825,7 +825,10 @@ open class WebGpuViewer(
 
                 // For index 0, return the current spread
                 if (index == 0) {
-                    return@fetch buildSpreadPage(getSpreadAnchor(current))
+                    return@fetch buildSpreadPage(getSpreadAnchor(current)).also {
+                        // Asked for with every frame drawn
+                        if (isViewMoving(it)) enhancement.onMovement()
+                    }
                 }
 
                 // Navigate by spreads from current
@@ -1862,6 +1865,14 @@ open class WebGpuViewer(
         val spread = synchronized(lock) { spreadHolder(image)?.spreadPage }
         return viewerState.isPanning || viewerState.animationJob?.isActive == true ||
             listOfNotNull(image, spread).any { it.isFlinging || it.animationJob?.isActive == true }
+    }
+
+    /** Whether anything moves while [current] is shown. Takes no lock, as it's asked for with every frame. */
+    private fun isViewMoving(current: ImagePage): Boolean {
+        val strip = viewerState as? ImageViewerContinuousState
+        return viewerState.isPanning || viewerState.animationJob?.isActive == true ||
+            current.isFlinging || current.animationJob?.isActive == true ||
+            (strip != null && (strip.isFlinging || strip.isScaleAnimating))
     }
 
     /** The page whose spread has [image] on either side. Call under [lock]. */

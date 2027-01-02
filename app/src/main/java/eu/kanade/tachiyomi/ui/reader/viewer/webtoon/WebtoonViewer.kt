@@ -132,6 +132,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
             object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     onScrolled()
+                    enhancement.onMovement()
                     tracker.onScrolledBy(
                         dy = dy.toFloat(),
                         firstVisible = layoutManager.findFirstVisibleItemPosition(),

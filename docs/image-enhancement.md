@@ -16,7 +16,7 @@ A clean, high-resolution page may look best with enhancement off. Try a page wit
 
 Open the reader controls and look above the page navigator. Once the label says **Enhanced**, tap it to switch versions or hold it to see the original until you release. You can also add **Compare with original** to the bottom bar.
 
-The label describes what happened to this page. For example, Balanced can clean a page without enlarging it. A progress bar appears during longer jobs. You can keep reading while Kazuma prepares the next pages.
+The label describes what happened to this page. For example, Balanced can clean a page without enlarging it. A progress bar appears during longer jobs. You can keep reading while Kazuma prepares the next pages. It pauses while you scroll, zoom or turn a page, then carries on.
 
 ## Why a page stays original
 

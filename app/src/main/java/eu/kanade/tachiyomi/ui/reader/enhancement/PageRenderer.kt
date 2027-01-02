@@ -11,6 +11,7 @@ import mihon.core.enhancement.ImageEnhancementEngine
 import mihon.core.enhancement.ImageEnhancementEngine.Result
 import okio.Buffer
 import okio.ByteString
+import kotlin.time.Duration
 
 /**
  * Decodes pages, runs the models on them and encodes the result.
@@ -77,6 +78,8 @@ class PageRenderer(context: Context) {
             input.recycle()
         }
     }
+
+    fun hold(duration: Duration) = engine.hold(duration)
 
     suspend fun release() = engine.unload()
 

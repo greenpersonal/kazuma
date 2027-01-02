@@ -122,6 +122,10 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
             tracker.onPageChange(position)
         }
 
+        override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
+            enhancement.onMovement()
+        }
+
         override fun onPageScrollStateChanged(state: Int) {
             tracker.isIdle = state == ViewPager.SCROLL_STATE_IDLE
         }

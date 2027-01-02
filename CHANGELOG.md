@@ -12,6 +12,9 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+### Fixed
+- Fix stuttering page turns, scrolling and zooming while pages are being enhanced. Enhancing now pauses until the movement ends, then continues where it left off.
+
 ## [v1.8.0] - 2027-01-02
 
 ### Enhance images

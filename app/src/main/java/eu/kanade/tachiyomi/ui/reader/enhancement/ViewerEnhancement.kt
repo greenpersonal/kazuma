@@ -125,6 +125,11 @@ class ViewerEnhancement(
         }
     }
 
+    /**
+     * To be called for every step of a scroll, page turn or zoom.
+     */
+    fun onMovement() = enhancer.holdForMovement()
+
     private suspend fun enhance(candidate: PageEnhancer.Candidate, page: ReaderPage): ByteString? {
         return enhancer.enhance(candidate, page.enhancementStatus) { priority(page) }
     }

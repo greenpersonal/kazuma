@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Toast
@@ -501,6 +502,14 @@ class ReaderActivity : BaseActivity() {
         if (isFinishing) graph.pageEnhancer.release()
         menuToggleToast?.cancel()
         readingModeToast?.cancel()
+    }
+
+    /**
+     * Before anything moves, so enhancing has made way by then.
+     */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        graph.pageEnhancer.holdForTouch()
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onPause() {

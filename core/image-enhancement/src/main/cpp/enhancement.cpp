@@ -10,6 +10,7 @@
 #include <cstring>
 #include <omp.h>
 #include <string>
+#include <thread>
 #include <vector>
 #include "net.h"
 #include "gpu.h"
@@ -23,7 +24,20 @@ static int T = 4;  // threads for the image maths
 struct Cancel {};
 // How much of the run is done, from 0 to 1, going by the tiles the models have been over.
 static std::atomic<float> progress{0};
-static void check() { if (cancelledRun.load() >= currentRun) throw Cancel(); }
+static double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+// Until then the run rests between tiles, as the GPU can't draw the reader while it works on one.
+static std::atomic<double> heldUntil{0};
+static double heldMs = 0;
+static void check() {
+    const double start = now();
+    while (true) {
+        if (cancelledRun.load() >= currentRun) throw Cancel();
+        const double left = heldUntil.load() - now();
+        if (left <= 0) break;
+        std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(std::min(left, 10.)));
+    }
+    heldMs += now() - start;
+}
 
 struct Plane {
     int w = 0, h = 0; vector<float> d;
@@ -168,7 +182,6 @@ struct Model {
     ncnn::Net net; bool loaded = false;
     Model(const char *name_, int scale_, int pad_, int tile_, int align_) : name(name_), scale(scale_), pad(pad_), tile(tile_), align(align_) {}
 };
-static double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 struct Engine {
     // waifu2x takes sizes in fours. Its tiles are smaller as it needs the most memory.
     Model clean{"clean", 1, 16, 256, 1}, art{"artcnn", 2, 16, 256, 1}, colour{"esrgan", 2, 10, 256, 1}, grey{"waifu2x", 2, 18, 192, 4};
@@ -323,6 +336,10 @@ static bool opaque(const uint8_t *p, int stride, int w, int h) {
 static void fail(JNIEnv *env, const char *message) { env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), message); }
 
 J(void, cancel)(JNIEnv *, jobject, jint run) { cancelledRun = run; }
+J(void, hold)(JNIEnv *, jobject, jint ms) {
+    const double until = now() + ms; double current = heldUntil.load();
+    while (current < until && !heldUntil.compare_exchange_weak(current, until)) {}
+}
 J(jfloat, progress)(JNIEnv *, jobject) { return progress; }
 static void release(JNIEnv *env) { delete engine; engine = nullptr; if (assetsRef) env->DeleteGlobalRef(assetsRef); assetsRef = nullptr; }
 J(void, unload)(JNIEnv *env, jobject) { release(env); }
@@ -344,12 +361,12 @@ J(jint, run)(JNIEnv *env, jobject, jint run, jobject in, jobject out, jint step)
         try {
             if (!opaque((uint8_t *) p, a.stride, a.width, a.height)) result = TRANSPARENT;
             else {
-                double t = now(); engine->loadMs = 0; bool colour = (step == FULL || step >= REDRAW) && isColour((uint8_t *) p, a.stride, a.width, a.height);
+                double t = now(); engine->loadMs = 0; heldMs = 0; bool colour = (step == FULL || step >= REDRAW) && isColour((uint8_t *) p, a.stride, a.width, a.height);
                 if (step == REDRAW_GREY && colour) result = COLOUR;
                 if (step == REDRAW_GREY) step = REDRAW;
                 if (result == DONE) process(*engine, (uint8_t *) p, a.stride, a.width, a.height, (uint8_t *) q, b.stride, b.width, b.height, (Step) step, colour);
                 const char *route[] = {"upscaled", "cleaned and upscaled", "cleaned", colour ? "redrawn in colour" : "redrawn in black and white"};
-                if (result == DONE) __android_log_print(ANDROID_LOG_INFO, "ImageEnhancement", "%ux%u %s to %ux%u on the %s in %.0f ms, %.0f ms of it loading models", a.width, a.height, route[step], b.width, b.height, engine->gpu ? "GPU" : "processor", now() - t, engine->loadMs);
+                if (result == DONE) __android_log_print(ANDROID_LOG_INFO, "ImageEnhancement", "%ux%u %s to %ux%u on the %s in %.0f ms, %.0f ms of it loading models and %.0f ms held", a.width, a.height, route[step], b.width, b.height, engine->gpu ? "GPU" : "processor", now() - t, engine->loadMs, heldMs);
             }
         } catch (Cancel &) { err = "Cancelled"; } catch (std::string &s) { err = s; } catch (std::exception &x) { err = x.what(); }
         AndroidBitmap_unlockPixels(env, out);
