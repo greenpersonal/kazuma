@@ -16,24 +16,26 @@ class EnhancementPlanTest {
     }
 
     @Test
-    fun `narrow pages are upscaled to the width they're shown at`() {
+    fun `narrow pages are doubled for zooming in`() {
         ImageEnhancement.LIGHT.plan(800, 1130, displayWidth = 1080) shouldBe
-            EnhancementPlan(Step.UPSCALE, 1080, 1526)
+            EnhancementPlan(Step.UPSCALE, 1600, 2260)
         ImageEnhancement.BEST.plan(800, 1130, displayWidth = 1080) shouldBe
-            EnhancementPlan(Step.CLEAN_AND_UPSCALE, 1080, 1526)
+            EnhancementPlan(Step.CLEAN_AND_UPSCALE, 1600, 2260)
         ImageEnhancement.STRONG.plan(800, 1130, displayWidth = 1080) shouldBe
-            EnhancementPlan(Step.REDRAW, 1080, 1526)
+            EnhancementPlan(Step.REDRAW, 1600, 2260)
     }
 
     @Test
-    fun `steps change at 99 and 110 percent of the width shown`() {
+    fun `steps change with the width shown`() {
         fun steps(imageWidth: Int) = listOf(ImageEnhancement.LIGHT, ImageEnhancement.BEST, ImageEnhancement.STRONG)
             .map { it.plan(imageWidth, 1500, displayWidth = 1000)?.step }
 
         steps(989) shouldBe listOf(Step.UPSCALE, Step.CLEAN_AND_UPSCALE, Step.REDRAW)
-        steps(990) shouldBe listOf(null, Step.CLEAN, Step.CLEAN)
-        steps(1100) shouldBe listOf(null, Step.CLEAN, Step.CLEAN)
-        steps(1101) shouldBe listOf(null, null, null)
+        steps(990) shouldBe listOf(null, Step.CLEAN, Step.REDRAW)
+        steps(1100) shouldBe listOf(null, Step.CLEAN, Step.REDRAW)
+        steps(1101) shouldBe listOf(null, null, Step.REDRAW_BLACK_AND_WHITE)
+        steps(1300) shouldBe listOf(null, null, Step.REDRAW_BLACK_AND_WHITE)
+        steps(1301) shouldBe listOf(null, null, null)
     }
 
     @Test
@@ -42,8 +44,19 @@ class EnhancementPlanTest {
     }
 
     @Test
-    fun `pages are at most doubled`() {
-        ImageEnhancement.LIGHT.plan(500, 700, displayWidth = 1600) shouldBe EnhancementPlan(Step.UPSCALE, 1000, 1400)
+    fun `pages shown pixel for pixel keep their size`() {
+        ImageEnhancement.LIGHT.plan(800, 1200, displayWidth = null) shouldBe null
+        ImageEnhancement.STRONG.plan(800, 1200, displayWidth = null) shouldBe EnhancementPlan(Step.CLEAN, 800, 1200)
+    }
+
+    @Test
+    fun `long strips are doubled only as far as memory allows`() {
+        ImageEnhancement.STRONG.plan(720, 3000, displayWidth = 1080) shouldBe EnhancementPlan(Step.REDRAW, 1440, 6000)
+        ImageEnhancement.STRONG.plan(720, 8000, displayWidth = 1080) shouldBe EnhancementPlan(Step.REDRAW, 1228, 13644)
+        ImageEnhancement.STRONG.plan(720, 12_000, displayWidth = 1080) shouldBe
+            EnhancementPlan(Step.REDRAW, 1080, 18000)
+        ImageEnhancement.STRONG.plan(1080, 20_000, displayWidth = 1080) shouldBe
+            EnhancementPlan(Step.CLEAN, 1080, 20000)
     }
 
     @Test
@@ -62,7 +75,7 @@ class EnhancementPlanTest {
         width(ScaleType.STRETCH) shouldBe 1000
         width(ScaleType.FIT_WIDTH) shouldBe 1000
         width(ScaleType.FIT_HEIGHT) shouldBe 800
-        width(ScaleType.ORIGINAL_SIZE) shouldBe 800
+        width(ScaleType.ORIGINAL_SIZE) shouldBe null
         width(ScaleType.SMART_FIT) shouldBe 1000
         width(ScaleType.SMART_FIT, imageWidth = 1200, imageHeight = 600) shouldBe 2400
     }

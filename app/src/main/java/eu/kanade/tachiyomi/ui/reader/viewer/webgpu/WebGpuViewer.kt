@@ -1672,8 +1672,8 @@ open class WebGpuViewer(
         }
     }
 
-    /** How wide a page's image of [width] by [height] is before zooming. */
-    private fun displayWidth(width: Int, height: Int): Int = when {
+    /** How wide a page's image of [width] by [height] is before zooming, or null for pixel for pixel. */
+    private fun displayWidth(width: Int, height: Int): Int? = when {
         isContinuous -> viewerState.width * webgpuLongStrip.page.continuousMinWidth / 100
         // Each side of a spread fits its half
         isDualPageMode() -> {

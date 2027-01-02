@@ -51,6 +51,30 @@ class PriorityTurnsTest {
     }
 
     @Test
+    fun `a page the reader turned to stops another and comes first`() = runTest {
+        var current = 0
+        val started = mutableListOf<Int>()
+
+        @IgnorableReturnValue
+        fun page(index: Int) = launch {
+            turns.withTurn({ kotlin.math.abs(index - current) }) {
+                started += index
+                delay(5000)
+                done += "page $index"
+            }
+        }
+        page(1)
+        page(4)
+        testScheduler.advanceTimeBy(1000)
+        current = 4
+        testScheduler.advanceTimeBy(300)
+
+        started shouldBe listOf(1, 4)
+        testScheduler.advanceUntilIdle()
+        done shouldBe listOf("page 4", "page 1")
+    }
+
+    @Test
     fun `a cancelled caller gives its place up, waiting or running`() = runTest {
         val running = launch { turns.withTurn({ 0 }) { awaitCancellation() } }
         runCurrent()

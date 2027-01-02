@@ -37,6 +37,9 @@ class ImageEnhancementEngine(private val context: Context) {
 
         /** Draws the page again, with one model for colour and another for black and white. */
         REDRAW,
+
+        /** Like [REDRAW], for black and white only. */
+        REDRAW_BLACK_AND_WHITE,
     }
 
     private enum class Processor { GPU, CPU }
@@ -53,8 +56,8 @@ class ImageEnhancementEngine(private val context: Context) {
     /**
      * Writes [input], as [step] leaves it and at the size of [output], to [output]. Both are ARGB_8888.
      *
-     * Returns false when [input] has transparency, which the models can't keep. Cancelling stops it within a fraction
-     * of a second, and it only returns once the bitmaps are no longer in use.
+     * Returns false when [input] has transparency, which the models can't keep, or has colour and [step] isn't for it.
+     * Cancelling stops it within a fraction of a second, and it only returns once the bitmaps are no longer in use.
      */
     suspend fun run(input: Bitmap, output: Bitmap, step: Step): Boolean = coroutineScope {
         val run = runs.incrementAndGet()

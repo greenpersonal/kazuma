@@ -2,10 +2,14 @@ package eu.kanade.tachiyomi.ui.reader.enhancement
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Lets one caller run at a time. The next is the one with the lowest priority value when the turn is passed on, so the
- * order follows the reader even while callers wait.
+ * Lets one caller run at a time, the one with the lowest priority value. Priorities are asked for again all the time,
+ * so the order follows the reader: a caller that another has come before is stopped, and starts over at its next turn.
  */
 class PriorityTurns {
 
@@ -18,12 +22,31 @@ class PriorityTurns {
     private var isTaken = false
 
     suspend fun <T> withTurn(priority: () -> Int, block: suspend () -> T): T {
-        awaitTurn(priority)
-        try {
-            return block()
-        } finally {
-            passOn()
+        while (true) {
+            awaitTurn(priority)
+            try {
+                return runUntilOutranked(priority, block)
+            } catch (_: OutrankedException) {
+                continue
+            } finally {
+                passOn()
+            }
         }
+    }
+
+    private suspend fun <T> runUntilOutranked(priority: () -> Int, block: suspend () -> T): T = coroutineScope {
+        val watcher = launch {
+            do {
+                delay(CHECK_INTERVAL)
+            } while (!isOutranked(priority))
+            throw OutrankedException()
+        }
+        block().also { watcher.cancel() }
+    }
+
+    private fun isOutranked(priority: () -> Int): Boolean = synchronized(waiters) {
+        val own = priority()
+        waiters.any { it.priority() < own }
     }
 
     private suspend fun awaitTurn(priority: () -> Int) {
@@ -56,3 +79,7 @@ class PriorityTurns {
         }
     }
 }
+
+private class OutrankedException : Exception()
+
+private val CHECK_INTERVAL = 200.milliseconds

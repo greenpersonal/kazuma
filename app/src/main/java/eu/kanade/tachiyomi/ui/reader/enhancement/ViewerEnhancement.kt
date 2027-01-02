@@ -8,13 +8,13 @@ import okio.Buffer
 import okio.BufferedSource
 
 /**
- * The [PageEnhancer] as a viewer uses it: with the mode set now, pages nearest to [currentPage] first and images as
- * wide as [displayWidth] says the viewer shows them.
+ * The [PageEnhancer] as a viewer uses it: with the mode set now, pages nearest to [currentPage] first and images to
+ * suit the width [displayWidth] says the viewer shows them at, null being their own.
  */
 class ViewerEnhancement(
     private val activity: ReaderActivity,
     private val currentPage: () -> ReaderPage?,
-    private val displayWidth: (width: Int, height: Int) -> Int,
+    private val displayWidth: (width: Int, height: Int) -> Int?,
 ) {
 
     private val enhancer = activity.appGraph.pageEnhancer

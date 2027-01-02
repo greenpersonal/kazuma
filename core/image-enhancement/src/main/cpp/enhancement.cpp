@@ -226,7 +226,7 @@ static bool isColour(const uint8_t *p, int stride, int w, int h) {
     return coloured * 100 > Y.size();
 }
 
-enum Step { LIGHT = 0, FULL = 1, CLEAN = 2, REDRAW = 3 };
+enum Step { LIGHT = 0, FULL = 1, CLEAN = 2, REDRAW = 3, REDRAW_GREY = 4 };
 static const float BLEND = .75f;
 
 // Keep in step with ImageEnhancementEngine.Step. Where dots are too fine for the upscaler, LIGHT keeps the plain
@@ -242,7 +242,7 @@ static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t 
         check(); Rgb in(w, a1 - a0);
 #pragma omp parallel for num_threads(T) schedule(static)
         for (int y = a0; y < a1; y++) { const uint8_t *p = ip + (size_t) y * is; for (int c = 0; c < 3; c++) { float *q = in.c[c].row(y - a0); for (int x = 0; x < w; x++) q[x] = p[4 * x + c] * (1 / 255.f); } }
-        Weights wy = weights(h, H, CATROM, out0, out1); Rgb b, f, cl; for (int c = 0; c < 3; c++) b.c[c] = resample(in.c[c], a0, wx, wy, true);
+        Weights wy = weights(h, H, CATROM, out0, out1); Rgb b, f, cl; if (step != REDRAW || colour) for (int c = 0; c < 3; c++) b.c[c] = resample(in.c[c], a0, wx, wy, true);
         Plane D, M;
         if (upscale || (step == REDRAW && colour)) {
             Plane m = fineDots(luma(in)); Weights by = weights(h, H, BILINEAR, out0, out1); M = resample(m, a0, bx, by, true);
@@ -262,7 +262,7 @@ static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t 
             Plane Y = luma(step == LIGHT ? in : cl); Plane up = std::move(tiled(e, e.art, {&Y})[0]);
             Weights uy = weights(2 * h, H, 2 * h > H ? AREA : CATROM, out0, out1); D = resample(up, 2 * a0, ux, uy, true);
         }
-        check(); const Rgb &F = step == LIGHT ? b : f; const float blend = step == REDRAW ? 1 : BLEND;
+        check(); const Rgb &F = step == LIGHT ? b : f;
 #pragma omp parallel for num_threads(T) schedule(static)
         for (int y = 0; y < out1 - out0; y++) {
             uint8_t *q = op + (size_t) (out0 + y) * os;
@@ -270,7 +270,7 @@ static void process(Engine &e, const uint8_t *ip, int is, int w, int h, uint8_t 
                 float r = F.c[0].row(y)[x], g = F.c[1].row(y)[x], l = F.c[2].row(y)[x];
                 float add = upscale ? (1 - M.row(y)[x]) * (D.row(y)[x] - (.299f * r + .587f * g + .114f * l)) : 0;
                 float v[3] = {clamp01(r + add), clamp01(g + add), clamp01(l + add)};
-                for (int c = 0; c < 3; c++) { float base = b.c[c].row(y)[x]; q[4 * x + c] = (uint8_t) (clamp01(base + blend * (v[c] - base)) * 255 + .5f); }
+                for (int c = 0; c < 3; c++) { if (step != REDRAW) { float base = b.c[c].row(y)[x]; v[c] = clamp01(base + BLEND * (v[c] - base)); } q[4 * x + c] = (uint8_t) (v[c] * 255 + .5f); }
                 q[4 * x + 3] = 255;
             }
         }
@@ -294,7 +294,7 @@ J(void, load)(JNIEnv *env, jobject, jobject assets, jboolean gpu) {
     if (gpu && ncnn::get_gpu_count() == 0) { fail(env, "No Vulkan GPU"); return; }
     assetsRef = env->NewGlobalRef(assets); engine = new Engine(); engine->gpu = gpu; engine->assets = AAssetManager_fromJava(env, assetsRef);
 }
-// Returns false for a page with see-through pixels, which the models don't know.
+// Returns false for a page with see-through pixels, which the models don't know, and for REDRAW_GREY when it has colour.
 J(jboolean, run)(JNIEnv *env, jobject, jint run, jobject in, jobject out, jint step) {
     AndroidBitmapInfo a, b; void *p = nullptr, *q = nullptr; std::string err; bool done = true; currentRun = run;
     if (!engine) { fail(env, "The models are not loaded"); return false; }
@@ -305,10 +305,11 @@ J(jboolean, run)(JNIEnv *env, jobject, jint run, jobject in, jobject out, jint s
         try {
             done = opaque((uint8_t *) p, a.stride, a.width, a.height);
             if (done) {
-                double t = now(); engine->loadMs = 0; bool colour = step == REDRAW && isColour((uint8_t *) p, a.stride, a.width, a.height);
-                process(*engine, (uint8_t *) p, a.stride, a.width, a.height, (uint8_t *) q, b.stride, b.width, b.height, (Step) step, colour);
+                double t = now(); engine->loadMs = 0; bool colour = step >= REDRAW && isColour((uint8_t *) p, a.stride, a.width, a.height);
+                done = step != REDRAW_GREY || !colour; if (step == REDRAW_GREY) step = REDRAW;
+                if (done) process(*engine, (uint8_t *) p, a.stride, a.width, a.height, (uint8_t *) q, b.stride, b.width, b.height, (Step) step, colour);
                 const char *route[] = {"upscaled", "cleaned and upscaled", "cleaned", colour ? "redrawn in colour" : "redrawn in black and white"};
-                __android_log_print(ANDROID_LOG_INFO, "ImageEnhancement", "%ux%u %s to %ux%u on the %s in %.0f ms, %.0f ms of it loading models", a.width, a.height, route[step], b.width, b.height, engine->gpu ? "GPU" : "processor", now() - t, engine->loadMs);
+                if (done) __android_log_print(ANDROID_LOG_INFO, "ImageEnhancement", "%ux%u %s to %ux%u on the %s in %.0f ms, %.0f ms of it loading models", a.width, a.height, route[step], b.width, b.height, engine->gpu ? "GPU" : "processor", now() - t, engine->loadMs);
             }
         } catch (Cancel &) { err = "Cancelled"; } catch (std::string &s) { err = s; } catch (std::exception &x) { err = x.what(); }
         AndroidBitmap_unlockPixels(env, out);

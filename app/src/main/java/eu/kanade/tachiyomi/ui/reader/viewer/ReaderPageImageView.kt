@@ -30,6 +30,7 @@ import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
+import coil3.size.SizeResolver
 import coil3.size.ViewSizeResolver
 import com.davemorrissey.labs.subscaleview.ImageSource
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
@@ -233,13 +234,13 @@ open class ReaderPageImageView @JvmOverloads constructor(
     }
 
     /**
-     * Shows [source], a copy of the page no larger than the screen needs.
+     * Shows [source], a sharper copy of the page.
      */
     fun setEnhancedImage(source: BufferedSource, config: Config) {
         this.config = config
         if (isWebtoon) {
             prepareStripImageView()
-            setStripImage(source, config)
+            setStripImage(source, config, isEnhanced = true)
         } else {
             prepareNonAnimatedImageView()
             setNonAnimatedImage(source, config, isEnhanced = true)
@@ -420,7 +421,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
     private fun SubsamplingScaleImageView.configure(config: Config, isEnhanced: Boolean) {
         setDoubleTapZoomStyle(SubsamplingScaleImageView.ZOOM_FOCUS_CENTER)
         setPanLimit(SubsamplingScaleImageView.PAN_LIMIT_INSIDE)
-        // An enhanced image has a pixel for each of the screen's, which a limit below the screen's density would halve
+        // A limit below the screen's density would halve an enhanced image, and with it lose what it's for
         setMinimumTileDpi(if (isEnhanced) NO_TILE_DPI_LIMIT else 180)
         setDoubleTapZoomDuration(config.zoomDuration.getSystemScaledDuration())
         setMinimumScaleType(config.minimumScaleType)
@@ -489,17 +490,18 @@ open class ReaderPageImageView @JvmOverloads constructor(
     private fun setStripImage(
         data: BufferedSource,
         config: Config,
+        isEnhanced: Boolean = false,
         onError: (Throwable) -> Unit = ::onImageLoadError,
     ) {
         val view = pageView as? WebtoonStripImageView ?: return
         stripData = data
-        view.onReload = { requestStrips(view, data, config, isReload = true, onError) }
-        requestStrips(view, data, config, isReload = false, onError)
+        view.onReload = { requestStrips(view, data, config, isEnhanced, isReload = true, onError) }
+        requestStrips(view, data, config, isEnhanced, isReload = false, onError)
     }
 
     private fun replaceStrips(data: BufferedSource, config: Config) {
         val original = stripData
-        setStripImage(data, config) { error ->
+        setStripImage(data, config, isEnhanced = true) { error ->
             if (original != null) setStripImage(original, config) else onImageLoadError(error)
         }
     }
@@ -508,6 +510,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
         view: WebtoonStripImageView,
         data: BufferedSource,
         config: Config,
+        isEnhanced: Boolean,
         isReload: Boolean,
         onError: (Throwable) -> Unit,
     ) {
@@ -532,7 +535,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     onError(result.throwable)
                 },
             )
-            .size(ViewSizeResolver(this))
+            // An enhanced image is as large as memory allows, and made at twice the view's width, which would be halved
+            .size(if (isEnhanced) SizeResolver.ORIGINAL else ViewSizeResolver(this))
             .precision(Precision.INEXACT)
             .cropBorders(config.cropBorders)
             .webtoonStrips(true)

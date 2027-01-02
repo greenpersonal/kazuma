@@ -20,6 +20,7 @@ import okio.BufferedSource
 import okio.ByteString
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.min
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -51,12 +52,13 @@ class PageEnhancer(
 
     /**
      * Looks at [image], without consuming it, and returns what [cached] and [enhance] take, or null when [mode]
-     * leaves it as it is. [displayWidth] gives the width an image of the given width and height is shown at.
+     * leaves it as it is. [displayWidth] gives the width an image of the given width and height is shown at, or null
+     * for its own.
      */
     suspend fun candidate(
         image: BufferedSource,
         mode: ImageEnhancement,
-        displayWidth: (width: Int, height: Int) -> Int,
+        displayWidth: (width: Int, height: Int) -> Int?,
     ): Candidate? {
         if (mode == ImageEnhancement.OFF || !ImageEnhancementEngine.isSupported) return null
         return withContext(Dispatchers.Default) {
@@ -66,7 +68,7 @@ class PageEnhancer(
                 val shownWidth = displayWidth(size.width, size.height)
                 val plan = mode.plan(size.width, size.height, shownWidth)
                 this@PageEnhancer.logcat(LogPriority.INFO) {
-                    "${size.width}x${size.height} page shown $shownWidth wide with $mode: ${plan?.step ?: "left as it is"}"
+                    "${size.width}x${size.height} page shown ${shownWidth ?: size.width} wide with $mode: ${plan?.step ?: "left as it is"}"
                 }
                 plan?.let { Candidate(bytes, it) }
             }
@@ -122,8 +124,10 @@ class PageEnhancer(
 
     private suspend fun render(page: Candidate): Buffer? {
         val bitmapBytes = BITMAPS * page.plan.width.toLong() * page.plan.height * BYTES_PER_PIXEL
-        val redrawBytes = if (page.plan.step == Step.REDRAW) REDRAW_BYTES else 0
-        if (page.key in failedKeys || !conditions.hasMemoryFor(bitmapBytes + redrawBytes)) return null
+        val isRedrawn = page.plan.step == Step.REDRAW || page.plan.step == Step.REDRAW_BLACK_AND_WHITE
+        val redrawBytes = if (isRedrawn) REDRAW_BYTES else 0
+        val workBytes = WORK_BYTES_PER_PIXEL * page.plan.width * min(page.plan.height, WORK_ROWS)
+        if (page.key in failedKeys || !conditions.hasMemoryFor(bitmapBytes + redrawBytes + workBytes)) return null
 
         val image = orNull("enhance") { renderer.render(page.image, page.plan) }
         if (image == null) {
@@ -153,10 +157,14 @@ class PageEnhancer(
 }
 
 // Part of the key, so pages made by an older engine aren't used
-private const val RENDER_VERSION = 1
+private const val RENDER_VERSION = 2
 
 private const val BITMAPS = 2
 private const val BYTES_PER_PIXEL = 4
+
+// The engine works on this many rows of the copy at a time, in about ten planes of floats
+private const val WORK_ROWS = 3600
+private const val WORK_BYTES_PER_PIXEL = 40L
 
 // What the redrawing models take on top of the others
 private const val REDRAW_BYTES = 200L * 1024 * 1024

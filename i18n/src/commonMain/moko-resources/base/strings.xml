@@ -516,7 +516,7 @@
     <string name="image_enhancement_best">Best quality</string>
     <string name="image_enhancement_best_summary">Also removes compression marks. Uses much more battery, and pages take a few seconds to sharpen.</string>
     <string name="image_enhancement_strong">Strong</string>
-    <string name="image_enhancement_strong_summary">Redraws pages narrower than the screen. Clearest in colour, but may smooth away fine texture. Uses much more battery, and pages take a few seconds to sharpen.</string>
+    <string name="image_enhancement_strong_summary">Redraws pages so lines stay sharp when you zoom in. May smooth away fine texture in colour. Uses much more battery, and pages take a few seconds to sharpen.</string>
     <string name="image_enhancement_unsupported">Not available on 32-bit devices.</string>
     <string name="pref_custom_color_filter">Custom color filter</string>
     <string name="pref_color_filter_mode">Color filter blend mode</string>

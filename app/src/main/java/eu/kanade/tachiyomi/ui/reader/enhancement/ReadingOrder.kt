@@ -9,8 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * How soon [page] is needed by someone reading [current]: that page first, then the next ones, each before the one as
- * far behind.
+ * How soon [page] is needed by someone reading [current]: that page first, then the next ones, then those behind.
  */
 fun ViewerChapters.readingOrder(page: ReaderPage, current: ReaderPage?): Int {
     if (current == null) return 0
@@ -20,7 +19,7 @@ fun ViewerChapters.readingOrder(page: ReaderPage, current: ReaderPage?): Int {
         prevChapter -> page.index - page.chapter.pages.orEmpty().size - current.index
         else -> return Int.MAX_VALUE
     }
-    return if (distance > 0) distance * 2 - 1 else distance * -2
+    return if (distance >= 0) distance else BEHIND - distance
 }
 
 /**
@@ -51,3 +50,6 @@ class EnhanceAhead(
         enhance(page)
     }
 }
+
+// More than the pages loaded ahead
+private const val BEHIND = 1000

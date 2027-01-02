@@ -35,18 +35,18 @@ class ReadingOrderTest {
     private val ReaderChapter.list get() = pages.orEmpty()
 
     @Test
-    fun `the page being read comes first, then the nearest, forward before back`() {
+    fun `the page being read comes first, then those ahead, then those behind`() {
         val order = current.list.sortedBy { chapters.readingOrder(it, current.list[4]) }.map { it.index }
-        order shouldBe listOf(4, 5, 3, 6, 2, 7, 1, 8, 0, 9)
+        order shouldBe listOf(4, 5, 6, 7, 8, 9, 3, 2, 1, 0)
     }
 
     @Test
     fun `continues into the chapters around`() {
         val atEnd = (current.list + next.list).sortedBy { chapters.readingOrder(it, current.list[9]) }
-        atEnd.take(4) shouldBe listOf(current.list[9], next.list[0], current.list[8], next.list[1])
+        atEnd.take(4) shouldBe listOf(current.list[9], next.list[0], next.list[1], next.list[2])
 
         val atStart = (current.list + previous.list).sortedBy { chapters.readingOrder(it, current.list[0]) }
-        atStart.take(4) shouldBe listOf(current.list[0], current.list[1], previous.list[2], current.list[2])
+        atStart.drop(9) shouldBe listOf(current.list[9], previous.list[2], previous.list[1], previous.list[0])
     }
 
     @Test

@@ -37,7 +37,7 @@ class PageEnhancerTest {
 
     private val renderer = mockk<PageRenderer> {
         every { measure(any()) } answers { original }
-        every { measure(SHARPER.snapshot()) } returns PageRenderer.ImageSize(1080, 1620)
+        every { measure(SHARPER.snapshot()) } returns PageRenderer.ImageSize(1440, 2160)
         coEvery { render(any(), any()) } returns SHARPER.copy().readByteArray()
     }
 
@@ -93,14 +93,14 @@ class PageEnhancerTest {
     }
 
     @Test
-    fun `the key tells images, modes and widths apart`() = runTest {
+    fun `the key tells images, modes and steps apart`() = runTest {
         val enhancer = enhancer()
         val keys = listOf(
             enhancer.candidate(),
             enhancer.candidate(image = "other"),
             enhancer.candidate(mode = ImageEnhancement.BEST),
             enhancer.candidate(mode = ImageEnhancement.STRONG),
-            enhancer.candidate(displayWidth = 1000),
+            enhancer.candidate(mode = ImageEnhancement.STRONG, displayWidth = 600),
         ).map { it?.key }
 
         keys.toSet().size shouldBe keys.size
