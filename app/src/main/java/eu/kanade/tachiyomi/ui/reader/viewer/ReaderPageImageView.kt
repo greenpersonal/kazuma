@@ -54,6 +54,8 @@ import okio.BufferedSource
 import okio.ByteString
 import tachiyomi.core.common.util.system.logcat
 import kotlin.coroutines.resume
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * A wrapper view for showing page image.
@@ -146,6 +148,11 @@ open class ReaderPageImageView @JvmOverloads constructor(
         onViewClicked?.invoke()
     }
 
+    /**
+     * Called for every step of a zoom or pan, and ahead of one that starts after [delay].
+     */
+    open fun onMovement(delay: Duration = Duration.ZERO) = Unit
+
     /** Zooms by [factor], keeping the image point at [x], [y] of this view in place. */
     fun zoomBy(factor: Float, x: Float, y: Float) {
         when (val view = pageView) {
@@ -205,7 +212,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
             sWidth > sHeight &&
             scale == minScale
         ) {
-            isLandscapeZoomPending = handler?.postDelayed(500) {
+            onMovement(LANDSCAPE_ZOOM_DELAY_MS.milliseconds)
+            isLandscapeZoomPending = handler?.postDelayed(LANDSCAPE_ZOOM_DELAY_MS) {
                 isLandscapeZoomPending = false
                 val point = when (config!!.zoomStartPosition) {
                     ZoomStartPosition.LEFT -> if (forward) PointF(0F, 0F) else PointF(sWidth.toFloat(), 0F)
@@ -512,12 +520,11 @@ open class ReaderPageImageView @JvmOverloads constructor(
         setOnStateChangedListener(
             object : SubsamplingScaleImageView.OnStateChangedListener {
                 override fun onScaleChanged(newScale: Float, origin: Int) {
+                    onMovement()
                     this@ReaderPageImageView.onScaleChanged(newScale)
                 }
 
-                override fun onCenterChanged(newCenter: PointF?, origin: Int) {
-                    // Not used
-                }
+                override fun onCenterChanged(newCenter: PointF?, origin: Int) = onMovement()
             },
         )
         setOnClickListener { this@ReaderPageImageView.onViewClicked() }
@@ -770,3 +777,5 @@ private const val MAX_ZOOM_SCALE = 5F
 private const val NO_TILE_DPI_LIMIT = -1
 
 private const val REST_CHECK_MS = 100L
+
+private const val LANDSCAPE_ZOOM_DELAY_MS = 500L

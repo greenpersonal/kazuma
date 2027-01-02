@@ -15,6 +15,7 @@ import mihon.app.di.appGraph
 import okio.BufferedSource
 import okio.ByteString
 import kotlin.math.roundToInt
+import kotlin.time.Duration
 
 /**
  * The [PageEnhancer] as a viewer uses it: with the mode set now, pages nearest to [currentPage] first and images to
@@ -126,9 +127,9 @@ class ViewerEnhancement(
     }
 
     /**
-     * To be called for every step of a scroll, page turn or zoom.
+     * To be called for every step of a scroll, page turn or zoom, and ahead of one that starts after [delay].
      */
-    fun onMovement() = enhancer.holdForMovement()
+    fun onMovement(delay: Duration = Duration.ZERO) = enhancer.holdForMovement(delay)
 
     private suspend fun enhance(candidate: PageEnhancer.Candidate, page: ReaderPage): ByteString? {
         return enhancer.enhance(candidate, page.enhancementStatus) { priority(page) }

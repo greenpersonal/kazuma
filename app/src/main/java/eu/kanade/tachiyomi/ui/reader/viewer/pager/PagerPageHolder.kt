@@ -21,6 +21,7 @@ import logcat.LogPriority
 import okio.ByteString
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
+import kotlin.time.Duration
 
 /**
  * View of the ViewPager that contains a page of a chapter.
@@ -213,6 +214,8 @@ class PagerPageHolder(
         // Leaving Ready also cancels any pending enhancement or manual override.
         if (error != null) page.status = Page.State.Error(error) else setError(null)
     }
+
+    override fun onMovement(delay: Duration) = viewer.enhancement.onMovement(delay)
 
     /**
      * Called when an image is zoomed in/out.

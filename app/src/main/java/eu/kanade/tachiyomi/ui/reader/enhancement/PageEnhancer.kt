@@ -27,6 +27,7 @@ import okio.ByteString
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -201,9 +202,9 @@ class PageEnhancer(
 
     /**
      * Rests while the reader moves, which would stutter otherwise. To be called all along the movement: the work goes on
-     * shortly after the last call.
+     * shortly after the last call. One that starts only after [delay] can be told ahead.
      */
-    fun holdForMovement() = renderer.hold(MOVEMENT_HOLD)
+    fun holdForMovement(delay: Duration = Duration.ZERO) = renderer.hold(delay + MOVEMENT_HOLD)
 
     /**
      * Rests after a touch, as it may start a movement. A tap turns the page only once no second tap can follow.
