@@ -18,10 +18,17 @@ An independently maintained manga reader based on [Mihon](https://github.com/mih
 
 ### Discover
 - **For you** picks manga from your library, history and tracker scores, sorted into rows such as best matches and hidden gems. Each pick says why it's there, and you can mark it as not for you or already read.
+- **Browse by mood** helps you find a story that fits how you feel. Sort and filter moods or their results, see why each title fits and hide relationship tags you want to avoid.
 - **Catalogue** browses all of [MangaBaka](https://mangabaka.org) by genre, tag, author, year, status, length and rating, with saved searches. The full catalogue can be downloaded to browse without internet.
 - **Charts** shows what's trending, popular, top rated and new on MangaBaka, AniList, MyAnimeList and MangaUpdates.
 - Opening a manga finds it on the sources you have installed. If the match is wrong, you can pick another one yourself.
 - You choose which content ratings show up.
+
+### Enhance images
+
+Open a chapter and go to **Reader settings → Custom filter → Enhance images**. Try **Light** for small pages, **Balanced** for compression marks or **Strong** for line art. Tap the status label to switch versions, or hold it to see the original.
+
+Enhancement is off by default. It runs on your device in both the classic and WebGPU readers and requires a 64-bit build. [Read the image enhancement guide](./docs/image-enhancement.md) for examples, battery trade-offs and skipped pages.
 
 ### On each manga's page
 - Sequels, side stories, more from the same authors and similar manga.

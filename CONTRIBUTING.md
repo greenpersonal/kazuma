@@ -9,6 +9,12 @@ Use [Kazuma Issues](https://github.com/greenpersonal/kazuma/issues/new/choose) t
 3. Use `./gradlew check` for formatting, tests, lint and database migration checks. Use `./gradlew spotlessApply` to apply the project formatter.
 4. Test relevant flows on Android. For reader or library changes, check existing reading progress, filters and backups. Use disposable data for destructive tests.
 
+## Reader enhancement
+
+The native engine uses Android NDK 28.2.13676358 and CMake 3.22.1. The first build downloads the pinned ncnn archive and verifies its checksum. Use an arm64-v8a or x86_64 build for device tests.
+
+Run `./gradlew :app:testDebugUnitTest --tests '*enhancement*' :core:image-enhancement:testDebugUnitTest` for focused checks. Test [image enhancement](docs/image-enhancement.md) with classic and WebGPU rendering in paged and scrolling modes. Check a split spread, an unusually tall page, a damaged image and a page skipped at its initial size. Compare before and after zooming and check that the status follows the displayed image.
+
 ## Pull requests
 
 Target [Kazuma](https://github.com/greenpersonal/kazuma). Describe the change, test results and any compatibility considerations. Add a changelog entry for user-facing changes. Keep upstream copyright and licence notices, and include attribution for reused work.
